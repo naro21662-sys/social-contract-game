@@ -3,7 +3,10 @@
   - 옅은 회색 바탕 + 흰 카드, 강조색은 파랑 하나 (초록·빨강은 정답/오답 표시에만)
   - 글씨체: Noto Sans KR (구글 웹 글씨체)
   - 얇은 선, 은은한 그림자, 넉넉한 여백
+  - 게임 화면(카드·결과)만 옛날 휴대용 RPG 대화창 느낌: 갈무리 도트 글씨체(OFL, fonts/)
 */
+@font-face { font-family: 'Galmuri11'; src: url('../fonts/Galmuri11.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Galmuri11'; src: url('../fonts/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
 /* ===== 기본 ===== */
 :root {
@@ -124,6 +127,8 @@ p { margin: 0; }
   display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
+#scene-rpg { aspect-ratio: 10 / 8; }
+.scene canvas.hidden { display: none; }
 .gauge {
   display: flex; align-items: center; gap: 10px; width: 100%;
   font: inherit; color: var(--ink); text-align: left; cursor: pointer;
@@ -303,3 +308,40 @@ p { margin: 0; }
   .gauge-fill { transition: none; }
   .card.enter, .result, .overlay .panel { animation: none; }
 }
+
+/* ===== RPG 대화창 (카드·결과) ===== */
+.rpg-box {
+  position: relative; margin-top: 10px;
+  font-family: 'Galmuri11', 'Noto Sans KR', sans-serif;
+  background: #ffffff; border: 3px solid #26233a; border-radius: 10px;
+  box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 5px #c9d3e0, 0 3px 0 #26233a;
+  padding: 18px 16px 14px;
+}
+.rpg-box .card-meta { position: absolute; top: -14px; left: 12px; gap: 6px; }
+.rpg-box .card-speaker {
+  font-size: .9rem; font-weight: 700; color: #ffffff; background: #26233a;
+  border-radius: 6px; padding: 3px 10px;
+}
+.rpg-box .card-stage { font-size: .75rem; border-radius: 6px; padding: 3px 8px; background: #e8f3ff; border: 2px solid #26233a; }
+.rpg-box .card-text { font-size: 1.05rem; font-weight: 400; line-height: 1.75; min-height: 3.5em; margin-top: 4px; cursor: pointer; }
+.rpg-menu { border-top: 2px dashed #c9d3e0; padding-top: 10px; gap: 4px; }
+.rpg-box .btn.choice {
+  font-family: inherit; font-weight: 400; font-size: 1rem;
+  background: transparent; border: 2px solid transparent; border-radius: 8px;
+  padding: 12px 12px 12px 30px; position: relative; min-height: 48px;
+}
+.rpg-box .btn.choice::before {
+  content: '▶'; position: absolute; left: 10px; top: 13px; font-size: .8rem; color: #c9d3e0;
+}
+.rpg-box .btn.choice:hover:not(:disabled) { background: #f2f6fb; border-color: #c9d3e0; }
+.rpg-box .btn.choice.picked:disabled { background: #e8f3ff; border-color: var(--accent); color: var(--accent-ink); }
+.rpg-box .btn.choice.picked::before { color: var(--accent); }
+.rpg-box .btn.choice:disabled:not(.picked) { color: #b0b8c1; background: transparent; }
+.rpg-box.result { gap: 8px; }
+.rpg-box .step { border-bottom: 2px dashed #e5e8eb; }
+.rpg-box .step p { font-weight: 400; }
+.rpg-box #result-choice { font-weight: 700; }
+.rpg-box .chg { font-family: inherit; }
+.gauge-why { font-size: .92rem; color: var(--ink-2); background: #f7f8fa; border-radius: 8px; padding: 8px 10px; margin-top: 6px; line-height: 1.65; }
+.rpg-next { font-family: 'Galmuri11', 'Noto Sans KR', sans-serif; border-radius: 8px; box-shadow: 0 3px 0 #1b64da; }
+.rpg-box .quote-get { font-family: 'Noto Sans KR', sans-serif; }

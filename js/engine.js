@@ -85,7 +85,7 @@ window.Engine = {
     state.over = state.gauge >= 100;
     state.index += 1;
 
-    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, before, after: state.gauge, quote, over: state.over, card };
+    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, before, after: state.gauge, quote, over: state.over, card };
   },
 
   isIslandDone(state) {

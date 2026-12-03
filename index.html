@@ -52,6 +52,7 @@
       <!-- 도트 그림 섬 (선택에 따라 바뀜) -->
       <div class="scene">
         <canvas id="scene" aria-label="섬의 모습"></canvas>
+        <canvas id="scene-rpg" class="hidden" aria-label="섬 지도"></canvas>
         <button type="button" class="gauge" id="gauge" aria-describedby="gauge-help">
           <span class="gauge-name" id="gauge-name"></span>
           <span class="gauge-bar"><span class="gauge-fill" id="gauge-fill"></span></span>
@@ -62,22 +63,22 @@
       <p id="gauge-help" class="gauge-help hidden"></p>
 
       <!-- 상황 카드 -->
-      <div id="card" class="card">
-        <div class="card-meta"><span class="card-stage" id="card-stage"></span><span class="card-speaker" id="card-speaker"></span></div>
+      <div id="card" class="card rpg-box">
+        <div class="card-meta"><span class="card-speaker" id="card-speaker"></span><span class="card-stage" id="card-stage"></span></div>
         <p class="card-text" id="card-text"></p>
-        <div class="choices">
+        <div class="choices rpg-menu">
           <button class="btn choice" id="btn-left"></button>
           <button class="btn choice" id="btn-right"></button>
         </div>
       </div>
 
       <!-- 선택 결과 (그림이 보이는 상태에서 카드 자리에 나타남) -->
-      <div id="result" class="card result hidden" aria-live="polite">
+      <div id="result" class="card result rpg-box hidden" aria-live="polite">
         <div class="step"><span class="step-label">나의 선택</span><p id="result-choice"></p></div>
         <div class="step"><span class="step-label">결과</span><p id="result-text"></p></div>
-        <div class="step"><span class="step-label">섬의 변화</span><p id="result-gauge" class="gauge-change"></p></div>
+        <div class="step"><span class="step-label">섬의 변화</span><p id="result-gauge" class="gauge-change"></p><p id="result-why" class="gauge-why"></p></div>
         <div id="result-quote" class="quote-get hidden"></div>
-        <button class="btn primary" id="btn-next">다음 카드 ▶</button>
+        <button class="btn primary rpg-next" id="btn-next">다음 카드 ▶</button>
       </div>
 
       <!-- 섬 처음 안내 -->
@@ -201,6 +202,7 @@
   <script src="js/storage.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/pixel.js"></script>
+  <script src="js/rpg.js"></script>
   <script src="js/dex.js"></script>
   <script src="js/checks.js"></script>
   <script src="js/final-quiz.js"></script>

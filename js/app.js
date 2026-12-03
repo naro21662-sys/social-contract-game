@@ -5,6 +5,9 @@
   const E = window.Engine;
   const cardEl = $('card');
   window.Pixel.mount($('scene'));
+  window.RPG.mount($('scene-rpg'));
+  // 섬마다 그림 방식: RPG 지도가 있으면 그것, 없으면 옆에서 본 도트 그림
+  const view = () => window.RPG.has(state.islandId) ? window.RPG : window.Pixel;
 
   let state = window.Storage.load();
   if (state) E.normalize(state);
@@ -112,7 +115,10 @@
 
   // 섬 그림 갱신 (show: 지금 카드에 나오는 인물·물건)
   function updateScene(card, instant) {
-    window.Pixel.set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
+    const rpg = view() === window.RPG;
+    $('scene').classList.toggle('hidden', rpg);
+    $('scene-rpg').classList.toggle('hidden', !rpg);
+    view().set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
   }
 
   function renderGauge() {
@@ -126,12 +132,22 @@
 
   $('gauge').addEventListener('click', () => $('gauge-help').classList.toggle('hidden'));
 
+  // 대화창처럼 글자가 한 자씩 나온다 (글자를 누르면 바로 다 보임)
+  let typer = null;
+  function typeText(el, text) {
+    clearInterval(typer);
+    let i = 0;
+    el.textContent = '';
+    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 30);
+    el.onclick = () => { clearInterval(typer); el.textContent = text; };
+  }
+
   function renderCard() {
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
-    $('card-text').textContent = card.text;
+    typeText($('card-text'), card.text);
     ['left', 'right'].forEach(side => {
       const c = card[side];
       const btn = $('btn-' + side);
@@ -169,7 +185,7 @@
     // 섬 그림에서 선택 동작을 먼저 보여 주고, 끝나면 결과를 띄운다
     const token = ++pickToken;
     $('scene').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    window.Pixel.play(res.act, () => { if (token === pickToken) showResult(res); });
+    view().play(res.act, () => { if (token === pickToken) showResult(res); });
   }
 
   function showResult(res) {
@@ -183,6 +199,8 @@
     $('result-text').textContent = res.result;
     $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
+    $('result-why').textContent = res.gaugeWhy ? '왜? ' + res.gaugeWhy : '';
+    $('result-why').classList.toggle('hidden', !res.gaugeWhy);
 
     if (res.quote) {
       const q = window.QUOTES[res.quote];
