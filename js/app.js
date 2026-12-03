@@ -3,13 +3,12 @@
 (function () {
   const { $, show, esc } = window.UI;
   const E = window.Engine;
-  const statsEl = $('stats');
   const cardEl = $('card');
+  window.Pixel.mount($('scene'));
 
   let state = window.Storage.load();
   if (state) E.normalize(state);
   let player = null;          // 학번·이름은 메모리에만 (기기에 저장 안 함)
-  let afterOverlay = null;    // 결과 창의 '다음' 버튼이 할 일
 
   function save() { window.Storage.save(state); }
 
@@ -98,129 +97,120 @@
     save();
     enterCards();
     const data = window.CARDS[id];
-    openOverlay(`<span class="speaker">${data.emoji} ${data.thinker}</span>${data.intro}`, '', '', '시작 ▶', null);
+    showIntro(data);
   });
 
   // ---------- 카드 ----------
   function enterCards() {
-    window.Stats.build(statsEl);
-    window.Stats.update(statsEl, state.stats);
     $('island-name').textContent = E.island(state).name;
+    $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
     show('screen-card');
+    renderGauge();
     renderCard();
   }
+
+  // 섬 그림 갱신 (show: 지금 카드에 나오는 인물·물건)
+  function updateScene(card, instant) {
+    window.Pixel.set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
+  }
+
+  function renderGauge() {
+    const g = E.island(state).gauge;
+    $('gauge-name').textContent = g.name;
+    $('gauge-num').textContent = state.gauge;
+    $('gauge-fill').style.width = state.gauge + '%';
+    $('gauge').classList.toggle('danger', state.gauge >= 70);
+    $('gauge-help').textContent = `${g.name} 게이지: ${g.desc} 100이 되면 실패해요.`;
+  }
+
+  $('gauge').addEventListener('click', () => $('gauge-help').classList.toggle('hidden'));
 
   function renderCard() {
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     $('card-stage').textContent = card.stage;
-    $('card-emoji').textContent = card.emoji;
+    $('card-speaker').textContent = card.speaker || '상황';
     $('card-text').textContent = card.text;
-
     ['left', 'right'].forEach(side => {
       const c = card[side];
       const btn = $('btn-' + side);
-      const label = side === 'left' ? '◀ ' + c.label : c.label + ' ▶';
-      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}
-        <span class="choice-label">${label}</span>
-        <span class="choice-dots">${window.Stats.dotsText(E.previewKeys(card, side))}</span>`;
+      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
       btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
     });
-
-    cardEl.className = 'card enter';
-    cardEl.style.transform = '';
-    setLean(null);
+    $('result').classList.add('hidden');
+    cardEl.classList.remove('hidden');
+    cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
+    updateScene(card, state.index === 0);
   }
-
-  function setLean(side) {
-    const card = E.currentCard(state);
-    const label = $('lean-label');
-    label.textContent = side && card ? (side === 'left' ? '◀ ' + card.left.label : card.right.label + ' ▶') : '';
-    label.classList.toggle('show', !!(side && card));
-    window.Stats.preview(statsEl, side && card ? E.previewKeys(card, side) : null);
-  }
-
-  // 등장 애니메이션이 끝나면 끌기 변형이 바로 보이게 함
-  cardEl.addEventListener('animationend', () => cardEl.classList.remove('enter'));
-  cardEl.addEventListener('pointerdown', () => cardEl.classList.remove('enter'));
-
-  window.Swipe.attach(cardEl, {
-    onMove: side => setLean(side),
-    onRelease: side => { if (side) pick(side); else setLean(null); }
-  });
 
   $('btn-left').addEventListener('click', () => pick('left'));
   $('btn-right').addEventListener('click', () => pick('right'));
   $('btn-card-map').addEventListener('click', showMap);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && window.Dex.isOpen()) return window.Dex.close();
-    const onCard = !$('screen-card').classList.contains('hidden') && $('result').classList.contains('hidden') && !window.Dex.isOpen();
-    if (!onCard) return;
-    if (e.key === 'ArrowLeft') pick('left');
-    if (e.key === 'ArrowRight') pick('right');
+    if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
   });
+
+  let nextAction = null;
 
   function pick(side) {
-    if (cardEl.classList.contains('locked')) return;
-    cardEl.classList.add('locked', 'fly-' + side);
+    if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
-    window.Stats.preview(statsEl, null);
-    $('lean-label').classList.remove('show');
-
     const res = E.choose(state, side);
     save();
-    window.Stats.update(statsEl, state.stats, res.changes);
     window.Dex.updateCount(state);
 
-    let quoteHTML = '';
+    // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
+    updateScene(res.card);
+    renderGauge();
+
+    const g = E.island(state).gauge;
+    const d = res.after - res.before;
+    $('result-choice').textContent = res.label;
+    $('result-text').textContent = res.result;
+    $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
+      + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
+
     if (res.quote) {
       const q = window.QUOTES[res.quote];
-      quoteHTML = `<b>📜 원전 카드 획득! · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
-    }
+      $('result-quote').innerHTML = `<b>원전 카드 획득 · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
+      $('result-quote').classList.remove('hidden');
+    } else $('result-quote').classList.add('hidden');
 
-    setTimeout(() => {
-      openOverlay(res.result, window.Stats.changesHTML(res.changes), quoteHTML, '다음 ▶', () => {
-        if (res.over) return showGameOver();
-        if (E.isIslandDone(state)) {
-          E.finishIsland(state);
-          save();
-          return showIslandEnd();
-        }
-        renderCard();
-      });
-    }, 250);
-  }
+    const done = !res.over && E.isIslandDone(state);
+    $('btn-next').textContent = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '다음 카드 ▶';
+    nextAction = () => {
+      if (res.over) return showGameOver();
+      if (done) { E.finishIsland(state); save(); return showIslandEnd(); }
+      renderCard();
+    };
 
-  // ---------- 결과 창 ----------
-  function openOverlay(text, changesHTML, quoteHTML, btnText, next) {
-    $('result-text').innerHTML = text;
-    $('result-changes').innerHTML = changesHTML;
-    $('result-changes').classList.toggle('hidden', !changesHTML);
-    $('result-quote').innerHTML = quoteHTML;
-    $('result-quote').classList.toggle('hidden', !quoteHTML);
-    $('btn-next').textContent = btnText;
+    cardEl.classList.add('hidden');
     $('result').classList.remove('hidden');
-    afterOverlay = next;
-    $('btn-next').focus();
+    $('result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  $('btn-next').addEventListener('click', () => {
-    $('result').classList.add('hidden');
-    const next = afterOverlay;
-    afterOverlay = null;
-    if (next) next();
-  });
+  $('btn-next').addEventListener('click', () => { if (nextAction) nextAction(); });
+
+  // ---------- 섬 처음 안내 ----------
+  function showIntro(data) {
+    $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
+    $('intro-text').textContent = data.intro;
+    $('intro-gauge').textContent = data.gauge.name;
+    $('intro-desc').textContent = data.gauge.desc;
+    $('intro').classList.remove('hidden');
+    $('btn-intro').focus();
+  }
+  $('btn-intro').addEventListener('click', () => $('intro').classList.add('hidden'));
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
     const data = E.island(state);
-    const info = window.Stats.INFO[state.over];
     $('over-emoji').textContent = data.emoji;
-    $('over-title').textContent = `${info.emoji} ${info.name}이(가) 0이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver[state.over]}`;
+    $('over-title').textContent = `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver}`;
     show('screen-over');
   }
 

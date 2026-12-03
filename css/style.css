@@ -114,79 +114,72 @@ p { margin: 0; }
 .island.locked { background: transparent; box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
 .island.locked .island-name, .island.locked .island-status { color: var(--muted); }
 
-/* ===== 지표 ===== */
-.top { display: flex; flex-direction: column; gap: 12px; }
-.stats {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
-  background: var(--surface); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow);
-}
-.stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.stat-head { display: flex; align-items: center; gap: 4px; font-size: .8rem; color: var(--ink-2); font-weight: 500; }
-.stat-emoji { font-size: .95rem; }
-.dot {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none;
-  margin-left: 2px; opacity: 0; transition: opacity .15s;
-}
-.stat.will-move .dot { opacity: 1; }
-.bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
-.fill { height: 100%; background: var(--ink); border-radius: 999px; transition: width .5s ease; }
-.stat.low .fill { background: var(--bad); }
-.stat.low .stat-name { color: var(--bad); }
-.stat.up .bar { animation: flash-up .9s; }
-.stat.down .bar { animation: flash-down .9s; }
-@keyframes flash-up { 0%, 60% { box-shadow: 0 0 0 3px var(--ok-soft); } 100% { box-shadow: none; } }
-@keyframes flash-down { 0%, 60% { box-shadow: 0 0 0 3px var(--bad-soft); } 100% { box-shadow: none; } }
+/* ===== 플레이 화면 ===== */
+.screen.play { gap: 12px; padding-top: 16px; }
 .progress-row .progress { flex: 1; text-align: center; color: var(--muted); font-size: .875rem; font-weight: 500; }
 
-/* ===== 카드 ===== */
-.card-area {
-  position: relative; flex: 1; display: flex; align-items: center; justify-content: center;
-  min-height: 280px; overflow-x: clip; margin: 0 -20px; padding: 28px 20px 8px;
+/* 도트 그림 섬 */
+.scene { border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface); }
+.scene canvas {
+  display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
+  image-rendering: pixelated; image-rendering: crisp-edges;
 }
+.gauge {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  background: var(--surface); border: 0; padding: 10px 14px;
+}
+.gauge-name { font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.gauge-bar { flex: 1; height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.gauge-fill { display: block; height: 100%; width: 0; background: #f59f00; border-radius: 999px; transition: width .7s ease, background .3s; }
+.gauge.danger .gauge-fill { background: var(--bad); }
+.gauge.danger .gauge-num { color: var(--bad); }
+.gauge-num { font-weight: 800; font-size: .95rem; min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.gauge-q {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--soft); color: var(--muted);
+  font-size: .75rem; font-weight: 700; display: grid; place-items: center; flex: none;
+}
+.gauge-help { background: var(--surface); border-radius: 14px; padding: 12px 14px; font-size: .9rem; color: var(--ink-2); line-height: 1.6; box-shadow: var(--shadow); }
+
+/* 상황 카드 */
 .card {
-  position: relative; width: 100%; max-width: 420px; min-height: 300px;
-  background: var(--surface); border-radius: 28px; padding: 28px 24px;
-  box-shadow: 0 8px 30px rgba(25, 31, 40, .08);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  text-align: center; touch-action: pan-y; user-select: none; -webkit-user-select: none;
-  cursor: grab; transition: transform .25s ease, opacity .25s ease;
+  background: var(--surface); border-radius: 20px; padding: 18px 18px 16px;
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
 }
-.card.dragging { transition: none; cursor: grabbing; }
 .card.enter { animation: card-in .3s ease; }
-@keyframes card-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-.card.fly-left  { transform: translateX(-130%) rotate(-16deg) !important; opacity: 0; }
-.card.fly-right { transform: translateX(130%)  rotate(16deg)  !important; opacity: 0; }
+@keyframes card-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+.card-meta { display: flex; align-items: center; gap: 8px; }
 .card-stage {
-  font-size: .78rem; font-weight: 700; color: var(--accent);
-  background: var(--accent-soft); border-radius: 999px; padding: 4px 12px;
+  font-size: .75rem; font-weight: 700; color: var(--accent);
+  background: var(--accent-soft); border-radius: 999px; padding: 3px 10px;
 }
-.card-emoji { font-size: 3.5rem; line-height: 1.1; }
-.card-text { font-size: 1.15rem; font-weight: 500; line-height: 1.65; }
-
-/* 끄는 방향의 선택지 미리 보기 (카드 위에 고정) */
-.lean-label {
-  position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 2;
-  max-width: 90%; text-align: center; background: var(--ink); color: #fff;
-  font-size: .9rem; font-weight: 700; padding: 6px 14px; border-radius: 999px;
-  opacity: 0; transition: opacity .15s; pointer-events: none;
-}
-.lean-label.show { opacity: 1; }
-
-.swipe-hint { text-align: center; font-size: .8rem; color: var(--muted); }
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.card-speaker { font-size: .85rem; font-weight: 700; color: var(--ink-2); }
+.card-text { font-size: 1.08rem; font-weight: 500; line-height: 1.65; }
+.choices { display: flex; flex-direction: column; gap: 8px; }
 .btn.choice {
-  background: var(--surface); color: var(--ink); font-weight: 700; font-size: .95rem;
-  box-shadow: var(--shadow); border-radius: 18px; padding: 14px 12px;
-  display: flex; flex-direction: column; justify-content: center; gap: 6px; line-height: 1.45;
+  background: var(--soft); color: var(--ink); font-weight: 700; font-size: 1rem; text-align: left;
+  border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-height: 52px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; line-height: 1.45;
 }
-.btn.choice:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
-.btn.choice:disabled { background: var(--surface); color: var(--muted); }
-.choice-dots { font-size: .75rem; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.btn.choice:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.btn.choice:disabled { background: var(--soft); color: var(--muted); }
 .badge {
-  align-self: center; font-size: .72rem; font-weight: 700; color: #8a5a00;
+  font-size: .72rem; font-weight: 700; color: #8a5a00;
   background: var(--gold-soft); border-radius: 999px; padding: 2px 10px;
 }
-.btn.choice.has-badge { box-shadow: 0 0 0 2px var(--gold), var(--shadow); }
+.btn.choice.has-badge { border-color: var(--gold); }
+
+/* 선택 결과 */
+.result { gap: 10px; animation: card-in .3s ease; }
+.step { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.step-label { font-size: .75rem; font-weight: 700; color: var(--muted); }
+.step p { font-weight: 500; line-height: 1.6; }
+#result-choice { font-weight: 700; }
+.gauge-change b { font-variant-numeric: tabular-nums; }
+
+/* 섬 처음 안내 */
+.intro-rule { background: var(--soft); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.how { margin: 0; padding-left: 20px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
 
 /* ===== 결과 창 ===== */
 .overlay {
@@ -301,12 +294,11 @@ p { margin: 0; }
 @media (min-width: 700px) {
   #app { max-width: 640px; }
   .screen { padding-top: 40px; }
-  .card { max-width: 480px; min-height: 340px; }
-  .card-text { font-size: 1.25rem; }
+  .card-text { font-size: 1.15rem; }
   .overlay { align-items: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card, .fill, .lean-label, .dot { transition: none; }
-  .card.enter, .stat.up .bar, .stat.down .bar, .overlay .panel { animation: none; }
+  .gauge-fill { transition: none; }
+  .card.enter, .result, .overlay .panel { animation: none; }
 }

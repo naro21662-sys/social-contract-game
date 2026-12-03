@@ -42,38 +42,59 @@
     </section>
 
     <!-- 카드 화면 -->
-    <section id="screen-card" class="screen hidden">
-      <header class="top">
-        <div id="stats" class="stats"></div>
-        <div class="row-between progress-row">
-          <button class="btn small ghost" type="button" id="btn-card-map">🗺️ 지도</button>
-          <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
-          <button class="btn small ghost dex-open" type="button">📜 <span class="dex-count"></span></button>
-        </div>
-      </header>
+    <section id="screen-card" class="screen play hidden">
+      <div class="row-between progress-row">
+        <button class="btn small ghost" type="button" id="btn-card-map">← 지도</button>
+        <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
+        <button class="btn small ghost dex-open" type="button">원전 <span class="dex-count"></span></button>
+      </div>
 
-      <div class="card-area">
-        <div class="lean-label" id="lean-label" aria-live="polite"></div>
-        <div id="card" class="card">
-          <div class="card-stage" id="card-stage"></div>
-          <div class="card-emoji" id="card-emoji"></div>
-          <p class="card-text" id="card-text"></p>
+      <!-- 도트 그림 섬 (선택에 따라 바뀜) -->
+      <div class="scene">
+        <canvas id="scene" aria-label="섬의 모습"></canvas>
+        <button type="button" class="gauge" id="gauge" aria-describedby="gauge-help">
+          <span class="gauge-name" id="gauge-name"></span>
+          <span class="gauge-bar"><span class="gauge-fill" id="gauge-fill"></span></span>
+          <span class="gauge-num" id="gauge-num"></span>
+          <span class="gauge-q" aria-hidden="true">?</span>
+        </button>
+      </div>
+      <p id="gauge-help" class="gauge-help hidden"></p>
+
+      <!-- 상황 카드 -->
+      <div id="card" class="card">
+        <div class="card-meta"><span class="card-stage" id="card-stage"></span><span class="card-speaker" id="card-speaker"></span></div>
+        <p class="card-text" id="card-text"></p>
+        <div class="choices">
+          <button class="btn choice" id="btn-left"></button>
+          <button class="btn choice" id="btn-right"></button>
         </div>
       </div>
 
-      <p class="swipe-hint">카드를 ◀ 왼쪽 / 오른쪽 ▶ 으로 밀거나 버튼을 누르세요</p>
-      <div class="choices">
-        <button class="btn choice" id="btn-left"></button>
-        <button class="btn choice" id="btn-right"></button>
+      <!-- 선택 결과 (그림이 보이는 상태에서 카드 자리에 나타남) -->
+      <div id="result" class="card result hidden" aria-live="polite">
+        <div class="step"><span class="step-label">나의 선택</span><p id="result-choice"></p></div>
+        <div class="step"><span class="step-label">결과</span><p id="result-text"></p></div>
+        <div class="step"><span class="step-label">섬의 변화</span><p id="result-gauge" class="gauge-change"></p></div>
+        <div id="result-quote" class="quote-get hidden"></div>
+        <button class="btn primary" id="btn-next">다음 카드 ▶</button>
       </div>
 
-      <!-- 선택 결과 -->
-      <div id="result" class="overlay hidden">
+      <!-- 섬 처음 안내 -->
+      <div id="intro" class="overlay hidden">
         <div class="panel">
-          <p id="result-text" class="result-text"></p>
-          <div id="result-changes" class="changes"></div>
-          <div id="result-quote" class="quote-get hidden"></div>
-          <button class="btn primary" id="btn-next">다음 ▶</button>
+          <p class="eyebrow" id="intro-island"></p>
+          <p id="intro-text" class="speech"></p>
+          <div class="intro-rule">
+            <p><b>이 섬의 문제: <span id="intro-gauge"></span></b></p>
+            <p id="intro-desc" class="why"></p>
+          </div>
+          <ul class="how">
+            <li>상황을 읽고 <b>두 선택지 중 하나를 누르세요.</b></li>
+            <li>선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.</li>
+            <li>게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.</li>
+          </ul>
+          <button class="btn primary" id="btn-intro">시작하기</button>
         </div>
       </div>
     </section>
@@ -178,9 +199,8 @@
   <!-- 게임 로직 -->
   <script src="js/ui.js"></script>
   <script src="js/storage.js"></script>
-  <script src="js/stats.js"></script>
   <script src="js/engine.js"></script>
-  <script src="js/swipe.js"></script>
+  <script src="js/pixel.js"></script>
   <script src="js/dex.js"></script>
   <script src="js/checks.js"></script>
   <script src="js/final-quiz.js"></script>
