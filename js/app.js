@@ -1,19 +1,15 @@
-// 시작점: 화면 전환과 버튼 연결
+// 시작점: 화면 흐름과 버튼 연결
+// 시작 → 지도 → 섬(카드) → 섬 결과 → … → 종합 퀴즈 → 성찰 → 최종 결과(구글 폼 제출)
 (function () {
-  const $ = id => document.getElementById(id);
+  const { $, show, esc } = window.UI;
+  const E = window.Engine;
   const statsEl = $('stats');
   const cardEl = $('card');
 
   let state = window.Storage.load();
+  if (state) E.normalize(state);
   let player = null;          // 학번·이름은 메모리에만 (기기에 저장 안 함)
   let afterOverlay = null;    // 결과 창의 '다음' 버튼이 할 일
-
-  // ---------- 화면 전환 ----------
-  function show(id) {
-    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
-    $(id).classList.remove('hidden');
-    window.scrollTo(0, 0);
-  }
 
   function save() { window.Storage.save(state); }
 
@@ -46,74 +42,90 @@
   $('start-form').addEventListener('submit', e => {
     e.preventDefault();
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
-    if (!state) state = window.Engine.newState();
+    if (!state) state = E.newState();
+    window.Dex.updateCount(state);
 
     if (state.over) return showGameOver();
-    if (state.islandId && state.index > 0 && !window.Engine.isIslandDone(state)) return enterCards();
+    if (state.islandId && state.index > 0 && !E.isIslandDone(state)) return enterCards();
     showMap();
   });
 
   // ---------- 지도 ----------
   function showMap() {
-    const E = window.Engine;
     $('island-list').innerHTML = E.ISLAND_ORDER.map(id => {
-      const ready = !!window.CARDS[id];
-      const open = ready && E.isUnlocked(state, id);
+      const data = window.CARDS[id];
+      const open = !!data && E.isUnlocked(state, id);
       const cleared = state.cleared[id];
       let status = '🔒 앞 섬을 클리어하면 열려요';
-      if (!ready && E.isUnlocked(state, id)) status = '🚧 준비 중';
-      else if (cleared) status = `✅ 클리어 · ${window.CARDS[id].thinker} 이해도 ${cleared.score}%`;
-      else if (open && state.islandId === id && state.index > 0) status = `▶ 이어서 하기 (${state.index}/${window.CARDS[id].cards.length})`;
+      if (open && state.islandId === id && state.index > 0 && !E.isIslandDone(state)) {
+        status = state.over ? '💥 게임 오버 · 다시 도전!' : `▶ 이어서 하기 (${state.index}/${data.cards.length})`;
+      } else if (cleared) status = `✅ 클리어 · ${data.thinker} 이해도 ${cleared.score}% (다시 하기 가능)`;
       else if (open) status = '▶ 출발!';
       return `<button class="island ${open ? '' : 'locked'}" data-id="${id}" ${open ? '' : 'disabled'}>
         <span class="island-name">${E.ISLAND_LABELS[id]}</span>
         <span class="island-status">${status}</span>
       </button>`;
     }).join('');
+
+    // 세 섬을 모두 클리어하면 다음 단계 버튼
+    let final = '';
+    if (E.allCleared(state)) {
+      const label = !state.quiz.result ? '📝 종합 퀴즈 풀기'
+        : !state.essaysDone ? '✍️ 성찰 쓰기'
+        : '🏁 최종 결과 보기';
+      final = `<button class="btn primary" id="btn-map-final">${label}</button>`;
+    } else {
+      final = '<p class="hint center-text">세 섬을 모두 클리어하면 종합 퀴즈가 열려요.</p>';
+    }
+    $('map-final').innerHTML = final;
+    window.Dex.updateCount(state);
     show('screen-map');
   }
+
+  $('map-final').addEventListener('click', e => {
+    if (e.target.id === 'btn-map-final') goFinalStep();
+  });
 
   $('island-list').addEventListener('click', e => {
     const btn = e.target.closest('.island');
     if (!btn || btn.disabled) return;
     const id = btn.dataset.id;
-    const E = window.Engine;
-    const resuming = state.islandId === id && state.index > 0 && !E.isIslandDone(state) && !state.over;
-    if (!resuming) {
-      E.startIsland(state, id);
-      save();
-      enterCards();
-      const data = window.CARDS[id];
-      openOverlay(`<span class="speaker">${data.emoji} ${data.thinker}</span>${data.intro}`, '', '', '시작 ▶', null);
-    } else {
-      enterCards();
-    }
+    if (state.islandId === id && state.over) return showGameOver();
+    const resuming = state.islandId === id && state.index > 0 && !E.isIslandDone(state);
+    if (resuming) return enterCards();
+
+    E.startIsland(state, id);
+    save();
+    enterCards();
+    const data = window.CARDS[id];
+    openOverlay(`<span class="speaker">${data.emoji} ${data.thinker}</span>${data.intro}`, '', '', '시작 ▶', null);
   });
 
   // ---------- 카드 ----------
   function enterCards() {
     window.Stats.build(statsEl);
     window.Stats.update(statsEl, state.stats);
-    $('island-name').textContent = window.Engine.island(state).name;
+    $('island-name').textContent = E.island(state).name;
+    window.Dex.updateCount(state);
     show('screen-card');
     renderCard();
   }
 
   function renderCard() {
-    const E = window.Engine;
     const card = E.currentCard(state);
-    const total = E.island(state).cards.length;
-    $('card-count').textContent = `${state.index + 1} / ${total}`;
+    $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     $('card-stage').textContent = card.stage;
     $('card-emoji').textContent = card.emoji;
     $('card-text').textContent = card.text;
 
     ['left', 'right'].forEach(side => {
+      const c = card[side];
       const btn = $('btn-' + side);
-      const arrow = side === 'left' ? '◀ ' : '';
-      const arrowR = side === 'right' ? ' ▶' : '';
-      btn.innerHTML = `<span class="choice-label">${arrow}${card[side].label}${arrowR}</span>
+      const label = side === 'left' ? '◀ ' + c.label : c.label + ' ▶';
+      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}
+        <span class="choice-label">${label}</span>
         <span class="choice-dots">${window.Stats.dotsText(E.previewKeys(card, side))}</span>`;
+      btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
     });
 
@@ -123,13 +135,11 @@
   }
 
   function setLean(side) {
-    cardEl.classList.toggle('lean-l', side === 'left');
-    cardEl.classList.toggle('lean-r', side === 'right');
-    const card = window.Engine.currentCard(state);
+    const card = E.currentCard(state);
     const label = $('lean-label');
     label.textContent = side && card ? (side === 'left' ? '◀ ' + card.left.label : card.right.label + ' ▶') : '';
     label.classList.toggle('show', !!(side && card));
-    window.Stats.preview(statsEl, side && card ? window.Engine.previewKeys(card, side) : null);
+    window.Stats.preview(statsEl, side && card ? E.previewKeys(card, side) : null);
   }
 
   // 등장 애니메이션이 끝나면 끌기 변형이 바로 보이게 함
@@ -143,9 +153,11 @@
 
   $('btn-left').addEventListener('click', () => pick('left'));
   $('btn-right').addEventListener('click', () => pick('right'));
+  $('btn-card-map').addEventListener('click', showMap);
 
   document.addEventListener('keydown', e => {
-    const onCard = !$('screen-card').classList.contains('hidden') && $('result').classList.contains('hidden');
+    if (e.key === 'Escape' && window.Dex.isOpen()) return window.Dex.close();
+    const onCard = !$('screen-card').classList.contains('hidden') && $('result').classList.contains('hidden') && !window.Dex.isOpen();
     if (!onCard) return;
     if (e.key === 'ArrowLeft') pick('left');
     if (e.key === 'ArrowRight') pick('right');
@@ -156,10 +168,12 @@
     cardEl.classList.add('locked', 'fly-' + side);
     $('btn-left').disabled = $('btn-right').disabled = true;
     window.Stats.preview(statsEl, null);
+    $('lean-label').classList.remove('show');
 
-    const res = window.Engine.choose(state, side);
+    const res = E.choose(state, side);
     save();
     window.Stats.update(statsEl, state.stats, res.changes);
+    window.Dex.updateCount(state);
 
     let quoteHTML = '';
     if (res.quote) {
@@ -170,8 +184,8 @@
     setTimeout(() => {
       openOverlay(res.result, window.Stats.changesHTML(res.changes), quoteHTML, '다음 ▶', () => {
         if (res.over) return showGameOver();
-        if (window.Engine.isIslandDone(state)) {
-          window.Engine.finishIsland(state);
+        if (E.isIslandDone(state)) {
+          E.finishIsland(state);
           save();
           return showIslandEnd();
         }
@@ -184,6 +198,7 @@
   function openOverlay(text, changesHTML, quoteHTML, btnText, next) {
     $('result-text').innerHTML = text;
     $('result-changes').innerHTML = changesHTML;
+    $('result-changes').classList.toggle('hidden', !changesHTML);
     $('result-quote').innerHTML = quoteHTML;
     $('result-quote').classList.toggle('hidden', !quoteHTML);
     $('btn-next').textContent = btnText;
@@ -201,7 +216,7 @@
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
-    const data = window.Engine.island(state);
+    const data = E.island(state);
     const info = window.Stats.INFO[state.over];
     $('over-emoji').textContent = data.emoji;
     $('over-title').textContent = `${info.emoji} ${info.name}이(가) 0이 되었어요`;
@@ -210,37 +225,166 @@
   }
 
   $('btn-retry').addEventListener('click', () => {
-    window.Engine.startIsland(state, state.islandId);
+    E.startIsland(state, state.islandId);
     save();
     enterCards();
   });
 
-  // ---------- 섬 결과 (기본형, 2단계에서 계약 정리·확인 문제 추가) ----------
+  // ---------- 섬 결과 ----------
   function showIslandEnd() {
-    const E = window.Engine;
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
-    $('end-score').textContent = `${data.thinker} 이해도 ${E.score(state)}%`;
 
+    // 1. 계약 정리
+    const c = data.contract;
+    $('end-contract').innerHTML = `
+      <p class="speech"><span class="speaker">${data.emoji} ${data.thinker}</span>${c.speech}</p>
+      <dl class="contract">
+        <dt>누구에게</dt><dd>${c.who}</dd>
+        <dt>얼마나</dt><dd>${c.how}</dd>
+        <dt>계약 목적</dt><dd>${c.goal}</dd>
+        <dt>저항권</dt><dd>${c.resist}</dd>
+      </dl>`;
+
+    // 2. 이해도와 다르게 고른 선택
+    $('end-score').textContent = `${data.thinker} 이해도 ${E.score(state)}%`;
     const misses = E.misses(state);
     $('end-misses').innerHTML = misses.length
-      ? `<h3>🤔 ${data.thinker}라면 다르게 골랐을 선택</h3>` + misses.map(c =>
-          `<div class="miss"><p class="miss-q">${c.emoji} ${c.text}</p>
-           <p>${data.thinker}의 선택: <b>${c[c.thinker].label}</b></p>
-           <p class="why">${c.why}</p></div>`).join('')
+      ? `<p><b>🤔 ${data.thinker}라면 다르게 골랐을 선택</b></p>` + misses.map(card =>
+          `<div class="miss"><p class="miss-q">${card.emoji} ${card.text}</p>
+           <p>${data.thinker}의 선택: <b>${card[card.thinker].label}</b></p>
+           <p class="why">${card.why}</p></div>`).join('')
       : `<p>모든 선택이 ${data.thinker}다웠어요! 🎉</p>`;
 
+    // 3. 확인 문제
+    const next = $('btn-end-next');
+    next.disabled = true;
+    $('end-hint').classList.remove('hidden');
+    window.Checks.render($('end-check'), state.islandId, () => {
+      next.disabled = false;
+      $('end-hint').classList.add('hidden');
+    });
+
+    // 4. 원전 카드
     const mine = state.quotes.filter(id => window.QUOTES[id] && window.QUOTES[id].island === state.islandId);
-    $('end-quotes').innerHTML = mine.length
-      ? mine.map(id => {
-          const q = window.QUOTES[id];
-          return `<div class="quote-card"><b>${q.concept}</b><p>${q.text}</p>${q.extra ? `<p class="extra">${q.extra}</p>` : ''}<small>${q.source}</small></div>`;
-        }).join('')
-      : '<p>아직 없어요. 다시 도전해 보세요!</p>';
+    const all = Object.keys(window.QUOTES).filter(id => window.QUOTES[id].island === state.islandId).length;
+    $('end-quotes').innerHTML = (mine.length
+      ? mine.map(id => window.UI.quoteHTML(window.QUOTES[id])).join('')
+      : '<p>아직 없어요.</p>')
+      + (mine.length < all ? `<p class="hint">${all - mine.length}장을 더 얻을 수 있어요. 섬을 다시 하면서 ${data.thinker}다운 선택을 해 보세요.</p>` : '');
+
+    next.textContent = E.allCleared(state) && !state.quiz.result ? '종합 퀴즈로 ▶' : '지도로 ▶';
     show('screen-island-end');
   }
 
-  $('btn-to-map').addEventListener('click', showMap);
+  $('btn-end-next').addEventListener('click', () => {
+    if (E.allCleared(state) && !state.quiz.result) return showQuiz();
+    showMap();
+  });
 
+  // ---------- 종합 퀴즈 → 성찰 → 최종 결과 ----------
+  function goFinalStep() {
+    if (!state.quiz.result) return showQuiz();
+    if (!state.essaysDone) return showEssay();
+    showFinal();
+  }
+
+  function showQuiz() {
+    window.FinalQuiz.init(state, save, () => {});
+    if (!state.quiz.result) {
+      $('btn-grade').classList.remove('hidden');
+      $('quiz-result').classList.add('hidden');
+      $('btn-to-essay').classList.add('hidden');
+    }
+    show('screen-quiz');
+  }
+
+  window.FinalQuiz.bindTable();
+  $('btn-grade').addEventListener('click', () => window.FinalQuiz.grade());
+  $('btn-to-essay').addEventListener('click', showEssay);
+
+  function showEssay() {
+    $('essay-list').innerHTML = window.QUIZ.essays.map((q, i) => `
+      <label class="essay">
+        <span class="check-q">${i + 1}. ${q}</span>
+        <textarea data-i="${i}" rows="6" placeholder="두세 문장 이상 써 주세요.">${esc(state.essays[i] || '')}</textarea>
+      </label>`).join('');
+    $('essay-msg').textContent = '';
+    show('screen-essay');
+  }
+
+  $('essay-list').addEventListener('input', e => {
+    if (e.target.tagName !== 'TEXTAREA') return;
+    state.essays[Number(e.target.dataset.i)] = e.target.value;
+    save();
+  });
+
+  $('btn-essay-done').addEventListener('click', () => {
+    const short = state.essays.findIndex(t => (t || '').trim().length < 10);
+    if (short !== -1) {
+      $('essay-msg').textContent = `${short + 1}번 문항을 조금 더 써 주세요. (10자 이상)`;
+      return;
+    }
+    state.essaysDone = true;
+    save();
+    showFinal();
+  });
+
+  function showFinal() {
+    const v = window.Submit.values(state, player);
+    $('final-summary').innerHTML = `
+      <p><b>${esc(v.studentId)} ${esc(v.name)}</b></p>
+      <dl class="contract">
+        <dt>😰 홉스 이해도</dt><dd>${v.hobbes}</dd>
+        <dt>🎩 로크 이해도</dt><dd>${v.locke}</dd>
+        <dt>🌿 루소 이해도</dt><dd>${v.rousseau}</dd>
+        <dt>📝 종합 퀴즈</dt><dd>${v.quizScore}</dd>
+        <dt>❌ 틀린 문항</dt><dd>${esc(v.wrong)}</dd>
+        <dt>📜 원전 카드</dt><dd>${state.quotes.length}/${window.Dex.total()}</dd>
+      </dl>
+      <p><b>성찰 1.</b> ${esc(window.QUIZ.essays[0])}</p><p class="essay-text">${esc(v.essay1)}</p>
+      <p><b>성찰 2.</b> ${esc(window.QUIZ.essays[1])}</p><p class="essay-text">${esc(v.essay2)}</p>`;
+    show('screen-final');
+    if (state.submitted) {
+      setStatus('ok', '✅ 이미 구글 폼으로 제출했어요.');
+      $('btn-resubmit').classList.remove('hidden');
+    } else {
+      doSubmit();
+    }
+  }
+
+  function setStatus(kind, text) {
+    const box = $('submit-status');
+    box.className = 'status ' + kind;
+    box.textContent = text;
+  }
+
+  async function doSubmit() {
+    $('btn-resubmit').classList.add('hidden');
+    setStatus('wait', '⏳ 결과를 선생님께 제출하는 중이에요…');
+    const result = await window.Submit.send(window.Submit.values(state, player));
+    if (result === 'ok') {
+      state.submitted = true;
+      save();
+      setStatus('ok', '✅ 제출했어요! 수고했어요.');
+    } else if (result === 'not-configured') {
+      setStatus('bad', '📸 아직 제출 기능이 연결되지 않았어요. 이 화면을 캡처해서 선생님께 보여 주세요.');
+      $('btn-resubmit').classList.remove('hidden');
+    } else {
+      setStatus('bad', '❌ 제출하지 못했어요. 인터넷 연결을 확인하고 "다시 제출하기"를 누르세요. 그래도 안 되면 이 화면을 캡처해서 선생님께 보여 주세요.');
+      $('btn-resubmit').classList.remove('hidden');
+    }
+  }
+
+  $('btn-resubmit').addEventListener('click', doSubmit);
+
+  // ---------- 원전 카드 도감 ----------
+  document.addEventListener('click', e => {
+    if (e.target.closest('.dex-open')) window.Dex.open(state);
+  });
+  $('dex-close').addEventListener('click', () => window.Dex.close());
+  $('dex').addEventListener('click', e => { if (e.target.id === 'dex') window.Dex.close(); });
+
+  window.Dex.updateCount(state);
   show('screen-start');
 })();

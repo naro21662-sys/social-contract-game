@@ -4,7 +4,23 @@ window.Engine = {
   ISLAND_LABELS: { hobbes: '홉스 섬 😰', locke: '로크 섬 🎩', rousseau: '루소 섬 🌿' },
 
   newState() {
-    return { islandId: null, index: 0, stats: null, choices: [], quotes: [], cleared: {}, over: null };
+    return {
+      islandId: null, index: 0, stats: null, choices: [], quotes: [], cleared: {}, over: null,
+      quiz: { draft: null, result: null },   // 종합 퀴즈 (풀던 중인 답, 채점 결과)
+      essays: ['', ''],                      // 성찰 서술형
+      submitted: false                       // 구글 폼 제출 여부
+    };
+  },
+
+  // 예전 버전에서 저장된 진행 상황에 빠진 칸을 채움
+  normalize(state) {
+    const base = this.newState();
+    Object.keys(base).forEach(k => { if (state[k] === undefined) state[k] = base[k]; });
+    return state;
+  },
+
+  allCleared(state) {
+    return this.ISLAND_ORDER.every(id => state.cleared[id]);
   },
 
   island(state) {

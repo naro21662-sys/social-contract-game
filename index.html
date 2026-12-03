@@ -19,7 +19,7 @@
       <form id="start-form" class="start-form" autocomplete="off">
         <label>학번 <input id="input-id" inputmode="numeric" maxlength="10" required placeholder="예: 20315"></label>
         <label>이름 <input id="input-name" maxlength="20" required placeholder="예: 홍길동"></label>
-        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요.</p>
+        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요. 이어서 할 때도 다시 입력해 주세요.</p>
         <button type="submit" id="btn-start" class="btn primary">시작하기</button>
         <button type="button" id="btn-reset" class="btn link hidden">처음부터 다시 하기</button>
       </form>
@@ -27,16 +27,24 @@
 
     <!-- 지도 화면 -->
     <section id="screen-map" class="screen hidden">
-      <h2>🗺️ 지도</h2>
+      <div class="row-between">
+        <h2>🗺️ 지도</h2>
+        <button class="btn small dex-open" type="button">📜 도감 <span class="dex-count"></span></button>
+      </div>
       <p class="sub">섬을 클리어하면 다음 섬이 열려요.</p>
       <div id="island-list" class="island-list"></div>
+      <div id="map-final"></div>
     </section>
 
     <!-- 카드 화면 -->
     <section id="screen-card" class="screen hidden">
       <header class="top">
         <div id="stats" class="stats"></div>
-        <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
+        <div class="row-between progress-row">
+          <button class="btn small ghost" type="button" id="btn-card-map">🗺️ 지도</button>
+          <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
+          <button class="btn small ghost dex-open" type="button">📜 <span class="dex-count"></span></button>
+        </div>
       </header>
 
       <div class="card-area">
@@ -76,28 +84,102 @@
       </div>
     </section>
 
-    <!-- 섬 결과 (2단계에서 완성) -->
+    <!-- 섬 결과 -->
     <section id="screen-island-end" class="screen hidden">
+      <h2 id="end-title"></h2>
+
       <div class="panel">
-        <h2 id="end-title"></h2>
+        <h3>1. 계약 정리</h3>
+        <div id="end-contract"></div>
+      </div>
+
+      <div class="panel">
+        <h3>2. 사상가 이해도</h3>
         <p class="score" id="end-score"></p>
         <div id="end-misses"></div>
-        <h3>📜 이번 섬에서 얻은 원전 카드</h3>
-        <div id="end-quotes"></div>
-        <button class="btn primary" id="btn-to-map">지도로 ▶</button>
       </div>
+
+      <div class="panel">
+        <h3>3. 확인 문제</h3>
+        <div id="end-check"></div>
+      </div>
+
+      <div class="panel">
+        <h3>4. 이번 섬에서 얻은 원전 카드</h3>
+        <div id="end-quotes"></div>
+      </div>
+
+      <p class="hint center-text" id="end-hint">확인 문제 2개를 모두 풀면 다음으로 갈 수 있어요.</p>
+      <button class="btn primary" id="btn-end-next" disabled>지도로 ▶</button>
+    </section>
+
+    <!-- 종합 퀴즈 -->
+    <section id="screen-quiz" class="screen hidden">
+      <h2>📝 종합 퀴즈</h2>
+
+      <div class="panel">
+        <h3>1. 비교표 채우기</h3>
+        <p class="hint">카드를 알맞은 사상가 칸으로 끌어다 놓으세요. 끌기가 어려우면 카드를 누른 뒤 칸을 누르면 돼요. 칸에 놓인 카드를 누르면 다시 빠져요.</p>
+        <div id="quiz-table"></div>
+      </div>
+
+      <div class="panel">
+        <h3>2. 객관식</h3>
+        <div id="quiz-mcq"></div>
+      </div>
+
+      <p class="hint center-text" id="quiz-msg"></p>
+      <button class="btn primary" id="btn-grade">채점하기</button>
+      <div id="quiz-result" class="panel hidden"></div>
+      <button class="btn primary hidden" id="btn-to-essay">성찰 쓰러 가기 ▶</button>
+    </section>
+
+    <!-- 성찰 서술형 -->
+    <section id="screen-essay" class="screen hidden">
+      <h2>✍️ 성찰하기</h2>
+      <p class="sub">정답은 없어요. 게임에서 배운 개념을 넣어 내 생각을 써 보세요.</p>
+      <div id="essay-list"></div>
+      <p class="hint center-text" id="essay-msg"></p>
+      <button class="btn primary" id="btn-essay-done">다 썼어요 ▶</button>
+    </section>
+
+    <!-- 최종 결과 -->
+    <section id="screen-final" class="screen hidden">
+      <h2>🎉 세 개의 섬 탐험 완료!</h2>
+      <div id="submit-status" class="status"></div>
+      <div class="panel" id="final-summary"></div>
+      <button class="btn primary hidden" id="btn-resubmit">다시 제출하기</button>
+      <button class="btn small ghost dex-open" type="button">📜 원전 카드 도감 보기</button>
     </section>
 
   </main>
 
+  <!-- 원전 카드 도감 -->
+  <div id="dex" class="overlay hidden" role="dialog" aria-label="원전 카드 도감">
+    <div class="panel dex-panel">
+      <div class="row-between">
+        <h2>📜 원전 카드 도감 <small class="dex-count"></small></h2>
+        <button class="btn small ghost" type="button" id="dex-close" aria-label="닫기">✕</button>
+      </div>
+      <div id="dex-list"></div>
+    </div>
+  </div>
+
   <!-- 내용 데이터 (선생님이 고치는 파일) -->
   <script src="data/cards.js"></script>
   <script src="data/quotes.js"></script>
+  <script src="data/quiz.js"></script>
+  <script src="data/config.js"></script>
   <!-- 게임 로직 -->
+  <script src="js/ui.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/swipe.js"></script>
+  <script src="js/dex.js"></script>
+  <script src="js/checks.js"></script>
+  <script src="js/final-quiz.js"></script>
+  <script src="js/submit.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
