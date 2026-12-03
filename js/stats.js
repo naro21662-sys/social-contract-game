@@ -12,10 +12,12 @@ window.Stats = {
   build(container) {
     container.innerHTML = this.KEYS.map(k => `
       <div class="stat" data-key="${k}">
-        <span class="dot">●</span>
-        <span class="stat-emoji" aria-hidden="true">${this.INFO[k].emoji}</span>
+        <div class="stat-head">
+          <span class="stat-emoji" aria-hidden="true">${this.INFO[k].emoji}</span>
+          <span class="stat-name">${this.INFO[k].name}</span>
+          <span class="dot" aria-hidden="true"></span>
+        </div>
         <div class="bar"><div class="fill"></div></div>
-        <span class="stat-name">${this.INFO[k].name}</span>
       </div>`).join('');
   },
 
@@ -24,7 +26,7 @@ window.Stats = {
     this.KEYS.forEach(k => {
       const el = container.querySelector(`[data-key="${k}"]`);
       const v = values[k];
-      el.querySelector('.fill').style.height = v + '%';
+      el.querySelector('.fill').style.width = v + '%';
       el.classList.toggle('low', v <= 20);
       el.setAttribute('aria-label', `${this.INFO[k].name} ${v}`);
       el.classList.remove('up', 'down');
