@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>사회계약론: 세 개의 섬</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="app">
+
+    <!-- 시작 화면 -->
+    <section id="screen-start" class="screen">
+      <div class="title-box">
+        <div class="big-emoji">🏝️🏝️🏝️</div>
+        <h1>사회계약론<br><small>세 개의 섬</small></h1>
+        <p class="sub">홉스 · 로크 · 루소의 섬을 차례로 탐험해요</p>
+      </div>
+      <form id="start-form" class="start-form" autocomplete="off">
+        <label>학번 <input id="input-id" inputmode="numeric" maxlength="10" required placeholder="예: 20315"></label>
+        <label>이름 <input id="input-name" maxlength="20" required placeholder="예: 홍길동"></label>
+        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요.</p>
+        <button type="submit" id="btn-start" class="btn primary">시작하기</button>
+        <button type="button" id="btn-reset" class="btn link hidden">처음부터 다시 하기</button>
+      </form>
+    </section>
+
+    <!-- 지도 화면 -->
+    <section id="screen-map" class="screen hidden">
+      <h2>🗺️ 지도</h2>
+      <p class="sub">섬을 클리어하면 다음 섬이 열려요.</p>
+      <div id="island-list" class="island-list"></div>
+    </section>
+
+    <!-- 카드 화면 -->
+    <section id="screen-card" class="screen hidden">
+      <header class="top">
+        <div id="stats" class="stats"></div>
+        <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
+      </header>
+
+      <div class="card-area">
+        <div class="lean-label" id="lean-label" aria-live="polite"></div>
+        <div id="card" class="card">
+          <div class="card-stage" id="card-stage"></div>
+          <div class="card-emoji" id="card-emoji"></div>
+          <p class="card-text" id="card-text"></p>
+        </div>
+      </div>
+
+      <p class="swipe-hint">카드를 ◀ 왼쪽 / 오른쪽 ▶ 으로 밀거나 버튼을 누르세요</p>
+      <div class="choices">
+        <button class="btn choice" id="btn-left"></button>
+        <button class="btn choice" id="btn-right"></button>
+      </div>
+
+      <!-- 선택 결과 -->
+      <div id="result" class="overlay hidden">
+        <div class="panel">
+          <p id="result-text" class="result-text"></p>
+          <div id="result-changes" class="changes"></div>
+          <div id="result-quote" class="quote-get hidden"></div>
+          <button class="btn primary" id="btn-next">다음 ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 게임 오버 -->
+    <section id="screen-over" class="screen hidden">
+      <div class="panel center">
+        <div class="big-emoji" id="over-emoji"></div>
+        <h2 id="over-title"></h2>
+        <p id="over-text" class="speech"></p>
+        <p class="hint">지금까지 얻은 원전 카드는 그대로 남아요.</p>
+        <button class="btn primary" id="btn-retry">섬 처음부터 다시 하기</button>
+      </div>
+    </section>
+
+    <!-- 섬 결과 (2단계에서 완성) -->
+    <section id="screen-island-end" class="screen hidden">
+      <div class="panel">
+        <h2 id="end-title"></h2>
+        <p class="score" id="end-score"></p>
+        <div id="end-misses"></div>
+        <h3>📜 이번 섬에서 얻은 원전 카드</h3>
+        <div id="end-quotes"></div>
+        <button class="btn primary" id="btn-to-map">지도로 ▶</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 내용 데이터 (선생님이 고치는 파일) -->
+  <script src="data/cards.js"></script>
+  <script src="data/quotes.js"></script>
+  <!-- 게임 로직 -->
+  <script src="js/storage.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/swipe.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
