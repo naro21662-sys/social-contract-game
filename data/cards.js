@@ -6,6 +6,9 @@
   [섬]
   gauge     : 이 섬의 '자연상태의 문제' 게이지 (name 이름, start 시작값, desc 뜻풀이)
               게이지가 100이 되면 실패하고, gameOver 설명이 나옵니다.
+  stake     : (있으면) 게이지 숫자 대신 화면에 보여 줄 '지킬 것' (name 이름, max 하트 칸 수, desc 뜻풀이)
+              하트 1칸 = 게이지 10. 게이지가 +10이면 하트 1칸을 잃고, -10이면 1칸을 되찾아요.
+              하트가 모두 사라지면(게이지 100) 실패해요.
   contract  : 섬 결과 화면에서 사상가가 정리하는 계약 방식
 
   [카드]
@@ -33,6 +36,11 @@ window.CARDS = {
       start: 40,
       desc: '법과 국가가 없는 자연상태에서 서로를 믿지 못해 생기는 두려움이에요. 홉스는 이 상태를 "만인의 만인에 대한 투쟁"이라고 불렀어요.'
     },
+    stake: {
+      name: '목숨',
+      max: 10,
+      desc: '법과 국가가 없는 자연상태에서는 아무도 나를 지켜 주지 않아요. 홉스는 사람이 무엇보다 자기 생명을 지키려 한다(자기보존)고 봤어요. 하트는 내가 살아남을 힘이에요. 지금은 10칸 중 6칸뿐이에요.'
+    },
     gameOver: '거봐, 내가 뭐랬어… 법과 국가가 없는 자연상태는 "만인의 만인에 대한 투쟁" 상태야. 인간은 자기보존을 최우선으로 하니까, 서로 믿을 수 없어. 그래서 생명을 지키려면 모두를 누를 힘, 곧 국가가 필요해.',
 
     contract: {
@@ -47,8 +55,8 @@ window.CARDS = {
       {
         id: 'h1', stage: '자연상태', speaker: '낯선 사람', show: ['stranger'],
         text: '밤에 낯선 사람이 오두막 문을 두드린다. "먹을 것 좀 나눠 주세요…"',
-        left:  { act: 'h1-give', label: '문 열고 나눠 준다', gauge: 15, set: ['robbed'], gaugeWhy: '낯선 사람이 집 안 사정을 알게 됐어요. 법이 없으니 그가 밤에 다시 와도 막아 줄 사람이 없어요.', result: '음식을 받은 그는 오두막 안을 한참 둘러보고 갔다. 불안하다.' },
-        right: { act: 'h1-lock', label: '문 잠그고 숨는다', gauge: 5, set: ['locked'], gaugeWhy: '이번엔 무사했지만, 법과 국가가 없는 한 다음 밤에도 문을 잠그고 떨어야 해요. 자연상태에서는 잘 골라도 불안이 조금씩 쌓여요.', result: '숨죽인 채 밤을 넘겼다. 무사하긴 한데, 갇혀 사는 기분이다.' },
+        left:  { act: 'h1-give', label: '문 열고 나눠 준다', gauge: 15, set: ['robbed'], gaugeWhy: '먹을 것을 나눠 주는 사이 낯선 사람이 집 안 사정을 다 알아 버렸어요. 법이 없으니 그가 밤에 다시 와도 막아 줄 사람이 없어요.', result: '음식을 받은 그는 오두막 안을 한참 둘러보고 갔다. 불안하다.' },
+        right: { act: 'h1-lock', label: '문 잠그고 숨는다', gauge: 5, set: ['locked'], gaugeWhy: '이번엔 무사했지만 밤새 떨며 잠을 못 잤어요. 법과 국가가 없으면 잘 골라도 살아남을 힘이 조금씩 줄어요.', result: '숨죽인 채 밤을 넘겼다. 무사하긴 한데, 갇혀 사는 기분이다.' },
         thinker: 'right', quote: null,
         why: '홉스는 인간이 자기보존을 최우선으로 한다고 봐요. 법이 없는 자연상태에서 낯선 사람을 믿는 건 목숨을 거는 일이에요.'
       },
@@ -58,91 +66,91 @@ window.CARDS = {
         left:  {
           label: '믿고 함께 간다',
           outcomes: [
-            { chance: 0.6, act: 'h2-betray', gauge: 25, set: ['betrayed'], gaugeWhy: '약속을 어겨도 벌줄 사람이 없어요. 믿었다가 빼앗기니 이제 아무도 믿기 어려워졌어요.', result: '사슴을 잡자마자 이웃이 고기를 들고 사라졌다. 배신이다!' },
-            { chance: 0.4, act: 'h2-share', gauge: 5, set: ['shared-meat'], gaugeWhy: '이번엔 나눴지만, 약속을 지키게 할 힘이 없으니 다음에도 지킨다는 보장이 없어요.', result: '이번엔 약속을 지켰다. 하지만 다음에도 그럴까?' }
+            { chance: 0.6, act: 'h2-betray', gauge: 25, set: ['betrayed'], gaugeWhy: '사슴을 잡자마자 고기를 빼앗겨 굶게 됐어요. 약속을 어겨도 벌줄 사람이 없으니 믿은 내가 손해를 봐요.', result: '사슴을 잡자마자 이웃이 고기를 들고 사라졌다. 배신이다!' },
+            { chance: 0.4, act: 'h2-share', gauge: 5, set: ['shared-meat'], gaugeWhy: '이번엔 나눠 먹었지만, 약속을 지키게 할 힘이 없으니 다음에도 지킨다는 보장이 없어요. 늘 마음을 놓을 수 없어요.', result: '이번엔 약속을 지켰다. 하지만 다음에도 그럴까?' }
           ]
         },
-        right: { act: 'h2-alone', label: '혼자 사냥한다', gauge: 5, set: ['rabbit'], gaugeWhy: '빼앗길 걱정은 없지만, 혼자서는 먹을 것이 적고 언제 누가 덮칠지 몰라요. 자연상태에서는 잘 골라도 불안이 조금씩 쌓여요.', result: '작은 토끼 한 마리. 적지만 빼앗길 걱정은 없다.' },
+        right: { act: 'h2-alone', label: '혼자 사냥한다', gauge: 5, set: ['rabbit'], gaugeWhy: '빼앗기진 않았지만 토끼 한 마리로는 배가 고파요. 혼자 사는 삶은 위험하고 가난해요.', result: '작은 토끼 한 마리. 적지만 빼앗길 걱정은 없다.' },
         thinker: 'right', quote: null,
         why: '자연상태에서는 약속을 어겨도 처벌할 힘이 없어요. 홉스는 협력해도 배신당할 수 있으니 서로 믿지 못한다고 봐요.'
       },
       {
         id: 'h3', stage: '자연상태', speaker: null, show: ['raiders'],
         text: '멀리 무기를 든 사람들이 모여 있다. 누가 적이고 누가 친구일까?',
-        left:  { act: 'h3-relax', label: '"나쁜 사람만 조심하면 돼"', gauge: 15, set: ['raided'], gaugeWhy: '자연상태에서는 누가 적인지 알 수 없어요. 방심한 틈에 공격당해 불안이 커졌어요.', result: '방심한 사이 누군가 울타리를 넘어왔다.' },
-        right: { act: 'h3-watch', label: '"누구든 나를 해칠 수 있어" 경계한다', gauge: 5, set: ['lookout'], gaugeWhy: '경계한 덕분에 살아남았지만, 밤낮 망을 봐야 하는 삶 자체가 불안이에요.', result: '밤낮으로 망을 본다. 살아는 있지만 마음 편할 날이 없다.' },
+        left:  { act: 'h3-relax', label: '"나쁜 사람만 조심하면 돼"', gauge: 15, set: ['raided'], gaugeWhy: '자연상태에서는 누가 적인지 알 수 없어요. 방심한 틈에 습격을 당해 다쳤어요.', result: '방심한 사이 누군가 울타리를 넘어왔다.' },
+        right: { act: 'h3-watch', label: '"누구든 나를 해칠 수 있어" 경계한다', gauge: 5, set: ['lookout'], gaugeWhy: '경계한 덕분에 습격은 피했지만, 밤낮 망을 보느라 지쳐 가요.', result: '밤낮으로 망을 본다. 살아는 있지만 마음 편할 날이 없다.' },
         thinker: 'right', quote: 'hobbes-1',
         why: '홉스는 자연상태를 "만인의 만인에 대한 투쟁" 상태로 봐요. 특정한 나쁜 사람이 아니라 모두가 서로에게 위협이 돼요.'
       },
       {
         id: 'h4', stage: '자연상태', speaker: null, show: ['thief'],
         text: '누군가 내 밭을 빼앗았다. 법도 재판관도 없다.',
-        left:  { act: 'h4-fight', label: '쳐들어가 되찾는다', gauge: 20, set: ['fire'], gaugeWhy: '힘으로 되찾으면 복수가 돌아와요. 공정한 재판관이 없으니 싸움이 끝나지 않아요.', result: '밭은 되찾았지만, 그 사람이 복수를 다짐했다.' },
-        right: { act: 'h4-retreat', label: '물러나 목숨부터 지킨다', gauge: 5, set: ['field-lost'], gaugeWhy: '목숨은 지켰지만 밭을 잃었어요. 법이 없으면 내 것을 지킬 방법이 없어 불안이 쌓여요.', result: '밭은 잃었다. 그래도 살아 있다.' },
+        left:  { act: 'h4-fight', label: '쳐들어가 되찾는다', gauge: 20, set: ['fire'], gaugeWhy: '싸워서 밭은 되찾았지만 다쳤고, 이제 복수까지 걱정해야 해요. 싸움을 멈추게 할 공통의 힘이 없으니 복수가 계속돼요.', result: '밭은 되찾았지만, 그 사람이 복수를 다짐했다.' },
+        right: { act: 'h4-retreat', label: '물러나 목숨부터 지킨다', gauge: 5, set: ['field-lost'], gaugeWhy: '목숨은 건졌지만 밭을 잃어 먹을 것이 줄었어요. 법이 없으면 내 것을 지킬 방법이 없어요.', result: '밭은 잃었다. 그래도 살아 있다.' },
         thinker: 'right', quote: null,
         why: '홉스에게 가장 중요한 건 생명 보존이에요. 재산을 지키려다 목숨을 잃으면 아무 소용이 없어요.'
       },
       {
         id: 'h5', stage: '자연상태', speaker: null, show: ['tired'],
         text: '매일 밤 잠 못 자고, 늘 배고프다. 이렇게 계속 살 수 있을까?',
-        left:  { act: 'h5-alone', label: '지금처럼 각자 알아서 산다', gauge: 15, gaugeWhy: '각자 알아서 사는 한 만인의 만인에 대한 투쟁은 그대로예요. 습격 소문에 불안이 커졌어요.', result: '오늘도 누군가 습격당했다는 소문이 들린다.' },
-        right: { act: 'h5-power', label: '모두를 누를 강한 힘이 필요하다', gauge: 0, set: ['hope'], gaugeWhy: '불안이 더 커지지는 않았어요. 모두를 누를 공통의 힘이 필요하다는 생각이 계약의 출발점이에요.', result: '다른 사람들도 같은 생각을 하기 시작했다.' },
+        left:  { act: 'h5-alone', label: '지금처럼 각자 알아서 산다', gauge: 15, gaugeWhy: '각자 알아서 사는 한 만인의 만인에 대한 투쟁은 계속돼요. 오늘도 누군가 습격당했고, 나도 안전하지 않아요.', result: '오늘도 누군가 습격당했다는 소문이 들린다.' },
+        right: { act: 'h5-power', label: '모두를 누를 강한 힘이 필요하다', gauge: 0, set: ['hope'], gaugeWhy: '아직 달라진 건 없어서 목숨은 그대로예요. 모두를 누를 공통의 힘이 필요하다는 생각이 계약의 출발점이에요.', result: '다른 사람들도 같은 생각을 하기 시작했다.' },
         thinker: 'right', quote: null,
         why: '홉스는 자연상태의 공포에서 벗어나려면 모두를 누를 강한 힘, 곧 국가(주권자)가 필요하다고 봐요.'
       },
       {
         id: 'h6', stage: '계약', speaker: '마을 사람들', show: ['crowd'],
         text: '마을 사람들이 모였다. "이 싸움을 어떻게 멈추지?"',
-        left:  { act: 'h6-watch', label: '각자 무기를 들고 서로 감시한다', gauge: 15, set: ['watch'], gaugeWhy: '서로 감시하면 서로를 더 의심하게 돼요. 무기가 많아질수록 불안도 커져요.', result: '감시는 또 다른 싸움을 불렀다.' },
-        right: { act: 'h6-lay', label: '모두 자연권을 내려놓기로 약속한다', gauge: -20, set: ['weapons-down'], gaugeWhy: '모두가 함께 자연권(무엇이든 할 수 있는 권리)을 내려놓으니 서로를 덜 두려워하게 됐어요.', result: '처음으로 마음 놓고 잠든 사람들이 생겼다.' },
+        left:  { act: 'h6-watch', label: '각자 무기를 들고 서로 감시한다', gauge: 15, set: ['watch'], gaugeWhy: '무기를 든 사람끼리 서로 의심하다 싸움이 났어요. 무기가 많아질수록 다치기 쉬워요.', result: '감시는 또 다른 싸움을 불렀다.' },
+        right: { act: 'h6-lay', label: '모두 자연권을 내려놓기로 약속한다', gauge: -20, set: ['weapons-down'], gaugeWhy: '모두가 함께 자연권(무엇이든 할 수 있는 권리)을 내려놓기로 하자 서로를 덜 두려워하게 됐어요. 오랜만에 푹 잤어요.', result: '처음으로 마음 놓고 잠든 사람들이 생겼다.' },
         thinker: 'right', quote: null,
         why: '홉스는 생명 보존과 안전을 위해 사람들이 서로 계약을 맺고 자연권을 내려놓는다고 봐요.'
       },
       {
         id: 'h7', stage: '계약', speaker: '마을 사람들', show: ['crowd', 'scroll'],
         text: '계약서를 쓴다. 내 권리를 얼마나 넘길까?',
-        left:  { act: 'h7-part', label: '일부만 넘기고 나머지는 내가 갖는다', gauge: 10, gaugeWhy: '일부만 넘기면 남긴 권리로 다시 싸울 수 있어요. 남이 덜 넘길까 봐 의심도 생겨요.', result: '"그럼 나도 일부만!" 다들 조금씩 남기자 다툼이 다시 시작됐다.' },
-        right: { act: 'h7-all', label: '전부 넘긴다', gauge: -20, set: ['signed'], gaugeWhy: '모두가 똑같이 전부 넘겼으니, 남이 나를 공격할 권리도 사라졌어요.', result: '모두가 똑같이 전부 넘겼다. 이제 아무도 함부로 싸울 수 없다.' },
+        left:  { act: 'h7-part', label: '일부만 넘기고 나머지는 내가 갖는다', gauge: 10, gaugeWhy: '일부만 넘기면 남긴 권리로 다시 싸울 수 있어요. 다툼이 다시 시작돼 다쳤어요.', result: '"그럼 나도 일부만!" 다들 조금씩 남기자 다툼이 다시 시작됐다.' },
+        right: { act: 'h7-all', label: '전부 넘긴다', gauge: -20, set: ['signed'], gaugeWhy: '모두가 똑같이 전부 넘겼으니, 남이 나를 공격할 권리도 사라졌어요. 목숨을 위협받는 일이 줄어요.', result: '모두가 똑같이 전부 넘겼다. 이제 아무도 함부로 싸울 수 없다.' },
         thinker: 'right', quote: 'hobbes-2',
         why: '홉스는 자연권을 주권자에게 전부 양도해야 한다고 봐요. 일부만 남기면 다시 투쟁 상태로 돌아갈 수 있어요. (일부만 맡기는 건 로크의 생각이에요!)'
       },
       {
         id: 'h8', stage: '계약', speaker: '마을 사람들', show: ['crowd'],
         text: '넘긴 권리를 누구에게 맡길까?',
-        left:  { act: 'h8-all', label: '마을 사람 모두에게', gauge: 10, set: ['chaos'], gaugeWhy: '결정할 사람이 여럿이면 의견이 갈려 다시 다툴 수 있어요. 홉스는 하나의 주권자가 필요하다고 봤어요.', result: '모두가 결정하려니 의견이 갈려 다시 시끄러워졌다.' },
-        right: { act: 'h8-one', label: '한 명의 주권자에게', gauge: -20, set: ['leviathan'], gaugeWhy: '모두를 지켜 줄 강력한 주권자가 생겼어요. 이제 남을 공격하면 벌을 받으니 불안이 줄었어요.', result: '거대한 그림자가 섬을 덮는다. 리바이어던이 태어났다!' },
+        left:  { act: 'h8-all', label: '마을 사람 모두에게', gauge: 10, set: ['chaos'], gaugeWhy: '결정할 사람이 여럿이면 의견이 갈려 다시 다투게 돼요. 홉스는 하나의 주권자가 필요하다고 봤어요.', result: '모두가 결정하려니 의견이 갈려 다시 시끄러워졌다.' },
+        right: { act: 'h8-one', label: '한 명의 주권자에게', gauge: -20, set: ['leviathan'], gaugeWhy: '모두를 지켜 줄 강력한 주권자가 생겼어요. 남을 공격하면 벌을 받으니 내 목숨이 안전해졌어요.', result: '거대한 그림자가 섬을 덮는다. 리바이어던이 태어났다!' },
         thinker: 'right', quote: 'hobbes-3',
         why: '홉스는 권리를 특정한 주권자에게 넘긴다고 봐요. 공동체 전체에 넘기는 건 루소의 생각이에요.'
       },
       {
         id: 'h9', stage: '리바이어던', speaker: '주권자의 관리', show: ['taxman'],
         text: '주권자가 성벽과 군대를 위해 세금을 걷는다.',
-        left:  { act: 'h9-refuse', label: '거부한다', gauge: 15, gaugeWhy: '세금이 없으면 주권자가 성벽과 군대로 사람들을 지킬 수 없어요.', result: '나 같은 사람이 늘자 성벽 공사가 멈췄다.' },
-        right: { act: 'h9-pay', label: '낸다', gauge: -5, set: ['wall1'], gaugeWhy: '낸 세금으로 성벽이 올라가요. 주권자의 힘이 튼튼할수록 안전해져요.', result: '아깝지만, 성벽이 올라가는 걸 보니 마음이 놓인다.' },
+        left:  { act: 'h9-refuse', label: '거부한다', gauge: 15, gaugeWhy: '세금이 없으면 주권자가 성벽과 군대로 사람들을 지킬 수 없어요. 성벽 공사가 멈춘 사이 다시 위험해졌어요.', result: '나 같은 사람이 늘자 성벽 공사가 멈췄다.' },
+        right: { act: 'h9-pay', label: '낸다', gauge: -5, set: ['wall1'], gaugeWhy: '낸 세금으로 성벽이 올라가요. 주권자의 힘이 튼튼할수록 내 목숨도 안전해져요.', result: '아깝지만, 성벽이 올라가는 걸 보니 마음이 놓인다.' },
         thinker: 'right', quote: null,
         why: '홉스에게 주권자는 절대적이에요. 주권자의 명령에 따르는 것이 모두의 안전을 지키는 길이에요.'
       },
       {
         id: 'h10', stage: '리바이어던', speaker: '광장의 선동가', show: ['agitator'],
         text: '광장에서 누군가 외친다. "주권자가 틀렸다! 끌어내리자!"',
-        left:  { act: 'h10-join', label: '동참한다', gauge: 25, set: ['fire'], gaugeWhy: '주권자를 끌어내리면 다시 자연상태로 돌아가요. 홉스가 가장 두려워한 상황이에요.', result: '광장이 아수라장이 됐다. 자연상태의 냄새가 난다…' },
-        right: { act: 'h10-refuse', label: '거절하고 주권자를 따른다', gauge: -5, gaugeWhy: '주권자를 따르니 혼란이 금방 끝났어요. 질서가 유지되면 불안이 줄어요.', result: '소동은 금방 가라앉았다.' },
+        left:  { act: 'h10-join', label: '동참한다', gauge: 25, set: ['fire'], gaugeWhy: '주권자를 끌어내리자 자연상태처럼 다시 싸움이 벌어졌어요. 홉스가 가장 두려워한 상황이에요.', result: '광장이 아수라장이 됐다. 자연상태의 냄새가 난다…' },
+        right: { act: 'h10-refuse', label: '거절하고 주권자를 따른다', gauge: -5, gaugeWhy: '주권자를 따르니 혼란이 금방 끝났어요. 질서가 지켜지면 목숨도 지켜져요.', result: '소동은 금방 가라앉았다.' },
         thinker: 'right', quote: null,
         why: '홉스는 원칙적으로 저항권을 인정하지 않아요. 주권자를 무너뜨리면 다시 만인의 투쟁으로 돌아가기 때문이에요.'
       },
       {
         id: 'h11', stage: '리바이어던', speaker: '주권자의 관리', show: ['workers'],
         text: '주권자가 성벽 공사에 나오라고 명령한다. 힘들지만 목숨이 위험한 일은 아니다.',
-        left:  { act: 'h11-refuse', label: '부당하니 거부한다', gauge: 10, gaugeWhy: '각자 마음에 드는 명령만 따르면 주권자의 힘이 약해지고, 성벽에 구멍이 나요.', result: '명령을 어긴 사람들 때문에 성벽에 구멍이 났다.' },
-        right: { act: 'h11-obey', label: '명령을 따른다', gauge: 0, set: ['wall2'], gaugeWhy: '힘들지만 목숨이 위험한 일은 아니니 따르는 것이 계약을 지키는 길이에요. 불안은 그대로예요.', result: '허리가 아프다. 그래도 성벽은 튼튼해졌다.' },
+        left:  { act: 'h11-refuse', label: '부당하니 거부한다', gauge: 10, gaugeWhy: '각자 마음에 드는 명령만 따르면 주권자의 힘이 약해져요. 성벽에 구멍이 나 다시 위험해졌어요.', result: '명령을 어긴 사람들 때문에 성벽에 구멍이 났다.' },
+        right: { act: 'h11-obey', label: '명령을 따른다', gauge: 0, set: ['wall2'], gaugeWhy: '허리는 아프지만 목숨이 위험한 일은 아니에요. 명령을 따르는 것이 계약을 지키는 길이라 목숨은 그대로예요.', result: '허리가 아프다. 그래도 성벽은 튼튼해졌다.' },
         thinker: 'right', quote: null,
         why: '생명이 위협받는 것이 아니라면, 홉스는 주권자의 명령에 따라야 한다고 봐요.'
       },
       {
         id: 'h12', stage: '리바이어던', speaker: '주권자의 병사', show: ['soldiers'],
         text: '주권자가 아무 죄 없는 나를 처형하라고 명령했다!',
-        left:  { act: 'h12-obey', label: '순순히 따른다', gauge: 30, set: ['captured'], gaugeWhy: '계약의 목적은 내 생명을 지키는 것이에요. 그런데 그 생명이 위협받고 있어요.', result: '…정말 이게 맞는 걸까?' },
-        right: { act: 'h12-flee', label: '도망쳐 목숨을 지킨다', gauge: 0, set: ['fled'], gaugeWhy: '홉스도 주권자가 내 생명을 위협하면 자기보존을 위해 저항할 수 있다고 봤어요. 목숨을 지켰으니 불안이 커지지 않았어요.', result: '숲으로 몸을 피했다. 살았다!' },
+        left:  { act: 'h12-obey', label: '순순히 따른다', gauge: 30, set: ['captured'], gaugeWhy: '계약을 맺은 목적은 내 생명을 지키는 것이에요. 그런데 순순히 따르면 바로 그 생명을 잃게 돼요.', result: '…정말 이게 맞는 걸까?' },
+        right: { act: 'h12-flee', label: '도망쳐 목숨을 지킨다', gauge: 0, set: ['fled'], gaugeWhy: '홉스도 주권자가 내 생명을 위협하면 자기보존을 위해 저항할 수 있다고 봤어요. 덕분에 목숨을 지켰어요.', result: '숲으로 몸을 피했다. 살았다!' },
         thinker: 'right', quote: null,
         why: '반전! 홉스도 주권자가 내 생명을 위협할 때는 자기보존을 위해 저항할 수 있다고 봐요. 계약의 목적이 생명 보존이기 때문이에요.'
       }

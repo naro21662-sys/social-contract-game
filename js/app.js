@@ -121,8 +121,26 @@
     view().set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
   }
 
+  // '지킬 것'(stake): 게이지 대신 하트로 보여 준다. 하트 1칸 = 게이지 10
+  const heartsLeft = (data, g) => Math.max(0, Math.min(data.stake.max, (100 - g) / 10));
+  const fmtHearts = n => n === 0.5 ? '반 칸' : (n % 1 ? `${Math.floor(n)}칸 반` : `${n}칸`);
+  function heartsHTML(n, max) {
+    let h = '';
+    for (let i = 0; i < max; i++) h += `<i class="hrt ${n - i >= 1 ? 'full' : n - i >= 0.5 ? 'half' : 'empty'}"></i>`;
+    return `<span class="hearts" role="img" aria-label="하트 ${fmtHearts(n)}">${h}</span>`;
+  }
+
   function renderGauge() {
-    const g = E.island(state).gauge;
+    const data = E.island(state), g = data.gauge, st = data.stake;
+    $('gauge').classList.toggle('has-stake', !!st);
+    if (st) {
+      const n = heartsLeft(data, state.gauge);
+      $('gauge-name').textContent = st.name;
+      $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
+      $('gauge').classList.toggle('danger', n <= 3);
+      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.`;
+      return;
+    }
     $('gauge-name').textContent = g.name;
     $('gauge-num').textContent = state.gauge;
     $('gauge-fill').style.width = state.gauge + '%';
@@ -224,11 +242,15 @@
     updateScene(res.card);
     renderGauge();
 
-    const g = E.island(state).gauge;
+    const data = E.island(state), g = data.gauge;
     const d = res.after - res.before;
     $('result-choice').textContent = res.label;
     $('result-text').textContent = res.result;
-    $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
+    if (data.stake) {
+      const n0 = heartsLeft(data, res.before), n1 = heartsLeft(data, res.after), dn = n1 - n0;
+      $('result-gauge').innerHTML = `${data.stake.name} ${heartsHTML(n1, data.stake.max)}<br><b>${fmtHearts(n0)} → ${fmtHearts(n1)}</b> `
+        + (dn < 0 ? `<span class="chg down">♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">♥ ${fmtHearts(dn)} 되찾았어요</span>` : '<span class="chg">그대로예요</span>');
+    } else $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
     $('result-why').textContent = res.gaugeWhy ? '왜? ' + res.gaugeWhy : '';
     $('result-why').classList.toggle('hidden', !res.gaugeWhy);
@@ -258,8 +280,9 @@
   function showIntro(data) {
     $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
     $('intro-text').textContent = data.intro;
-    $('intro-gauge').textContent = data.gauge.name;
-    $('intro-desc').textContent = data.gauge.desc;
+    $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
+    $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` : data.gauge.name;
+    $('intro-desc').textContent = data.stake ? data.stake.desc + ' 하트가 모두 사라지면 실패해요.' : data.gauge.desc;
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
   }
@@ -269,7 +292,7 @@
   function showGameOver() {
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
-    $('over-title').textContent = `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-title').textContent = data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
     $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver}`;
     show('screen-over');
   }

@@ -137,6 +137,7 @@ window.RPG = (function () {
     if (o.club) { R(ax(13, 2), y + 2, 2, 9, '#6b4226'); }
     if (o.raise) { R(ax(13, 2), y + 3, 2, 5, '#f6c79c'); R(ax(13, 2), y + 3, 2, 1, OUT); }
     if (o.paper) { R(ax(12, 3), y + 9, 3, 3, '#f3e5c0'); }
+    if (o.hurt) { R(px + 3, y + 3, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), y + 3, '#e03131'); }
   }
 
   // ---------- 지도 타일 ----------
@@ -676,7 +677,23 @@ window.RPG = (function () {
     if (hidden('me') || has('fled')) return;
     const sit = has('captured');
     chara(me.x, me.y, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit,
-      spear: has('lookout') || has('watch'), torch: has('lookout') && !has('leviathan') });
+      spear: has('lookout') || has('watch'), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
+  }
+  // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
+  let pop = null;
+  function drawPop() {
+    if (!pop) return;
+    const t = (performance.now() - pop.t) / 1600;
+    if (t >= 1) { pop = null; return; }
+    const n = Math.min(3, Math.ceil(Math.abs(pop.d) / 10)), gain = pop.d < 0;
+    const x0 = Math.round(me.x + 8 - n * 3.5), y0 = Math.round(me.y - 10 - t * 12);
+    ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
+    for (let i = 0; i < n; i++) GLYPH.heart.forEach((row, j) => [...row].forEach((c, k) => {
+      if (c !== '#') return;
+      const crack = !gain && (k === 2 && j % 2 === 0 || k === 3 && j % 2 === 1);
+      P(x0 + i * 7 + k, y0 + j, crack ? 'rgba(0,0,0,0)' : gain ? '#e03131' : '#5c5f66');
+    }));
+    ctx.globalAlpha = 1;
   }
 
   // ---------- 하늘과 리바이어던 ----------
@@ -775,6 +792,7 @@ window.RPG = (function () {
       else if (mode === 'talk') emo(nx * T, ny * T, '...');
     }
     emotes.forEach(drawEmote);
+    drawPop();
     marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
     ctx.restore();
     if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, W, H + SKY); }
@@ -821,7 +839,10 @@ window.RPG = (function () {
         born = {};
         const s = SPAWN[next.island] || [5, 5];
         me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = [];
-      } else keys.forEach(k => { if (!scene.flags.includes(k) && !scene.show.includes(k) && !born[k]) born[k] = now; });
+      } else {
+        keys.forEach(k => { if (!scene.flags.includes(k) && !scene.show.includes(k) && !born[k]) born[k] = now; });
+        if (next.gauge !== undefined && scene.gauge !== undefined && next.gauge !== scene.gauge) pop = { t: now, d: next.gauge - scene.gauge };
+      }
       Object.keys(born).forEach(k => { if (!keys.includes(k)) delete born[k]; });
       scene = Object.assign({}, scene, next);
     },
