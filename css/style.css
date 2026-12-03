@@ -127,7 +127,19 @@ p { margin: 0; }
   display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
-#scene-rpg { aspect-ratio: 10 / 8; }
+#scene-rpg { aspect-ratio: 1 / 1; touch-action: none; cursor: pointer; }
+.scene { position: relative; }
+.dpad {
+  width: 138px; height: 138px; margin: 2px auto 0;
+  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; touch-action: none;
+}
+.dpad button {
+  font: 700 .9rem 'Galmuri11', sans-serif; color: #26233a; border: 2px solid #26233a; border-radius: 8px;
+  background: rgba(255, 255, 255, .78); padding: 0; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.dpad button:active { background: #ffd43b; }
+.dpad [data-d=up] { grid-area: 1 / 2; } .dpad [data-d=left] { grid-area: 2 / 1; }
+.dpad [data-d=right] { grid-area: 2 / 3; } .dpad [data-d=down] { grid-area: 3 / 2; }
 .scene canvas.hidden { display: none; }
 .gauge {
   display: flex; align-items: center; gap: 10px; width: 100%;

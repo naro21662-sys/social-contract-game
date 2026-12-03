@@ -145,6 +145,30 @@
   function renderCard() {
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
+    const token = ++pickToken;
+    $('result').classList.add('hidden');
+    cardEl.classList.remove('hidden');
+    updateScene(card, state.index === 0);
+    if (view() === window.RPG) {
+      // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
+      showSeek(card);
+      window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
+    } else showDialog(card);
+  }
+
+  function showSeek(card) {
+    clearInterval(typer);
+    $('card-speaker').textContent = '안내';
+    $('card-stage').textContent = card.stage;
+    $('card-text').onclick = null;
+    $('card-text').textContent = `머리 위에 ! 말풍선이 뜬 ${card.speaker || '곳'}에게 가 보세요. 지도에서 가고 싶은 곳을 누르거나 아래 방향키로 움직여요.`
+      .replace('곳에게', '곳으로');
+    cardEl.querySelector('.choices').classList.add('hidden');
+    $('dpad').classList.remove('hidden');
+  }
+
+  function showDialog(card) {
+    $('dpad').classList.add('hidden');
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
     typeText($('card-text'), card.text);
@@ -156,16 +180,23 @@
       btn.disabled = false;
       btn.classList.remove('picked');
     });
-    pickToken++;
-    $('result').classList.add('hidden');
-    cardEl.classList.remove('hidden');
+    cardEl.querySelector('.choices').classList.remove('hidden');
     cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
-    updateScene(card, state.index === 0);
   }
+
+  // 방향키 (화면 버튼, 키보드 화살표)
+  document.querySelectorAll('#dpad button').forEach(btn => {
+    const d = btn.dataset.d;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); window.RPG.press(d); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => window.RPG.release(d)));
+  });
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  document.addEventListener('keydown', e => { if (KEYS[e.key] && window.RPG.exploring()) { e.preventDefault(); window.RPG.press(KEYS[e.key]); } });
+  document.addEventListener('keyup', e => { if (KEYS[e.key]) window.RPG.release(KEYS[e.key]); });
 
   $('btn-left').addEventListener('click', () => pick('left'));
   $('btn-right').addEventListener('click', () => pick('right'));
-  $('btn-card-map').addEventListener('click', showMap);
+  $('btn-card-map').addEventListener('click', () => { pickToken++; window.RPG.stop(); showMap(); });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
