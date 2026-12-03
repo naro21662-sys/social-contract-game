@@ -138,7 +138,9 @@
       btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
       btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
+      btn.classList.remove('picked');
     });
+    pickToken++;
     $('result').classList.add('hidden');
     cardEl.classList.remove('hidden');
     cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
@@ -154,14 +156,23 @@
   });
 
   let nextAction = null;
+  var pickToken = 0;   // 동작 재생 중 지도로 나가면 늦게 끝난 동작은 무시
 
   function pick(side) {
     if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
+    $('btn-' + side).classList.add('picked');
     const res = E.choose(state, side);
     save();
     window.Dex.updateCount(state);
 
+    // 섬 그림에서 선택 동작을 먼저 보여 주고, 끝나면 결과를 띄운다
+    const token = ++pickToken;
+    $('scene').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    window.Pixel.play(res.act, () => { if (token === pickToken) showResult(res); });
+  }
+
+  function showResult(res) {
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
