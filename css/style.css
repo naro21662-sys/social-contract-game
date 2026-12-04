@@ -372,3 +372,10 @@ p { margin: 0; }
 @keyframes beat { 50% { transform: scale(1.15); } }
 .gauge-change .hearts { margin: 2px 0 4px; }
 @media (prefers-reduced-motion: reduce) { .gauge.danger .hrt { animation: none; } }
+
+/* 처음부터 다시 하기 확인 창 */
+.reset-btns { display: flex; gap: 8px; margin-top: 16px; }
+.reset-btns .btn { flex: 1; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.reset-done { color: var(--good, #2f9e44); font-weight: 700; }
+#screen-map .reset-open { margin: 8px auto 0; display: block; }

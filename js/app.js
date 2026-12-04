@@ -25,25 +25,28 @@
     $('btn-reset').classList.remove('hidden');
   }
 
-  // 실수로 누르지 않게 두 번 눌러야 지워짐 (일부 환경에서는 confirm 창이 막혀 있음)
-  let resetArmed = false;
-  $('btn-reset').addEventListener('click', () => {
-    if (!resetArmed) {
-      resetArmed = true;
-      $('btn-reset').textContent = '원전 카드까지 모두 지워져요. 한 번 더 누르면 처음부터!';
-      return;
-    }
-    resetArmed = false;
-    $('btn-reset').textContent = '처음부터 다시 하기';
+  // 처음부터 다시 하기: 확인 창에서 한 번 더 확인한 뒤 모든 기록을 지운다
+  document.querySelectorAll('.reset-open').forEach(btn => btn.addEventListener('click', () => {
+    $('reset-confirm').classList.remove('hidden');
+    $('btn-reset-cancel').focus();
+  }));
+  $('btn-reset-cancel').addEventListener('click', () => $('reset-confirm').classList.add('hidden'));
+  $('btn-reset-ok').addEventListener('click', () => {
     window.Storage.clear();
     state = null;
+    if (window.RPG.stop) window.RPG.stop();
+    $('reset-confirm').classList.add('hidden');
     $('btn-start').textContent = '시작하기';
     $('btn-reset').classList.add('hidden');
+    show('screen-start');
+    if (player) { $('input-id').value = player.id; $('input-name').value = player.name; }
+    $('reset-done').classList.remove('hidden');
   });
 
   $('start-form').addEventListener('submit', e => {
     e.preventDefault();
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
+    $('reset-done').classList.add('hidden');
     if (!state) state = E.newState();
     window.Dex.updateCount(state);
 
@@ -282,6 +285,8 @@
     $('intro-text').textContent = data.intro;
     $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
     $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` : data.gauge.name;
+    $('intro-how2').innerHTML = data.stake ? `선택에 따라 <b>섬의 모습과 ${data.stake.name}(♥)</b>이 바뀌어요.` : '선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.';
+    $('intro-how3').innerHTML = data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
     $('intro-desc').textContent = data.stake ? data.stake.desc + ' 하트가 모두 사라지면 실패해요.' : data.gauge.desc;
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
