@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>사회계약론: 세 개의 섬</title>
+  <meta name="theme-color" content="#f2f4f6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -12,55 +16,95 @@
     <!-- 시작 화면 -->
     <section id="screen-start" class="screen">
       <div class="title-box">
-        <div class="big-emoji">🏝️🏝️🏝️</div>
-        <h1>사회계약론<br><small>세 개의 섬</small></h1>
-        <p class="sub">홉스 · 로크 · 루소의 섬을 차례로 탐험해요</p>
+        <p class="eyebrow">윤리와 사상 · 사회계약론</p>
+        <h1>세 개의 섬</h1>
+        <p class="sub">홉스, 로크, 루소의 섬을 차례로 탐험하며<br>국가가 왜 생겼는지 직접 선택해 봐요.</p>
+        <div class="island-dots" aria-hidden="true"><span>😰 홉스</span><span>🎩 로크</span><span>🌿 루소</span></div>
       </div>
       <form id="start-form" class="start-form" autocomplete="off">
         <label>학번 <input id="input-id" inputmode="numeric" maxlength="10" required placeholder="예: 20315"></label>
         <label>이름 <input id="input-name" maxlength="20" required placeholder="예: 홍길동"></label>
-        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요.</p>
+        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요. 이어서 할 때도 다시 입력해 주세요.</p>
+        <p id="reset-done" class="hint reset-done hidden" role="status">기록을 모두 지웠어요. 학번과 이름을 넣고 처음부터 시작하세요.</p>
         <button type="submit" id="btn-start" class="btn primary">시작하기</button>
-        <button type="button" id="btn-reset" class="btn link hidden">처음부터 다시 하기</button>
+        <button type="button" id="btn-reset" class="btn link reset-open hidden">처음부터 다시 하기</button>
       </form>
     </section>
 
     <!-- 지도 화면 -->
     <section id="screen-map" class="screen hidden">
-      <h2>🗺️ 지도</h2>
+      <div class="row-between">
+        <h2>🗺️ 지도</h2>
+        <button class="btn small dex-open" type="button">📜 도감 <span class="dex-count"></span></button>
+      </div>
       <p class="sub">섬을 클리어하면 다음 섬이 열려요.</p>
       <div id="island-list" class="island-list"></div>
+      <div id="map-final"></div>
+      <button type="button" class="btn link reset-open">처음부터 다시 하기</button>
     </section>
 
     <!-- 카드 화면 -->
-    <section id="screen-card" class="screen hidden">
-      <header class="top">
-        <div id="stats" class="stats"></div>
+    <section id="screen-card" class="screen play hidden">
+      <div class="row-between progress-row">
+        <button class="btn small ghost" type="button" id="btn-card-map">← 지도</button>
         <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
-      </header>
+        <button class="btn small ghost dex-open" type="button">원전 <span class="dex-count"></span></button>
+      </div>
 
-      <div class="card-area">
-        <div class="lean-label" id="lean-label" aria-live="polite"></div>
-        <div id="card" class="card">
-          <div class="card-stage" id="card-stage"></div>
-          <div class="card-emoji" id="card-emoji"></div>
-          <p class="card-text" id="card-text"></p>
+      <!-- 도트 그림 섬 (선택에 따라 바뀜) -->
+      <div class="scene">
+        <canvas id="scene" aria-label="섬의 모습"></canvas>
+        <canvas id="scene-rpg" class="hidden" aria-label="섬 지도"></canvas>
+        <button type="button" class="gauge" id="gauge" aria-describedby="gauge-help">
+          <span class="gauge-name" id="gauge-name"></span>
+          <span class="gauge-bar"><span class="gauge-fill" id="gauge-fill"></span></span>
+          <span class="gauge-num" id="gauge-num"></span>
+          <span class="gauge-hearts" id="gauge-hearts"></span>
+          <span class="gauge-q" aria-hidden="true">?</span>
+        </button>
+      </div>
+      <p id="gauge-help" class="gauge-help hidden"></p>
+
+      <!-- 상황 카드 -->
+      <div id="card" class="card rpg-box">
+        <div class="card-meta"><span class="card-speaker" id="card-speaker"></span><span class="card-stage" id="card-stage"></span></div>
+        <p class="card-text" id="card-text"></p>
+        <div id="dpad" class="dpad hidden" aria-label="방향키">
+          <button type="button" data-d="up" aria-label="위로">▲</button>
+          <button type="button" data-d="left" aria-label="왼쪽으로">◀</button>
+          <button type="button" data-d="right" aria-label="오른쪽으로">▶</button>
+          <button type="button" data-d="down" aria-label="아래로">▼</button>
+        </div>
+        <div class="choices rpg-menu">
+          <button class="btn choice" id="btn-left"></button>
+          <button class="btn choice" id="btn-right"></button>
         </div>
       </div>
 
-      <p class="swipe-hint">카드를 ◀ 왼쪽 / 오른쪽 ▶ 으로 밀거나 버튼을 누르세요</p>
-      <div class="choices">
-        <button class="btn choice" id="btn-left"></button>
-        <button class="btn choice" id="btn-right"></button>
+      <!-- 선택 결과 (그림이 보이는 상태에서 카드 자리에 나타남) -->
+      <div id="result" class="card result rpg-box hidden" aria-live="polite">
+        <div class="step"><span class="step-label">나의 선택</span><p id="result-choice"></p></div>
+        <div class="step"><span class="step-label">결과</span><p id="result-text"></p></div>
+        <div class="step"><span class="step-label">섬의 변화</span><p id="result-gauge" class="gauge-change"></p><p id="result-why" class="gauge-why"></p></div>
+        <div id="result-quote" class="quote-get hidden"></div>
+        <button class="btn primary rpg-next" id="btn-next">다음 카드 ▶</button>
       </div>
 
-      <!-- 선택 결과 -->
-      <div id="result" class="overlay hidden">
+      <!-- 섬 처음 안내 -->
+      <div id="intro" class="overlay hidden">
         <div class="panel">
-          <p id="result-text" class="result-text"></p>
-          <div id="result-changes" class="changes"></div>
-          <div id="result-quote" class="quote-get hidden"></div>
-          <button class="btn primary" id="btn-next">다음 ▶</button>
+          <p class="eyebrow" id="intro-island"></p>
+          <p id="intro-text" class="speech"></p>
+          <div class="intro-rule">
+            <p><b><span id="intro-label">이 섬의 문제</span>: <span id="intro-gauge"></span></b></p>
+            <p id="intro-desc" class="why"></p>
+          </div>
+          <ul class="how">
+            <li>상황을 읽고 <b>두 선택지 중 하나를 누르세요.</b></li>
+            <li id="intro-how2">선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.</li>
+            <li id="intro-how3">게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.</li>
+          </ul>
+          <button class="btn primary" id="btn-intro">시작하기</button>
         </div>
       </div>
     </section>
@@ -76,28 +120,113 @@
       </div>
     </section>
 
-    <!-- 섬 결과 (2단계에서 완성) -->
+    <!-- 섬 결과 -->
     <section id="screen-island-end" class="screen hidden">
+      <h2 id="end-title"></h2>
+
       <div class="panel">
-        <h2 id="end-title"></h2>
+        <h3>1. 계약 정리</h3>
+        <div id="end-contract"></div>
+      </div>
+
+      <div class="panel">
+        <h3>2. 사상가 이해도</h3>
         <p class="score" id="end-score"></p>
         <div id="end-misses"></div>
-        <h3>📜 이번 섬에서 얻은 원전 카드</h3>
-        <div id="end-quotes"></div>
-        <button class="btn primary" id="btn-to-map">지도로 ▶</button>
       </div>
+
+      <div class="panel">
+        <h3>3. 확인 문제</h3>
+        <div id="end-check"></div>
+      </div>
+
+      <div class="panel">
+        <h3>4. 이번 섬에서 얻은 원전 카드</h3>
+        <div id="end-quotes"></div>
+      </div>
+
+      <p class="hint center-text" id="end-hint">확인 문제 2개를 모두 풀면 다음으로 갈 수 있어요.</p>
+      <button class="btn primary" id="btn-end-next" disabled>지도로 ▶</button>
     </section>
 
+    <!-- 종합 퀴즈 -->
+    <section id="screen-quiz" class="screen hidden">
+      <h2>📝 종합 퀴즈</h2>
+
+      <div class="panel">
+        <h3>1. 비교표 채우기</h3>
+        <p class="hint">카드를 알맞은 사상가 칸으로 끌어다 놓으세요. 끌기가 어려우면 카드를 누른 뒤 칸을 누르면 돼요. 칸에 놓인 카드를 누르면 다시 빠져요.</p>
+        <div id="quiz-table"></div>
+      </div>
+
+      <div class="panel">
+        <h3>2. 객관식</h3>
+        <div id="quiz-mcq"></div>
+      </div>
+
+      <p class="hint center-text" id="quiz-msg"></p>
+      <button class="btn primary" id="btn-grade">채점하기</button>
+      <div id="quiz-result" class="panel hidden"></div>
+      <button class="btn primary hidden" id="btn-to-essay">성찰 쓰러 가기 ▶</button>
+    </section>
+
+    <!-- 성찰 서술형 -->
+    <section id="screen-essay" class="screen hidden">
+      <h2>✍️ 성찰하기</h2>
+      <p class="sub">정답은 없어요. 게임에서 배운 개념을 넣어 내 생각을 써 보세요.</p>
+      <div id="essay-list"></div>
+      <p class="hint center-text" id="essay-msg"></p>
+      <button class="btn primary" id="btn-essay-done">다 썼어요 ▶</button>
+    </section>
+
+    <!-- 최종 결과 -->
+    <section id="screen-final" class="screen hidden">
+      <h2>🎉 세 개의 섬 탐험 완료!</h2>
+      <div id="submit-status" class="status"></div>
+      <div class="panel" id="final-summary"></div>
+      <button class="btn primary hidden" id="btn-resubmit">다시 제출하기</button>
+      <button class="btn small ghost dex-open" type="button">📜 원전 카드 도감 보기</button>
+    </section>
+
+    <!-- 처음부터 다시 하기 확인 창 -->
+    <div id="reset-confirm" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div class="panel">
+        <h2 id="reset-title">정말 처음부터 다시 할까요?</h2>
+        <p class="sub">클리어한 섬, 모은 원전 카드, 퀴즈와 서술형 답이 <b>모두 지워져요.</b> 지운 기록은 되돌릴 수 없어요.</p>
+        <div class="reset-btns">
+          <button type="button" class="btn ghost" id="btn-reset-cancel">취소</button>
+          <button type="button" class="btn danger" id="btn-reset-ok">모두 지우고 처음부터</button>
+        </div>
+      </div>
+    </div>
   </main>
+
+  <!-- 원전 카드 도감 -->
+  <div id="dex" class="overlay hidden" role="dialog" aria-label="원전 카드 도감">
+    <div class="panel dex-panel">
+      <div class="row-between">
+        <h2>📜 원전 카드 도감 <small class="dex-count"></small></h2>
+        <button class="btn small ghost" type="button" id="dex-close" aria-label="닫기">✕</button>
+      </div>
+      <div id="dex-list"></div>
+    </div>
+  </div>
 
   <!-- 내용 데이터 (선생님이 고치는 파일) -->
   <script src="data/cards.js"></script>
   <script src="data/quotes.js"></script>
+  <script src="data/quiz.js"></script>
+  <script src="data/config.js"></script>
   <!-- 게임 로직 -->
+  <script src="js/ui.js"></script>
   <script src="js/storage.js"></script>
-  <script src="js/stats.js"></script>
   <script src="js/engine.js"></script>
-  <script src="js/swipe.js"></script>
+  <script src="js/pixel.js"></script>
+  <script src="js/rpg.js"></script>
+  <script src="js/dex.js"></script>
+  <script src="js/checks.js"></script>
+  <script src="js/final-quiz.js"></script>
+  <script src="js/submit.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
