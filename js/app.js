@@ -11,6 +11,7 @@
 
   let state = window.Storage.load();
   if (state) E.normalize(state);
+  let forceInstant = false;   // 다시 하기: 지도 그림을 처음 상태로 바로 바꿈
   let player = null;          // 학번·이름은 메모리에만 (기기에 저장 안 함)
 
   function save() { window.Storage.save(state); }
@@ -127,6 +128,12 @@
   // '지킬 것'(stake): 게이지 대신 하트로 보여 준다. 하트 1칸 = 게이지 10
   const heartsLeft = (data, g) => Math.max(0, Math.min(data.stake.max, (100 - g) / 10));
   const fmtHearts = n => n === 0.5 ? '반 칸' : (n % 1 ? `${Math.floor(n)}칸 반` : `${n}칸`);
+  // 두 번째 지킬 것(홉스: 자유) 칸
+  function freeHTML(n, max) {
+    let h = '';
+    for (let i = 0; i < max; i++) h += `<i class="dove ${i < n ? 'full' : 'empty'}"></i>`;
+    return `<span class="hearts" role="img" aria-label="자유 ${n}칸">${h}</span>`;
+  }
   function heartsHTML(n, max) {
     let h = '';
     for (let i = 0; i < max; i++) h += `<i class="hrt ${n - i >= 1 ? 'full' : n - i >= 0.5 ? 'half' : 'empty'}"></i>`;
@@ -141,7 +148,14 @@
       $('gauge-name').textContent = st.name;
       $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
       $('gauge').classList.toggle('danger', n <= 3);
-      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.`;
+      const s2 = data.stake2;
+      $('gauge').classList.toggle('has-stake2', !!s2);
+      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc} ${s2.name}가 모두 사라져도 실패해요.` : '');
+      if (s2) {
+        $('gauge-name2').textContent = s2.name;
+        $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
+        if (state.free <= 3) $('gauge').classList.add('danger');
+      }
       return;
     }
     $('gauge-name').textContent = g.name;
@@ -169,7 +183,7 @@
     const token = ++pickToken;
     $('result').classList.add('hidden');
     cardEl.classList.remove('hidden');
-    updateScene(card, state.index === 0);
+    updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
     if (view() === window.RPG) {
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
       showSeek(card);
@@ -196,7 +210,10 @@
     ['left', 'right'].forEach(side => {
       const c = card[side];
       const btn = $('btn-' + side);
-      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
+      // 무엇이 흔들리는지 아이콘으로 미리 보여 준다 (얼마나 바뀌는지는 고른 뒤에)
+      const data = E.island(state), af = E.affects(c);
+      const tags = data.stake2 ? `<span class="affects">${af.gauge ? '<i class="hrt full"></i>' : ''}${af.free ? '<i class="dove full"></i>' : ''}</span>` : '';
+      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>${tags}`;
       btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
       btn.classList.remove('picked');
@@ -253,6 +270,12 @@
       const n0 = heartsLeft(data, res.before), n1 = heartsLeft(data, res.after), dn = n1 - n0;
       $('result-gauge').innerHTML = `${data.stake.name} ${heartsHTML(n1, data.stake.max)}<br><b>${fmtHearts(n0)} → ${fmtHearts(n1)}</b> `
         + (dn < 0 ? `<span class="chg down">♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">♥ ${fmtHearts(dn)} 되찾았어요</span>` : '<span class="chg">그대로예요</span>');
+      const s2 = data.stake2;
+      if (s2) {
+        const f0 = res.freeBefore, f1 = res.freeAfter, df = f1 - f0;
+        $('result-gauge').innerHTML += `<span class="stake2-line">${s2.name} ${freeHTML(f1, s2.max)}<br><b>${f0}칸 → ${f1}칸</b> `
+          + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : '<span class="chg">그대로예요</span>') + '</span>';
+      }
     } else $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
     $('result-why').textContent = res.gaugeWhy ? '왜? ' + res.gaugeWhy : '';
@@ -284,10 +307,10 @@
     $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
     $('intro-text').textContent = data.intro;
     $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
-    $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` : data.gauge.name;
+    $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` + (data.stake2 ? ` 와 ${data.stake2.name} 🕊` : '') : data.gauge.name;
     $('intro-how2').innerHTML = data.stake ? `선택에 따라 <b>섬의 모습과 ${data.stake.name}(♥)</b>이 바뀌어요.` : '선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.';
-    $('intro-how3').innerHTML = data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
-    $('intro-desc').textContent = data.stake ? data.stake.desc + ' 하트가 모두 사라지면 실패해요.' : data.gauge.desc;
+    $('intro-how3').innerHTML = data.stake2 ? `<b>♥ 목숨과 ${data.stake2.name} 중 하나라도 모두 사라지면</b> 실패! 선택지 옆 아이콘은 무엇이 흔들릴지 알려 줘요.` : data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
+    $('intro-desc').textContent = data.stake ? data.stake.desc + (data.stake2 ? ' ' + data.stake2.desc : ' 하트가 모두 사라지면 실패해요.') : data.gauge.desc;
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
   }
@@ -297,18 +320,36 @@
   function showGameOver() {
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
-    $('over-title').textContent = data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver}`;
+    const byFree = state.overBy === 'free' && data.stake2;
+    $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
+    $('btn-retry').classList.toggle('hidden', !state.snap);
+    $('retry-hint').textContent = state.snap && data.stake ? '이 카드부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
     show('screen-over');
   }
 
+  // 실패한 카드 직전으로 돌아가 다시 고른다
   $('btn-retry').addEventListener('click', () => {
+    E.retryCard(state);
+    forceInstant = true;
+    save();
+    enterCards();
+  });
+  $('btn-retry-island').addEventListener('click', () => {
     E.startIsland(state, state.islandId);
     save();
     enterCards();
   });
 
   // ---------- 섬 결과 ----------
+  // 홉스 섬: 자유를 얼마나 내주고 목숨을 얼마나 얻었는지
+  function tradeText(data) {
+    const lostFree = data.stake2.start - state.free;
+    const dh = heartsLeft(data, state.gauge) - heartsLeft(data, data.gauge.start);
+    const h = dh > 0 ? `목숨 ${fmtHearts(dh)}을 얻었어요` : dh < 0 ? `목숨도 ${fmtHearts(-dh)} 잃었어요` : '목숨은 그대로예요';
+    return `⚖️ 당신은 <b>자유 ${lostFree}칸</b>을 내주고, <b>${h}</b>. 홉스는 안전을 위해 자유를 내주는 것이 합리적이라고 봤어요. 당신이라면 어디까지 내주겠어요?`;
+  }
+
   function showIslandEnd() {
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
@@ -318,6 +359,7 @@
     $('end-contract').innerHTML = `
       <p class="speech"><span class="speaker">${data.emoji} ${data.thinker}</span>${c.speech}</p>
       <dl class="contract">
+        ${data.stake2 ? `</dl><p class="trade">${tradeText(data)}</p><dl class="contract">` : ''}
         <dt>누구에게</dt><dd>${c.who}</dd>
         <dt>얼마나</dt><dd>${c.how}</dd>
         <dt>계약 목적</dt><dd>${c.goal}</dd>

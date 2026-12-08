@@ -841,7 +841,7 @@ window.RPG = (function () {
         me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = [];
       } else {
         keys.forEach(k => { if (!scene.flags.includes(k) && !scene.show.includes(k) && !born[k]) born[k] = now; });
-        if (next.gauge !== undefined && scene.gauge !== undefined && next.gauge !== scene.gauge) pop = { t: now, d: next.gauge - scene.gauge };
+        if (mode === 'act' && next.gauge !== undefined && next.gauge !== scene.gauge) pop = { t: now, d: next.gauge - scene.gauge };
       }
       Object.keys(born).forEach(k => { if (!keys.includes(k)) delete born[k]; });
       scene = Object.assign({}, scene, next);
