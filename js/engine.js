@@ -116,15 +116,6 @@ window.Engine = {
     state.overBy = null;
   },
 
-  // 선택지가 무엇을 흔드는지 (선택 전에 아이콘으로 보여 줌)
-  affects(choice) {
-    const list = choice.outcomes || [choice];
-    return {
-      gauge: list.some(o => o.gauge),
-      free: list.some(o => o.free !== undefined ? o.free : choice.free)
-    };
-  },
-
   isIslandDone(state) {
     return !state.over && state.index >= this.island(state).cards.length;
   },

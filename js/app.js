@@ -210,10 +210,7 @@
     ['left', 'right'].forEach(side => {
       const c = card[side];
       const btn = $('btn-' + side);
-      // 무엇이 흔들리는지 아이콘으로 미리 보여 준다 (얼마나 바뀌는지는 고른 뒤에)
-      const data = E.island(state), af = E.affects(c);
-      const tags = data.stake2 ? `<span class="affects">${af.gauge ? '<i class="hrt full"></i>' : ''}${af.free ? '<i class="dove full"></i>' : ''}</span>` : '';
-      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>${tags}`;
+      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
       btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
       btn.classList.remove('picked');
@@ -309,7 +306,7 @@
     $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
     $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` + (data.stake2 ? ` 와 ${data.stake2.name} 🕊` : '') : data.gauge.name;
     $('intro-how2').innerHTML = data.stake ? `선택에 따라 <b>섬의 모습과 ${data.stake.name}(♥)</b>이 바뀌어요.` : '선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.';
-    $('intro-how3').innerHTML = data.stake2 ? `<b>♥ 목숨과 ${data.stake2.name} 중 하나라도 모두 사라지면</b> 실패! 선택지 옆 아이콘은 무엇이 흔들릴지 알려 줘요.` : data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
+    $('intro-how3').innerHTML = data.stake2 ? `<b>♥ 목숨과 ${data.stake2.name} 중 하나라도 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.` : data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
     $('intro-desc').textContent = data.stake ? data.stake.desc + (data.stake2 ? ' ' + data.stake2.desc : ' 하트가 모두 사라지면 실패해요.') : data.gauge.desc;
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
