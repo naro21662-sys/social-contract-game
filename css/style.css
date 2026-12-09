@@ -127,19 +127,31 @@ p { margin: 0; }
   display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
-#scene-rpg { aspect-ratio: 1 / 1; touch-action: none; cursor: pointer; }
+#scene-rpg { aspect-ratio: 160 / 172; touch-action: none; cursor: pointer; }
 .scene { position: relative; }
+.map-wrap { position: relative; }
+/* 지도 위 반투명 방향키 (왼쪽 아래). 버튼 사이 빈칸은 지도를 누를 수 있게 통과 */
 .dpad {
-  width: 138px; height: 138px; margin: 2px auto 0;
-  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; touch-action: none;
+  position: absolute; left: 8px; bottom: 8px; width: 96px; height: 96px;
+  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1px; touch-action: none; pointer-events: none;
 }
+.dpad.hidden { display: none; }
 .dpad button {
-  font: 700 .9rem 'Galmuri11', sans-serif; color: #26233a; border: 2px solid #26233a; border-radius: 8px;
-  background: rgba(255, 255, 255, .78); padding: 0; user-select: none; -webkit-user-select: none; touch-action: none;
+  pointer-events: auto; font: 700 .8rem 'Galmuri11', sans-serif; color: #fff; border: 2px solid rgba(255,255,255,.7); border-radius: 7px;
+  background: rgba(20, 22, 40, .45); padding: 0; user-select: none; -webkit-user-select: none; touch-action: none;
 }
-.dpad button:active { background: #ffd43b; }
+.dpad button:active { background: rgba(255, 212, 59, .85); color: #26233a; }
 .dpad [data-d=up] { grid-area: 1 / 2; } .dpad [data-d=left] { grid-area: 2 / 1; }
 .dpad [data-d=right] { grid-area: 2 / 3; } .dpad [data-d=down] { grid-area: 3 / 2; }
+/* 지도 위 목표 한 줄 */
+.seek {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 16px);
+  margin: 0; padding: 6px 12px; border-radius: 10px; background: rgba(20, 22, 40, .78); color: #fff;
+  font: .82rem/1.4 'Galmuri11', sans-serif; text-align: center; pointer-events: none; white-space: nowrap;
+}
+.seek b { color: #ff6b6b; margin-right: 2px; }
+.seek small { display: block; font-size: .72rem; opacity: .8; }
+.seek.hidden { display: none; }
 .scene canvas.hidden { display: none; }
 .gauge {
   display: flex; align-items: center; gap: 10px; width: 100%;

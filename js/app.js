@@ -191,19 +191,21 @@
     } else showDialog(card);
   }
 
+  // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
   function showSeek(card) {
     clearInterval(typer);
-    $('card-speaker').textContent = '안내';
-    $('card-stage').textContent = card.stage;
-    $('card-text').onclick = null;
-    $('card-text').textContent = `머리 위에 ! 말풍선이 뜬 ${card.speaker || '곳'}에게 가 보세요. 지도에서 가고 싶은 곳을 누르거나 아래 방향키로 움직여요.`
-      .replace('곳에게', '곳으로');
+    cardEl.classList.add('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
+    const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
+    $('seek').innerHTML = `<b>!</b> ${who}` + (state.index === 0 ? '<small>지도를 누르거나 방향키로 움직여요</small>' : '');
+    $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
   }
 
   function showDialog(card) {
     $('dpad').classList.add('hidden');
+    $('seek').classList.add('hidden');
+    cardEl.classList.remove('hidden');
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
     typeText($('card-text'), card.text);

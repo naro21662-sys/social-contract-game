@@ -21,7 +21,7 @@ window.RPG = (function () {
   const tick = (ms) => Math.floor(t / ms);
   function shade(c, k = 0.75) {
     const n = parseInt(c.slice(1), 16);
-    return 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * k)).join(',') + ')';
+    return 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.min(255, Math.round(v * k))).join(',') + ')';
   }
 
   const slow = { leviathan: 1800, wall1: 1000, wall2: 1000 };
@@ -76,26 +76,17 @@ window.RPG = (function () {
     }
     return (cache[key] = c);
   }
-  const HEAD_DOWN = [
-    '................', '.....HHHHHH.....', '....HHHHHHHH....', '...HHHHHHHHHH...',
-    '...HSSSSSSSSH...', '...HSESSSSESH...', '...HSESSSSESH...', '....SSSSSSSS....'];
-  const HEAD_UP = [
-    '................', '.....HHHHHH.....', '....HHHHHHHH....', '...HHHHHHHHHH...',
-    '...HHHHHHHHHH...', '...HHHHHHHHHH...', '...HHHHHHHHHH...', '....HHHHHHHH....'];
-  const BODY = ['.....CCCCCC.....', '...SCCCCCCCCS...', '...SCCCCCCCCS...', '....DDDDDDDD....'];
-  const LEGS0 = ['.....PP..PP.....', '.....PP..PP.....', '.....BB..BB.....', '................'];
-  const LEGS1 = ['.....PP..PP.....', '.....BB..PP.....', '.........BB.....', '................'];
-  const SIDE = [
-    '................', '.....HHHHHH.....', '....HHHHHHHH....', '...HHHHHHHHHH...',
-    '...HHHHSSSSSS...', '...HHHSSSSESS...', '...HHHSSSSESS...', '....HSSSSSSS....',
-    '.....CCCCCC.....', '.....CCSSCCC....', '.....CCSSCCC....', '.....DDDDDD.....'];
-  const SLEGS0 = ['......PPPP......', '......PPPP......', '......BBBB......', '................'];
-  const SLEGS1 = ['.....PP..PP.....', '....PP....PP....', '....BB....BB....', '................'];
-  const TPL = {
-    down0: HEAD_DOWN.concat(BODY, LEGS0), down1: HEAD_DOWN.concat(BODY, LEGS1),
-    up0: HEAD_UP.concat(BODY, LEGS0), up1: HEAD_UP.concat(BODY, LEGS1),
-    side0: SIDE.concat(SLEGS0), side1: SIDE.concat(SLEGS1)
-  };
+  // 사람 그림 (16×16, 바깥선은 자동). H 머리 h 머리 윤기 S 피부 s 그늘 E 눈 C 옷 c 옷 그늘 K 허리띠 P 바지 B 신발
+  // 0: 서 있기, A·B: 걷기 (팔과 다리가 번갈아 움직임)
+  const HEAD = { down: ['................', '.....HHHHHH.....', '....HHhhHHHH....', '...HHhHHHHHHH...', '...HHHHHHHHHH...', '...HSSSSSSSSH...', '...SSESSSSESS...', '...SSESSSSESS...', '....sSSSSSSs....'],
+    up: ['................', '.....HHHHHH.....', '....HHHHHHHH....', '...HHHHhhHHHH...', '...HHHhHHHHHH...', '...HHHHHHHHHH...', '...HHHHHHHHHH...', '...sHHHHHHHHs...', '....sSSSSSSs....'],
+    side: ['................', '....HHHHHHH.....', '...HHHhhHHHH....', '...HHhHHHHHHH...', '...HHHHHHHHSS...', '...HHHHHSSSSS...', '...HHHHSSSSES...', '...HHHHSSSSES...', '....HHsSSSSs....'] };
+  const BODYS = { down: { '0': ['....cCCCCCCc....', '...SCCCCCCCCS...', '...SCCKKKKCCS...', '....PPPPPPPP....', '....PPP..PPP....', '....BBB..BBB....', '................'], A: ['....cCCCCCCcS...', '...SCCCCCCCCS...', '...SCCKKKKCC....', '...SPPPPPPPP....', '....PPP..BBB....', '....BBB.........', '................'], B: ['...ScCCCCCCc....', '...SCCCCCCCCS...', '....CCKKKKCCS...', '....PPPPPPPPS...', '....BBB..PPP....', '.........BBB....', '................'] },
+    side: { '0': ['.....cCCCCc.....', '.....CCCCCC.....', '.....CCSSCC.....', '.....KKKKKK.....', '.....PPPPPP.....', '.....BBBBBB.....', '................'], A: ['.....cCCCCc.....', '.....CCCCCCS....', '.....CCCCCCS....', '.....KKKKKK.....', '....PPP..PPP....', '...BBB....BBB...', '................'], B: ['.....cCCCCc.....', '....SCCCCCC.....', '....SCCCCCC.....', '.....KKKKKK.....', '.....PP.PPP.....', '.....BB.BBB.....', '................'] } };
+  const TPL = {};
+  ['down', 'up', 'side'].forEach(d => ['0', 'A', 'B'].forEach(f => {
+    TPL[d + f] = HEAD[d].concat(BODYS[d === 'side' ? 'side' : 'down'][f]);
+  }));
   const TREE = [
     '................', '.....GGGGGG.....', '...GGGLLLLGGG...', '..GGLLLLLLLLGG..',
     '.GGLLLLGLLLLLGG.', '.GLLLLGGGLLLLLG.', 'GGLLLGGGGGLLLLGG', 'GGLLLLGGGLLLGLGG',
@@ -111,15 +102,17 @@ window.RPG = (function () {
     '...GLLLLLLGG....', '...GLLLLGGGG....', '...GGGGGGGGG....', '....GGGGGGG.....'];
 
   // ---------- 사람 ----------
-  // spr: Tiny Dungeon 인물 번호 (85 갈색 머리 청년, 111 두건 쓴 떠돌이, 112 두건 도적, 97 기사 …)
-  const ME = { spr: 85, me: 1 };
-  const STR = { spr: 111 };
-  const NB = { spr: 98 };
-  const THIEF = { spr: 112 };
-  const TAX = { spr: 86 };
-  const SOL = { spr: 97 };
-  const AGI = { spr: 87 };
-  const VILL = [88, 99, 100, 98, 86, 87, 111, 96, 88].map(spr => ({ spr }));
+  // 사람 모습: 머리색(hair), 옷(shirt), 바지(pants), 장식(hat 모자, band 두건, helmet 투구, beard 수염)
+  const look = (hair, shirt, more = {}) => Object.assign({ hair, shirt }, more);
+  const ME = look('#6b3e22', '#3f7cac', { me: 1 });
+  const STR = look('#8a8580', '#9a8460', { beard: '#bdb6ad', pants: '#5c5346' });
+  const NB = look('#2a2328', '#5a8a3a');
+  const THIEF = look('#2a2328', '#4a3a4a', { band: '#c0392b', pants: '#2e2a36' });
+  const TAX = look('#3a2a1a', '#2f3e66', { hat: '#1d262c', belt: '#d4a017' });
+  const SOL = look('#9aa5b1', '#6b7686', { helmet: 1, pants: '#4a5260' });
+  const AGI = look('#a0522d', '#b03a2e');
+  const VILL = [['#3a2a1a', '#c0504d'], ['#d9a441', '#4f81bd'], ['#2a2328', '#9bbb59'], ['#8a5a2a', '#8064a2'], ['#5a3418', '#f79646'],
+    ['#2a2328', '#4bacc6'], ['#b0a8a0', '#7f6a5a'], ['#6b3e22', '#d4a017'], ['#3a2a1a', '#2a9d8f']].map(([h, c]) => look(h, c));
 
   // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
   function chara(px, py, o) {
@@ -128,13 +121,24 @@ window.RPG = (function () {
   }
   function drawChara(px, py, o) {
     const lk = o.look;
-    const step = o.walk ? tick(170) % 2 : 0;
-    const y = py - (o.walk && step ? 1 : 0) + (o.sit ? 3 : 0);
+    const hair = lk.helmet ? '#9aa5b1' : lk.hair;
+    const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33',
+      C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: lk.pants || '#3b3f5c', B: '#4a3020' };
+    const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
+    const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
+    const img = sprite('p' + base + frame, TPL[base + frame], pal, o.dir === 'left');
+    const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
-    // 그림자
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
-    tile('dun', lk.spr, px, y, o.dir === 'left', o.sit ? 13 : 16);
-    if (o.walk && o.dir !== 'up') { P(px + (step ? 5 : 10), y + 15, OUT); }
+    if (o.sit) {
+      ctx.drawImage(img, 0, 0, 18, 14, px - 1, y - 1, 18, 14);
+      R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
+    } else ctx.drawImage(img, px - 1, y - 1);
+    const side = base === 'side', fx = (x, w) => o.dir === 'left' ? px + 16 - x - w : px + x;
+    if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
+    if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
+    if (lk.helmet && base !== 'up') { R(fx(side ? 9 : 4, side ? 4 : 8), y + 4, side ? 4 : 8, 1, '#6c7682'); P(px + 7, y, '#e03131'); P(px + 8, y, '#e03131'); }
+    if (lk.beard && base !== 'up') { R(fx(side ? 8 : 4, side ? 5 : 8), y + 8, side ? 5 : 8, 2, lk.beard); R(fx(side ? 9 : 6, side ? 3 : 4), y + 10, side ? 3 : 4, 1, lk.beard); }
     if (lk.crown) { R(px + 4, y, 8, 2, '#f5c518'); P(px + 4, y - 1, '#f5c518'); P(px + 8, y - 1, '#f5c518'); P(px + 11, y - 1, '#f5c518'); }
     if (o.rope) { R(px + 3, y + 10, 10, 1, '#c8a060'); }
     if (o.spear) { R(ax(13), y - 4, 1, 17, '#8b5a2b'); R(ax(13), y - 7, 1, 3, '#e0e6ee'); }
@@ -178,7 +182,11 @@ window.RPG = (function () {
   }
   function drawTrees(map) {
     map.forEach((row, ty) => [...row].forEach((ch, tx) => {
-      if (ch === 'T') { tile('town', 0, tx * T, ty * T); tile('town', (tx * 3 + ty) % 4 === 0 ? 28 : 16, tx * T, ty * T); }
+      if (ch === 'T') {
+        tile('town', 0, tx * T, ty * T);
+        if (ty === 0) tile('town', 16, tx * T + (tx % 2 ? 4 : -4), -9);   // 뒷줄 숲 (하늘 띠에 살짝 걸침)
+        tile('town', (tx * 3 + ty) % 4 === 0 ? 28 : 16, tx * T, ty * T - (ty === 0 ? 3 : 0));
+      }
       if (ch === 'r') ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), tx * T - 1, ty * T - 1);
     }));
   }
@@ -225,9 +233,16 @@ window.RPG = (function () {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
     add(y + 4, () => {
       [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-        if (trampled && (r + c) % 2 === 0) continue;
-        tile('town', 17, x + c * T, y + r * T - 2);
+      for (let r = 0; r < 3; r++) {
+        const ry = y + 6 + r * 9;
+        R(x + 4, ry + 4, 3 * T - 8, 1, '#b5763f');          // 고랑
+        for (let i = 0; i < 7; i++) {
+          const px = x + 5 + i * 6;
+          if (trampled && (i + r) % 3 !== 1) { R(px, ry + 2, 3, 1, '#7a5030'); P(px + 1, ry + 1, '#6b8f3a'); continue; }
+          R(px, ry, 3, 3, '#1f4a2a');                       // 바깥선
+          R(px + 1, ry, 1, 3, '#4f9a3a'); P(px, ry + 1, '#6fbf4a'); P(px + 2, ry + 1, '#6fbf4a');
+          P(px + 1, ry - 1, '#f2d14b');                     // 이삭
+        }
       }
     });
   }
@@ -674,7 +689,7 @@ window.RPG = (function () {
   }
 
   // ---------- 하늘과 리바이어던 ----------
-  const SKY = 32;   // 지도 위 하늘 띠 높이(점)
+  const SKY = 44;   // 지도 위 하늘 띠 높이(점)
   function drawSky() {
     const dawn = has('leviathan');
     const top = dawn ? [44, 62, 112] : [14, 18, 44], bot = dawn ? [240, 160, 122] : [52, 46, 92];
@@ -687,49 +702,59 @@ window.RPG = (function () {
       [[8, 5], [22, 12], [40, 3], [58, 9], [96, 7], [112, 15], [146, 4], [152, 18], [30, 20], [86, 18], [120, 4]].forEach(([x, y], i) => P(x, y, (tick(600) + i) % 4 ? '#e8ecff' : '#6670a0'));
       for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(134 - (w >> 1), 10 + dy, w, 1, '#f3efd2'); }
     } else {
-      for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(136 - (w >> 1), 24 + dy, w, 1, '#ffd166'); }
+      for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(138 - (w >> 1), 34 + dy, w, 1, '#ffd166'); }
     }
     // 먼 산
     ctx.fillStyle = dawn ? '#5b5f86' : '#1f2747';
     for (let x = 0; x < W; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
   }
   let giantImg = null;
-  function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (96×50)
+  function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
     if (giantImg) return giantImg;
-    const w = 96, h = 50, c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
+    const w = 100, h = 54, c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
     const g = c.getContext('2d');
     const r = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x + 1, y + 1, ww, hh); };
-    const cx = 48;
-    // 몸통과 팔 (사람 무늬)
+    const cx = 50;
+    // 몸통과 팔 모양
     const body = [];
-    for (let y = 22; y < h; y++) { const hw = 13 + Math.floor((y - 22) * 0.55); body.push([cx - hw, y, hw * 2 + 1]); }
-    for (let i = 0; i < 16; i++) { body.push([cx + 10 + i, 28 - i, 6]); body.push([cx - 16 - i, 28 - Math.floor(i * 0.8), 6]); }
-    body.forEach(([x, y, ww]) => r(x, y, ww, 1, '#2e3a58'));
-    for (let y = 8; y < h; y += 4) for (let x = 0; x < w; x += 3) {
-      const ox = x + ((y / 4) % 2) * 1.5;
-      const inBody = body.some(([bx, by, bw]) => by === y && ox >= bx && ox < bx + bw - 1);
+    for (let y = 24; y < h; y++) { const hw = 14 + Math.floor((y - 24) * 0.6); body.push([cx - hw, y, hw * 2 + 1]); }
+    for (let i = 0; i < 17; i++) { body.push([cx + 11 + i, 30 - i, 7]); body.push([cx - 18 - i, 30 - Math.floor(i * 0.85), 7]); }
+    body.forEach(([x, y, ww]) => r(x, y, ww, 1, '#27304a'));
+    // 몸을 이루는 작은 사람들 (머리 1칸 + 몸 2칸)
+    const coats = ['#6a7fb0', '#8fa3cf', '#53689a', '#7d6aa8', '#5f8a9e'];
+    for (let y = 24 - 14; y < h - 1; y += 4) for (let x = 0; x < w; x += 3) {
+      const ox = x + ((y / 4) % 2 ? 1 : 0);
+      const inBody = body.some(([bx, by, bw]) => by === y && ox >= bx + 1 && ox < bx + bw - 1);
       if (!inBody) continue;
-      r(ox, y, 1, 1, '#e8c39e');
-      r(ox, y + 1, 1, 2, ['#7f93c0', '#a3b3d6', '#6377a3'][(x + y) % 3]);
+      r(ox, y, 2, 1, '#f0c59c'); r(ox, y + 1, 2, 2, coats[(x * 7 + y) % coats.length]);
     }
+    // 어깨 망토 가장자리
+    r(cx - 15, 24, 31, 1, '#c9a227');
     // 칼 (오른손)
-    r(cx + 27, 0, 3, 13, '#dfe6ee'); r(cx + 28, 0, 1, 13, '#ffffff'); r(cx + 24, 13, 9, 2, '#c9a227'); r(cx + 27, 15, 3, 3, '#8b5a2b');
+    r(cx + 28, 0, 4, 14, '#e6ecf2'); r(cx + 29, 1, 1, 12, '#ffffff'); r(cx + 31, 1, 1, 13, '#aab4c0');
+    r(cx + 24, 14, 12, 2, '#d4a017'); r(cx + 24, 15, 12, 1, '#9c7410'); r(cx + 29, 16, 2, 4, '#6b4226');
     // 지팡이 (왼손)
-    r(cx - 33, 2, 2, 30, '#a0703c'); r(cx - 36, 0, 5, 2, '#c9a227'); r(cx - 37, 2, 2, 3, '#c9a227'); r(cx - 35, 4, 2, 1, '#c9a227');
+    r(cx - 35, 4, 2, 30, '#a0703c'); r(cx - 34, 4, 1, 30, '#c08a50');
+    r(cx - 38, 0, 6, 2, '#d4a017'); r(cx - 39, 1, 2, 4, '#d4a017'); r(cx - 37, 4, 2, 1, '#d4a017');
     // 손
-    r(cx + 25, 12, 4, 4, '#f2c79b'); r(cx - 34, 12, 4, 4, '#f2c79b');
-    // 머리, 머리카락, 수염
-    for (let dy = -9; dy <= 9; dy++) { const hw = Math.round(Math.sqrt(81 - dy * dy)); r(cx - hw, 14 + dy, hw * 2 + 1, 1, '#f2c79b'); }
-    r(cx - 9, 8, 3, 8, '#5a3a22'); r(cx + 7, 8, 3, 8, '#5a3a22');
-    r(cx - 6, 17, 13, 6, '#6b4226'); r(cx - 4, 23, 9, 3, '#6b4226'); r(cx - 2, 26, 5, 2, '#6b4226');
-    r(cx - 3, 17, 7, 1, '#f2c79b');
-    r(cx - 5, 11, 3, 1, '#3a2414'); r(cx + 3, 11, 3, 1, '#3a2414');
-    r(cx - 4, 12, 2, 2, '#26222e'); r(cx + 3, 12, 2, 2, '#26222e');
-    // 왕관
-    r(cx - 9, 2, 19, 4, '#f5c518'); r(cx - 9, 5, 19, 1, '#c9a227');
-    [-9, -4, 1, 6].forEach(dx => r(cx + dx, -1, 3, 3, '#f5c518'));
-    r(cx - 1, 3, 3, 2, '#e03131'); r(cx - 6, 3, 2, 2, '#2f9e44'); r(cx + 5, 3, 2, 2, '#3b82f6');
-    // 외곽선
+    r(cx + 26, 13, 5, 5, '#f2c79b'); r(cx + 26, 17, 5, 1, '#d99c74'); r(cx - 37, 14, 5, 5, '#f2c79b'); r(cx - 37, 18, 5, 1, '#d99c74');
+    // 얼굴 (둥근 머리, 그늘)
+    for (let dy = -10; dy <= 10; dy++) { const hw = Math.round(Math.sqrt(100 - dy * dy)); r(cx - hw, 15 + dy, hw * 2 + 1, 1, '#f2c79b'); if (dy > 2) r(cx + hw - 3, 15 + dy, 3, 1, '#d99c74'); }
+    // 머리카락 옆
+    r(cx - 10, 8, 3, 10, '#5a3a22'); r(cx + 8, 8, 3, 10, '#5a3a22'); r(cx - 10, 8, 3, 1, '#7a5232'); r(cx + 8, 8, 3, 1, '#7a5232');
+    // 눈썹, 눈 (반짝임), 코
+    r(cx - 6, 11, 4, 1, '#3a2414'); r(cx + 3, 11, 4, 1, '#3a2414');
+    r(cx - 5, 13, 2, 3, '#26222e'); r(cx + 4, 13, 2, 3, '#26222e'); r(cx - 5, 13, 1, 1, '#ffffff'); r(cx + 4, 13, 1, 1, '#ffffff');
+    r(cx - 1, 15, 2, 3, '#e0a47c');
+    // 수염 (층층이)
+    r(cx - 8, 18, 17, 5, '#6b4226'); r(cx - 6, 23, 13, 3, '#6b4226'); r(cx - 4, 26, 9, 2, '#6b4226'); r(cx - 2, 28, 5, 1, '#6b4226');
+    r(cx - 6, 20, 2, 5, '#8a5a32'); r(cx + 2, 21, 2, 5, '#8a5a32'); r(cx - 3, 19, 7, 1, '#f2c79b'); r(cx - 2, 20, 5, 1, '#9c3b3b');
+    // 왕관 (밝은 면·어두운 면, 보석)
+    r(cx - 10, 2, 21, 5, '#f5c518'); r(cx - 10, 6, 21, 1, '#b8860b'); r(cx - 10, 2, 21, 1, '#ffe27a');
+    [-10, -5, 0, 5].forEach(dx => { r(cx + dx, -1, 3, 3, '#f5c518'); r(cx + dx + 1, -1, 1, 1, '#ffe27a'); });
+    r(cx + 9, -1, 2, 3, '#f5c518');
+    r(cx - 1, 3, 3, 3, '#e03131'); r(cx - 7, 3, 2, 2, '#2f9e44'); r(cx + 6, 3, 2, 2, '#3b82f6');
+    // 바깥선
     const d = g.getImageData(0, 0, w + 2, h + 2), a = (x, y) => (x < 0 || y < 0 || x >= w + 2 || y >= h + 2) ? 0 : d.data[(y * (w + 2) + x) * 4 + 3];
     g.fillStyle = OUT;
     for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1);
@@ -738,7 +763,7 @@ window.RPG = (function () {
   function drawGiant() {
     const q = alpha('leviathan'), rise = Math.round((1 - q) * 40);
     ctx.globalAlpha = Math.min(1, q * 2);
-    ctx.drawImage(giant(), 80 - 49, 1 + rise);
+    ctx.drawImage(giant(), 80 - 51, 1 + rise);
     ctx.globalAlpha = 1;
   }
 
@@ -799,7 +824,7 @@ window.RPG = (function () {
       canvas.addEventListener('pointerdown', e => {
         if (mode !== 'explore') return;
         const r = canvas.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H - SKY;
+        const px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
         me.hold = null;
         // ! 가 뜬 사람 근처를 누르면 그 사람 앞(대화 자리)으로 간다
         if (target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {
