@@ -42,6 +42,21 @@ window.RPG = (function () {
   function light(draw) { lights.push({ a: curA, draw }); }
   function emo(px, py, g) { emotes.push({ x: px, y: py, g }); }
 
+  // ---------- 그림 팩 (Kenney Tiny Town / Tiny Dungeon, CC0 공개 자료) ----------
+  // 16×16 타일이 가로 12개씩 붙어 있는 그림. 번호는 왼쪽 위부터 0, 1, 2…
+  const SHEET = {};
+  [['town', 'assets/kenney/tiny-town.png'], ['dun', 'assets/kenney/tiny-dungeon.png']].forEach(([k, src]) => {
+    const img = new Image(); img.src = src; SHEET[k] = img;
+  });
+  function tile(sheet, i, x, y, flip, sh = 16) {
+    const img = SHEET[sheet];
+    if (!img || !img.complete || !img.naturalWidth) return;
+    const sx = (i % 12) * 16, sy = Math.floor(i / 12) * 16;
+    x = Math.round(x); y = Math.round(y);
+    if (flip) { ctx.save(); ctx.translate(x + 16, y); ctx.scale(-1, 1); ctx.drawImage(img, sx, sy, 16, sh, 0, 0, 16, sh); ctx.restore(); }
+    else ctx.drawImage(img, sx, sy, 16, sh, x, y, 16, sh);
+  }
+
   // ---------- 그림 조각(스프라이트) ----------
   // 글자 하나가 점 하나. '.' 은 빈칸. 테두리(외곽선)는 자동으로 그린다.
   const cache = {};
@@ -96,15 +111,15 @@ window.RPG = (function () {
     '...GLLLLLLGG....', '...GLLLLGGGG....', '...GGGGGGGGG....', '....GGGGGGG.....'];
 
   // ---------- 사람 ----------
-  const ME = { hair: '#5a3418', shirt: '#3f7cac', pants: '#2b3048', me: 1 };
-  const STR = { hair: '#5b4a72', shirt: '#4b3f5c' };
-  const NB = { hair: '#7a4a22', shirt: '#8a6d3b' };
-  const THIEF = { hair: '#2a2a2a', shirt: '#a33b3b' };
-  const TAX = { hair: '#2a2a2a', shirt: '#2f3e46', hat: '#1d262c' };
-  const SOL = { hair: '#a8b0bc', shirt: '#596273', helmet: 1 };
-  const AGI = { hair: '#3a2a1a', shirt: '#9c2f2f' };
-  const VILL = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6', '#7f6a5a', '#d4a017', '#2a9d8f']
-    .map((c, i) => ({ hair: ['#3a2a1a', '#6b4f2a', '#222', '#8a5a2a'][i % 4], shirt: c }));
+  // spr: Tiny Dungeon 인물 번호 (85 갈색 머리 청년, 111 두건 쓴 떠돌이, 112 두건 도적, 97 기사 …)
+  const ME = { spr: 85, me: 1 };
+  const STR = { spr: 111 };
+  const NB = { spr: 98 };
+  const THIEF = { spr: 112 };
+  const TAX = { spr: 86 };
+  const SOL = { spr: 97 };
+  const AGI = { spr: 87 };
+  const VILL = [88, 99, 100, 98, 86, 87, 111, 96, 88].map(spr => ({ spr }));
 
   // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
   function chara(px, py, o) {
@@ -113,19 +128,13 @@ window.RPG = (function () {
   }
   function drawChara(px, py, o) {
     const lk = o.look;
-    const pal = { H: lk.hair, S: '#f6c79c', E: '#26222e', C: lk.shirt, D: shade(lk.shirt), P: lk.pants || '#3a3a58', B: '#4a3020' };
     const step = o.walk ? tick(170) % 2 : 0;
-    const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
-    const img = sprite(base + step, TPL[base + step], pal, o.dir === 'left');
-    const bob = o.walk && step ? -1 : 0;
-    const y = py + bob + (o.sit ? 3 : 0);
+    const y = py - (o.walk && step ? 1 : 0) + (o.sit ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
-    if (o.sit) {
-      ctx.drawImage(img, 0, 0, 18, 13, px - 1, y - 1, 18, 13);
-      R(px + 3, y + 11, 10, 2, pal.P); R(px + 2, y + 11, 1, 2, OUT); R(px + 13, y + 11, 1, 2, OUT); R(px + 3, y + 13, 10, 1, OUT);
-    } else ctx.drawImage(img, px - 1, y - 1);
-    if (lk.hat) { R(px + 2, y + 3, 12, 1, lk.hat); R(px + 4, y, 8, 3, lk.hat); }
-    if (lk.helmet) { R(px + 7, y - 1, 2, 2, '#d0d8e0'); }
+    // 그림자
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
+    tile('dun', lk.spr, px, y, o.dir === 'left', o.sit ? 13 : 16);
+    if (o.walk && o.dir !== 'up') { P(px + (step ? 5 : 10), y + 15, OUT); }
     if (lk.crown) { R(px + 4, y, 8, 2, '#f5c518'); P(px + 4, y - 1, '#f5c518'); P(px + 8, y - 1, '#f5c518'); P(px + 11, y - 1, '#f5c518'); }
     if (o.rope) { R(px + 3, y + 10, 10, 1, '#c8a060'); }
     if (o.spear) { R(ax(13), y - 4, 1, 17, '#8b5a2b'); R(ax(13), y - 7, 1, 3, '#e0e6ee'); }
@@ -153,33 +162,23 @@ window.RPG = (function () {
       'wwwwwwwwww']
   };
   function ground(ch, x, y) {
-    const n = (x * 7 + y * 13) % 5;
+    const n = ((x / T) * 7 + (y / T) * 13) % 6;
     if (ch === 'w') {
-      R(x, y, T, T, '#4a8ee0');
-      const o = tick(400) % 2;
-      R(x + 2 + o * 2, y + 5, 5, 1, '#8cc4f8'); R(x + 9 - o * 2, y + 11, 5, 1, '#8cc4f8');
+      R(x, y, T, T, '#3d7fd6');
+      const o = tick(500) % 2;
+      R(x + 2 + o * 2, y + 5, 5, 1, '#7fb6f0'); R(x + 9 - o * 2, y + 11, 5, 1, '#7fb6f0');
       return;
     }
-    if (ch === 's') {
-      R(x, y, T, T, '#f2e2a8'); P(x + 3 + n, y + 4, '#d9c584'); P(x + 11, y + 9 + (n % 3), '#d9c584');
-      R(x, y + 14, T, 2, '#e8f4ff');   // 물가 거품
-      return;
-    }
-    if (ch === 'p') {
-      R(x, y, T, T, '#e3c98f'); P(x + 4, y + 5 + n, '#c9ad72'); P(x + 11 - n, y + 10, '#c9ad72'); return;
-    }
-    R(x, y, T, T, '#7cc45a');
-    P(x + 3 + n, y + 4, '#5ea842'); P(x + 4 + n, y + 3, '#5ea842');
-    P(x + 11 - n, y + 11, '#5ea842'); P(x + 12 - n, y + 10, '#5ea842');
-    if (ch === 'o') { P(x + 5, y + 9, '#ff8fab'); P(x + 10, y + 5, '#ffd166'); P(x + 8, y + 12, '#ffffff'); }
+    if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); R(x, y + 14, T, 2, '#e8f4ff'); return; }
+    if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
+    tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
   }
   function drawGround(map) {
     map.forEach((row, ty) => [...row].forEach((ch, tx) => ground(ch, tx * T, ty * T)));
   }
   function drawTrees(map) {
-    const pal = { G: '#2f7a3a', L: '#4ea04a', K: '#6b4226' };
     map.forEach((row, ty) => [...row].forEach((ch, tx) => {
-      if (ch === 'T') ctx.drawImage(sprite('tree', TREE, pal), tx * T - 1, ty * T - 1);
+      if (ch === 'T') { tile('town', 0, tx * T, ty * T); tile('town', (tx * 3 + ty) % 4 === 0 ? 28 : 16, tx * T, ty * T); }
       if (ch === 'r') ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), tx * T - 1, ty * T - 1);
     }));
   }
@@ -208,73 +207,51 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
   }
   function hut() {
-    const x = T, y = T;   // 1~3칸, 1~3줄
+    const x = T, y = T;   // 1~3칸, 1~3줄: 지붕 2줄 + 벽 1줄
+    const open = has('robbed'), locked = has('locked');
     add(y + 47, () => {
-      R(x - 1, y + 2, 50, 31, OUT);
-      R(x, y + 3, 48, 29, '#8a5a32');
-      for (let i = 0; i < 6; i++) R(x, y + 6 + i * 5, 48, 1, '#6e4424');
-      R(x, y + 3, 48, 2, '#a8744a');
-      R(x - 1, y + 32, 50, 1, OUT);
-      R(x, y + 33, 48, 14, '#b8865a');
-      for (let i = 0; i < 3; i++) R(x, y + 37 + i * 4, 48, 1, '#9a6c44');
-      R(x - 1, y + 33, 1, 15, OUT); R(x + 48, y + 33, 1, 15, OUT); R(x - 1, y + 47, 50, 1, OUT);
-      // 문 (2번째 칸)
-      const open = has('robbed');
-      R(x + 19, y + 34, 10, 13, OUT);
-      R(x + 20, y + 35, 8, 12, open ? '#120c08' : '#6b3e1e');
-      if (!open) P(x + 26, y + 41, '#f5c518');
-      if (has('locked')) R(x + 17, y + 40, 14, 2, '#3a2414');
-      // 창문
-      R(x + 35, y + 36, 9, 7, OUT);
-      R(x + 36, y + 37, 7, 5, has('locked') ? '#283040' : '#ffd166');
+      [52, 53, 54].forEach((i, c) => tile('town', i, x + c * T, y));
+      [64, 65, 66].forEach((i, c) => tile('town', i, x + c * T, y + T));
+      tile('town', 72, x, y + 2 * T);
+      tile('town', open ? 74 : 85, x + T, y + 2 * T);
+      tile('town', 84, x + 2 * T, y + 2 * T);
+      if (open) R(x + T + 5, y + 2 * T + 6, 6, 9, '#120c08');
+      if (locked) { R(x + T + 2, y + 2 * T + 8, 12, 2, '#3a2414'); R(x + T + 2, y + 2 * T + 8, 12, 1, '#6b4226'); }
+      if (locked) R(x + 2 * T + 4, y + 2 * T + 4, 8, 7, 'rgba(20,24,40,.75)');
     });
-    if (!has('locked')) light(() => { ctx.globalAlpha *= 0.85; R(x + 36, y + 37, 7, 5, '#ffe08a'); ctx.globalAlpha = 1; });
+    if (!locked) light(() => { ctx.globalAlpha *= 0.55; R(x + 2 * T + 4, y + 2 * T + 4, 8, 7, '#ffe08a'); ctx.globalAlpha = 1; });
   }
   function field() {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
     add(y + 4, () => {
-      R(x - 1, y - 1, 3 * T + 2, 2 * T + 2, OUT);
-      R(x, y, 3 * T, 2 * T, '#a8703c');
-      for (let r = 0; r < 4; r++) {
-        R(x, y + 3 + r * 8, 3 * T, 1, '#8c5a2e');
-        for (let i = 0; i < 12; i++) {
-          if (trampled && (i + r) % 3 === 0) { R(x + 2 + i * 4, y + 2 + r * 8, 2, 1, '#7a5030'); continue; }
-          R(x + 2 + i * 4, y + r * 8, 1, 3, '#6aa84f'); P(x + 1 + i * 4, y + r * 8, '#e0c040'); P(x + 3 + i * 4, y + r * 8 + 1, '#e0c040');
-        }
+      [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        if (trampled && (r + c) % 2 === 0) continue;
+        tile('town', 17, x + c * T, y + r * T - 2);
       }
     });
   }
   function wallTiles(c0, c1) {
     const y = T;
     add(y + 15, () => {
-      for (let c = c0; c <= c1; c++) {
-        const x = c * T;
-        R(x, y + 2, T, 14, '#9aa3ad');
-        R(x, y + 2, T, 2, '#c4ccd4');
-        for (let r = 0; r < 3; r++) for (let i = 0; i < 2; i++) R(x + i * 8 + (r % 2) * 4, y + 6 + r * 4, 1, 4, '#6f7882');
-        for (let r = 0; r < 3; r++) R(x, y + 5 + r * 4, T, 1, '#6f7882');
-        R(x + 2, y, 4, 2, '#9aa3ad'); R(x + 10, y, 4, 2, '#9aa3ad');
-        R(x, y + 15, T, 1, OUT);
-      }
-      R(c0 * T, y - 1, 1, 17, OUT); R((c1 + 1) * T - 1, y - 1, 1, 17, OUT);
+      for (let c = c0; c <= c1; c++) tile('town', c === c0 ? 99 : c === c1 ? 101 : 100, c * T, y);
     });
   }
   function table(tx, ty, signed) {
     const x = tx * T, y = ty * T;
     add(y + 14, () => {
-      R(x, y + 6, 16, 8, OUT); R(x + 1, y + 7, 14, 6, '#8b5a2b'); R(x + 2, y + 13, 2, 3, '#5a361f'); R(x + 12, y + 13, 2, 3, '#5a361f');
-      R(x + 3, y + 2, 10, 7, OUT); R(x + 4, y + 3, 8, 5, '#f3e5c0');
-      R(x + 5, y + 4, 6, 1, '#b39b6a'); R(x + 5, y + 6, 4, 1, '#b39b6a');
-      if (signed) R(x + 9, y + 6, 2, 2, '#c1121f');
+      tile('dun', 72, x, y);
+      R(x + 4, y + 2, 8, 6, OUT); R(x + 5, y + 3, 6, 4, '#f3e5c0'); R(x + 6, y + 4, 4, 1, '#b39b6a');
+      if (signed) R(x + 9, y + 5, 2, 2, '#c1121f');
     });
   }
   function weaponPile(tx, ty) {
     const x = tx * T, y = ty * T;
-    add(y + 12, () => { for (let i = 0; i < 4; i++) { R(x + 1 + i, y + 6 + i * 2, 13, 1, '#8b5a2b'); P(x + 14 + i, y + 6 + i * 2, '#e0e6ee'); } });
+    add(y + 12, () => { tile('dun', 104, x - 4, y + 2); tile('dun', 117, x + 3, y + 2); tile('dun', 131, x + 8, y + 1); });
   }
   function crate(tx, ty) {
     const x = tx * T, y = ty * T;
-    add(y + 15, () => { R(x + 1, y + 8, 14, 8, OUT); R(x + 2, y + 9, 12, 6, '#a0703c'); R(x + 2, y + 11, 12, 1, '#7a5030'); });
+    add(y + 15, () => tile('dun', 66, x, y + 2));
   }
   function deer(px, py, left) { add(py + 14, () => ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3)); }
   function deerDown(px, py) { add(py + 14, () => { R(px + 1, py + 9, 14, 6, OUT); R(px + 2, py + 10, 12, 4, '#a0703c'); P(px + 13, py + 9, '#d7c4a3'); }); }
@@ -781,7 +758,7 @@ window.RPG = (function () {
     layer.sort((a, b) => a.y - b.y).forEach(it => { ctx.globalAlpha = it.a; it.draw(); });
     ctx.globalAlpha = 1;
     // 밤·새벽 색
-    ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.12)' : 'rgba(18,24,78,0.42)';
+    ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
     ctx.fillRect(0, 0, W, H);
     lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
     ctx.globalAlpha = 1;
