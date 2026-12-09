@@ -22,7 +22,7 @@
   }
 
   if (hasProgress(state)) {
-    $('btn-start').textContent = '이어서 하기';
+    $('btn-start').textContent = '이어서 모험하기';
     $('btn-reset').classList.remove('hidden');
   }
 
@@ -37,7 +37,7 @@
     state = null;
     if (window.RPG.stop) window.RPG.stop();
     $('reset-confirm').classList.add('hidden');
-    $('btn-start').textContent = '시작하기';
+    $('btn-start').textContent = '모험 시작';
     $('btn-reset').classList.add('hidden');
     show('screen-start');
     if (player) { $('input-id').value = player.id; $('input-name').value = player.name; }
