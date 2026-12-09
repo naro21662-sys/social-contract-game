@@ -248,6 +248,7 @@ window.FinalQuiz = {
 
     window.UI.$('quiz-msg').textContent = '';
     window.UI.$('btn-grade').classList.add('hidden');
+    if (window.Sound) setTimeout(() => window.Sound.play('good'), 120);
     const box = window.UI.$('quiz-result');
     box.innerHTML = `<h3>채점 결과</h3>
       <p class="score">비교표 ${r.table}/${r.tableTotal} · 객관식 ${r.mcq}/${r.mcqTotal}</p>

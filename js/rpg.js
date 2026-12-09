@@ -639,7 +639,9 @@ window.RPG = (function () {
     return false;
   }
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  let stepT = 0;
   function update(dt) {
+    const wasWalking = me.walk;
     me.walk = false;
     if (mode !== 'explore' && mode !== 'approach') return;
     const dist = SPEED * dt;
@@ -655,6 +657,8 @@ window.RPG = (function () {
       if (stepTo(me.path[0][0], me.path[0][1], dist)) me.path.shift();
       me.walk = true;
     }
+    // 발소리: 걷는 동안 0.28초마다 '톡'
+    if (me.walk) { stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (window.Sound) window.Sound.play('step'); } } else if (!wasWalking) stepT = 0;
     if (!target) return;
     if (mode === 'explore') {
       const [nx, ny] = target.npc, [sx, sy] = target.stand;
@@ -662,6 +666,7 @@ window.RPG = (function () {
       if (dN < 1.7 * T || dS < 0.7 * T) { mode = 'approach'; me.hold = null; me.path = [[sx * T, sy * T]]; }
     } else if (mode === 'approach' && !me.path.length) {
       me.dir = target.face; mode = 'talk';
+      if (window.Sound) window.Sound.play('talk');
       const cb = target.cb; setTimeout(cb, 200);
     }
   }

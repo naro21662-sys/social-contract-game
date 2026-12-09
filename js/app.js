@@ -27,6 +27,20 @@
   }
 
   // 처음부터 다시 하기: 확인 창에서 한 번 더 확인한 뒤 모든 기록을 지운다
+  // 소리 켜기/끄기 버튼 (모든 화면 오른쪽 위)
+  function paintSound() {
+    const on = window.Sound.isOn();
+    $('btn-sound').classList.toggle('off', !on);
+    $('btn-sound').setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기');
+  }
+  $('btn-sound').addEventListener('click', () => { window.Sound.toggle(); paintSound(); });
+  paintSound();
+  // 버튼을 누를 때마다 짧은 '딸깍' 소리 (시작·선택 버튼은 따로 소리를 냄)
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right'].includes(b.id)) window.Sound.play('tap');
+  });
+
   document.querySelectorAll('.reset-open').forEach(btn => btn.addEventListener('click', () => {
     $('reset-confirm').classList.remove('hidden');
     $('btn-reset-cancel').focus();
@@ -48,6 +62,7 @@
     e.preventDefault();
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
     $('reset-done').classList.add('hidden');
+    window.Sound.play('start');
     if (!state) state = E.newState();
     window.Dex.updateCount(state);
 
@@ -173,7 +188,7 @@
     clearInterval(typer);
     let i = 0;
     el.textContent = '';
-    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 30);
+    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i % 3 === 1 && text[i - 1] !== ' ') window.Sound.play('type'); if (i >= text.length) clearInterval(typer); }, 30);
     el.onclick = () => { clearInterval(typer); el.textContent = text; };
   }
 
@@ -246,6 +261,7 @@
     if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
     $('btn-' + side).classList.add('picked');
+    window.Sound.play('tap');
     const res = E.choose(state, side);
     save();
     window.Dex.updateCount(state);
@@ -277,6 +293,13 @@
       }
     } else $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
+    // 결과 효과음: 잃으면 '쿵', 되찾으면 '띠링', 원전 카드를 얻으면 반짝 소리
+    {
+      const dn = data.stake ? heartsLeft(data, res.after) - heartsLeft(data, res.before) : -d;
+      const df = data.stake2 ? res.freeAfter - res.freeBefore : 0;
+      window.Sound.play(dn < 0 ? 'hurt' : df < 0 ? 'free' : (dn > 0 || df > 0) ? 'heal' : 'same');
+      if (res.quote) setTimeout(() => window.Sound.play('quote'), 450);
+    }
     $('result-why').textContent = res.gaugeWhy ? '왜? ' + res.gaugeWhy : '';
     $('result-why').classList.toggle('hidden', !res.gaugeWhy);
 
@@ -323,6 +346,7 @@
     $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
     $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
     $('btn-retry').classList.toggle('hidden', !state.snap);
+    setTimeout(() => window.Sound.play('over'), 120);
     $('retry-hint').textContent = state.snap && data.stake ? '이 카드부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
     show('screen-over');
   }
@@ -352,6 +376,7 @@
   function showIslandEnd() {
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
+    setTimeout(() => window.Sound.play('clear'), 120);
 
     // 1. 계약 정리
     const c = data.contract;
