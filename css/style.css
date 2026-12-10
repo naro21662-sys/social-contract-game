@@ -513,24 +513,42 @@ body.on-night { background: #141a33; }
   .screen:not(#screen-card):not(#screen-start) { max-width: 760px; margin: 0 auto; width: 100%; }
   .map-art { width: min(100%, calc((100dvh - 250px) * 160 / 104)); margin: 0 auto; }
 
-  #screen-card.screen {
-    --map-w: min(calc((100dvh - 92px) * 160 / 172), 64vw);
-    display: grid; grid-template-columns: var(--map-w) minmax(340px, 1fr); grid-template-rows: auto auto auto 1fr;
-    column-gap: 20px; row-gap: 12px; align-content: start; padding: 14px 20px 16px;
-  }
-  #screen-card .progress-row { grid-column: 1 / -1; }
-  #screen-card .scene { display: contents; }
-  #screen-card .scene > #scene, #screen-card .map-wrap {
-    grid-column: 1; grid-row: 2 / 5; width: 100%; align-self: start;
-    border: 3px solid #26233a; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 0 #0b0f22;
-  }
+  /* 플레이 화면: 전체 화면 게임. 지도가 화면을 꽉 채우고, 목숨·자유는 왼쪽 위, 대화창은 지도 아래쪽에 겹쳐 뜬다 */
+  #screen-card.screen { position: relative; display: block; padding: 10px 14px 12px; min-height: 0; height: 100dvh; }
+  #screen-card .progress-row { height: 40px; margin-bottom: 8px; }
+  #screen-card .scene { height: calc(100dvh - 70px); border: 3px solid #26233a; border-radius: 12px; box-shadow: 0 4px 0 #0b0f22; background: #10142b; }
+  #screen-card .map-wrap { height: 100%; }
   #screen-card .map-wrap:has(#scene-rpg.hidden) { display: none; }
-  #screen-card #gauge { grid-column: 2; grid-row: 2; border: 3px solid #26233a; border-radius: 12px; box-shadow: 0 4px 0 #0b0f22; }
-  #screen-card #gauge-help { grid-column: 2; grid-row: 3; }
-  #screen-card #card, #screen-card #result { grid-column: 2; grid-row: 4; align-self: start; }
+  #screen-card #scene-rpg { width: 100%; height: 100%; aspect-ratio: auto; }
+  #screen-card .scene > #scene { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+  #screen-card #gauge {
+    position: absolute; top: 10px; left: 10px; width: 17rem; z-index: 3; padding: 6px 12px;
+    background: rgba(255, 253, 245, .94); border: 3px solid #26233a; border-radius: 10px; box-shadow: 0 3px 0 #0b0f22;
+  }
+  #screen-card #gauge-help { position: absolute; top: 160px; left: 28px; width: 380px; z-index: 4; }
+  #screen-card #card, #screen-card #result {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 5;
+    width: min(880px, calc(100% - 60px)); max-height: calc(100dvh - 120px); overflow-y: auto;
+    box-shadow: 0 5px 0 #0b0f22, 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  #screen-card.acting #card { display: none; }
+  /* 대화창은 낮고 넓게: 지도 속 인물이 가려지지 않도록 */
+  #screen-card #card { padding: 14px 18px 10px; gap: 6px; }
+  #screen-card .rpg-box .card-text { min-height: 0; }
+  #screen-card .rpg-menu { padding-top: 6px; }
+  /* 결과창은 두 칸: 왼쪽 나의 선택·결과, 오른쪽 섬의 변화 */
+  #screen-card #result { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; row-gap: 8px; padding-top: 16px; }
+  #screen-card #result .step:nth-child(1) { grid-column: 1; grid-row: 1; }
+  #screen-card #result .step:nth-child(2) { grid-column: 1; grid-row: 2; border-bottom: 0; }
+  #screen-card #result .step:nth-child(3) { grid-column: 2; grid-row: 1 / 4; border-bottom: 0; }
+  #screen-card #result-quote { grid-column: 1; grid-row: 3; }
+  #screen-card #btn-next { grid-column: 1 / -1; }
+  #screen-card .choices { flex-direction: row; }
+  #screen-card .choices .btn.choice { flex: 1; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card #result p { font-size: 1.05rem; }
+  #screen-card .dpad { width: 120px; height: 120px; left: 14px; bottom: 14px; }
 
   /* 시작 화면: 왼쪽 그림·제목, 오른쪽 등록 상자 */
   #screen-start.title-screen {

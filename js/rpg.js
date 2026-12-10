@@ -12,6 +12,8 @@ window.RPG = (function () {
   let act = null;
   let layer = [], lights = [], emotes = [], marks = [];
   let curA = 1;
+  // 넓은 화면(가로)에서는 그림판을 옆으로 늘리고 양옆을 숲·바다 풍경으로 채운다
+  let CW = 160, OX = 0;   // CW: 그림판 너비, OX: 섬 지도가 시작하는 x (가운데 정렬)
 
   // ---------- 기본 도구 ----------
   function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -171,6 +173,22 @@ window.RPG = (function () {
     if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); R(x, y + 14, T, 2, '#e8f4ff'); return; }
     if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
     tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
+  }
+  // 섬 지도 바깥(양옆): 가장자리 칸을 이어서 숲·모래·바다로 채운다 (걸어갈 수 없음)
+  function drawMargins(map) {
+    if (!OX) return;
+    const n = Math.ceil(OX / T);
+    map.forEach((row, ty) => {
+      for (let side = 0; side < 2; side++) for (let d = 1; d <= n; d++) {
+        const edge = side ? row[COLS - 1] : row[0], tx = side ? COLS - 1 + d : -d;
+        const ch = edge === 's' || edge === 'w' ? edge : edge === 'p' && d === 1 ? 'p' : 'T';
+        const x = tx * T, y = ty * T;
+        if (ch !== 'T') { ground(ch, x, y); continue; }
+        tile('town', 0, x, y);
+        if (ty === 0) tile('town', 16, x + (d % 2 ? 4 : -4), -9);
+        tile('town', ((tx + 40) * 3 + ty) % 4 === 0 ? 28 : 16, x, y - (ty === 0 ? 3 : 0));
+      }
+    });
   }
   function drawGround(map) {
     map.forEach((row, ty) => [...row].forEach((ch, tx) => ground(ch, tx * T, ty * T)));
@@ -696,17 +714,19 @@ window.RPG = (function () {
     for (let y = 0; y < SKY + 8; y++) {
       const k = y / (SKY + 8);
       ctx.fillStyle = 'rgb(' + top.map((v, i) => Math.round(v + (bot[i] - v) * k)).join(',') + ')';
-      ctx.fillRect(0, y, W, 1);
+      ctx.fillRect(-OX, y, CW, 1);
     }
     if (!dawn) {
-      [[8, 5], [22, 12], [40, 3], [58, 9], [96, 7], [112, 15], [146, 4], [152, 18], [30, 20], [86, 18], [120, 4]].forEach(([x, y], i) => P(x, y, (tick(600) + i) % 4 ? '#e8ecff' : '#6670a0'));
+      [[8, 5], [22, 12], [40, 3], [58, 9], [96, 7], [112, 15], [146, 4], [152, 18], [30, 20], [86, 18], [120, 4]].forEach(([x, y], i) => {
+        for (let r = -Math.ceil(OX / W); r <= Math.ceil(OX / W); r++) P(x + r * W + (r ? 7 : 0), y + (r ? 3 : 0), (tick(600) + i + r) % 4 ? '#e8ecff' : '#6670a0');
+      });
       for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(134 - (w >> 1), 10 + dy, w, 1, '#f3efd2'); }
     } else {
       for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(138 - (w >> 1), 34 + dy, w, 1, '#ffd166'); }
     }
     // 먼 산
     ctx.fillStyle = dawn ? '#5b5f86' : '#1f2747';
-    for (let x = 0; x < W; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
+    for (let x = -OX; x < CW - OX; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
   }
   let giantImg = null;
   function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
@@ -771,9 +791,11 @@ window.RPG = (function () {
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
     const map = MAPS[scene.island] || MAPS.hobbes;
+    ctx.save(); ctx.translate(OX, 0);
     drawSky();
     if (has('leviathan')) drawGiant();
     ctx.save(); ctx.translate(0, SKY);
+    drawMargins(map);
     drawGround(map);
     drawTrees(map);
     buildHobbes();
@@ -784,7 +806,7 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
     // 밤·새벽 색
     ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-OX, 0, CW, H);
     lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
     ctx.globalAlpha = 1;
     // 찾아갈 사람 ❗, 대화 중인 사람 …
@@ -797,7 +819,8 @@ window.RPG = (function () {
     drawPop();
     marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
     ctx.restore();
-    if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, W, H + SKY); }
+    ctx.restore();
+    if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, H + SKY); }
     if (act && k >= 1 && act.cb) {
       const cb = act.cb; act.cb = null;
       const e = act.def.end || act.def.me[act.def.me.length - 1].slice(1, 3);
@@ -820,11 +843,21 @@ window.RPG = (function () {
       canvas.width = W; canvas.height = H + SKY;
       ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
+      // 화면에 보이는 모양이 그림보다 옆으로 넓으면 그림판을 늘린다 (가로 화면 전체 화면 게임)
+      const fit = () => {
+        const r = canvas.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const want = Math.max(W, Math.min(W * 4, Math.round((H + SKY) * r.width / r.height)));
+        if (want === canvas.width) return;
+        canvas.width = CW = want; OX = Math.floor((CW - W) / 2);
+        ctx.imageSmoothingEnabled = false;
+      };
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
       // 지도를 누르면 그곳으로 걸어감
       canvas.addEventListener('pointerdown', e => {
         if (mode !== 'explore') return;
         const r = canvas.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
+        const px = (e.clientX - r.left) / r.width * CW - OX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
         me.hold = null;
         // ! 가 뜬 사람 근처를 누르면 그 사람 앞(대화 자리)으로 간다
         if (target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {

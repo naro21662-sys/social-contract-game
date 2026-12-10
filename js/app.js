@@ -274,6 +274,7 @@
     if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
     $('btn-' + side).classList.add('picked');
+    $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);
     save();
@@ -286,6 +287,7 @@
   }
 
   function showResult(res) {
+    $('screen-card').classList.remove('acting');
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
