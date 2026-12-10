@@ -1,9 +1,12 @@
-// 타이틀 화면 그림: 밤바다에 떠 있는 세 섬 (Kenney 그림 팩 + 코드 그림)
-(function () {
-  const cv = document.getElementById('title-scene');
-  if (!cv) return;
-  const ctx = cv.getContext('2d');
-  const W = cv.width, H = cv.height, OUT = '#1d1b2c';
+// 밤바다에 떠 있는 세 섬 그림 (Kenney 그림 팩 + 코드 그림)
+// 타이틀 화면(#title-scene)과 지도 화면(#map-scene)이 같이 쓴다.
+// 지도 화면에서는 섬마다 상태를 표시한다: 잠김(어둡게 + 자물쇠), 다음에 갈 섬(통통 튀는 화살표), 클리어(깃발).
+window.NightArt = (function () {
+  const canvases = ['title-scene', 'map-scene'].map(id => document.getElementById(id)).filter(Boolean);
+  let ctx = null;
+  const W = 160, H = 104, OUT = '#1d1b2c';
+  let marks = null;   // 지도용 { hobbes: 'locked'|'open'|'next'|'cleared', ... }
+  const SPOT = { hobbes: [28, 72, 0], locke: [80, 80, 1], rousseau: [132, 72, 2] };
   const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
   const town = new Image(); town.src = 'assets/kenney/tiny-town.png';
   const tile = (i, x, y) => { if (town.complete && town.naturalWidth) ctx.drawImage(town, (i % 12) * 16, Math.floor(i / 12) * 16, 16, 16, Math.round(x), Math.round(y), 16, 16); };
@@ -64,9 +67,41 @@
     [[120, 76], [140, 74], [146, 78]].forEach(([x, y]) => { R(x, y + b2, 1, 1, '#ffffff'); R(x + 1, y + b2 + 1, 1, 1, '#ffd166'); });
   }
 
+  // 지도 화면 표시: 잠긴 섬은 어둡게, 다음 섬은 화살표, 클리어한 섬은 깃발
+  function drawMarks(t) {
+    Object.keys(SPOT).forEach(id => {
+      const [cx, cy, i] = SPOT[id], st = marks[id], b = Math.round(Math.sin(t / 900 + i * 2) * 1);
+      if (st === 'locked') {
+        // 섬 모양을 따라 어둡게 (잠김)
+        ctx.fillStyle = 'rgba(12, 14, 34, .6)';
+        for (let y = 44; y < 92; y++) {
+          const k = (y - 68) / 26, w = Math.round(Math.sqrt(Math.max(0, 1 - k * k)) * 28);
+          ctx.fillRect(cx - w, y + b, w * 2, 1);
+        }
+        // 자물쇠
+        R(cx - 3, cy - 20 + b, 6, 1, '#c9d3f0'); R(cx - 4, cy - 19 + b, 1, 4, '#c9d3f0'); R(cx + 3, cy - 19 + b, 1, 4, '#c9d3f0');
+        R(cx - 5, cy - 15 + b, 11, 8, OUT); R(cx - 4, cy - 14 + b, 9, 6, '#ffd43b'); R(cx, cy - 12 + b, 1, 3, OUT);
+      } else if (st === 'next') {
+        const y = 36 + Math.round(Math.abs(Math.sin(t / 260)) * -4);
+        R(cx - 4, y, 9, 2, OUT); R(cx - 3, y + 2, 7, 2, OUT); R(cx - 2, y + 4, 5, 2, OUT); R(cx - 1, y + 6, 3, 2, OUT);
+        R(cx - 3, y, 7, 1, '#ffd43b'); R(cx - 2, y + 2, 5, 1, '#ffd43b'); R(cx - 1, y + 3, 3, 2, '#ffd43b'); R(cx, y + 5, 1, 2, '#ffd43b');
+      } else if (st === 'cleared') {
+        R(cx + 12, cy - 30 + b, 1, 16, '#5a3a22');
+        const w = Math.floor(t / 300) % 2;
+        R(cx + 13, cy - 30 + b, 8, 5, '#e03131'); R(cx + 13 + 8, cy - 29 + b + w, 1, 3, '#e03131'); R(cx + 15, cy - 29 + b, 3, 3, '#ffd43b');
+      }
+    });
+  }
+
   function loop(t) {
-    if (!document.body.classList.contains('on-title')) { requestAnimationFrame(loop); return; }
-    draw(t); requestAnimationFrame(loop);
+    canvases.forEach(cv => {
+      if (!cv.offsetParent) return;                 // 화면에 보이는 그림만 그린다
+      ctx = cv.getContext('2d');
+      draw(t);
+      if (cv.id === 'map-scene' && marks) drawMarks(t);
+    });
+    requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+  return { setMarks(m) { marks = m; } };
 })();

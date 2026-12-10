@@ -461,29 +461,73 @@ body:not(.on-title) .sound-btn { width: 32px; padding: 0; justify-content: cente
 body:not(.on-title) .sound-btn .sound-txt { display: none; }
 .progress-row, #screen-map > .row-between:first-child { padding-right: 40px; }
 
+/* ===== 밤하늘 게임 화면 (지도·플레이 화면도 타이틀과 같은 느낌) ===== */
+body.on-night { background: #141a33; }
+.night-screen { color: #fff; }
+/* 밤 배경 위의 밝은 상자(대화·결과·안내 창) 안 글자는 어둡게 */
+.night-screen .card, .night-screen .panel, .night-screen .gauge-help { color: var(--ink); }
+.pixel-h {
+  font-family: 'Galmuri11', sans-serif; font-size: 1.5rem; color: #fff; letter-spacing: .02em;
+  text-shadow: 2px 2px 0 #e0598b, 4px 4px 0 #26233a;
+}
+.night-screen .btn.pixel-btn, .night-screen .progress-row .btn {
+  font-family: 'Galmuri11', sans-serif; background: #fff8e1; color: #26233a;
+  border: 2px solid #26233a; border-radius: 8px; box-shadow: 0 3px 0 #0b0f22;
+}
+.night-screen .progress-row .progress { font-family: 'Galmuri11', sans-serif; color: #c9d3f0; }
+.map-art { cursor: pointer; }
+#map-scene { display: block; width: 100%; height: auto; aspect-ratio: 160 / 104; image-rendering: pixelated; }
+.map-sub { font: .85rem/1.6 'Galmuri11', sans-serif; color: #c9d3f0; text-align: center; }
+.night-screen .island {
+  font-family: 'Galmuri11', sans-serif; background: #fffdf5; color: #26233a;
+  border: 3px solid #26233a; border-radius: 10px; box-shadow: 0 4px 0 #0b0f22; padding: 14px 16px;
+}
+.night-screen .island:hover:not(:disabled) { background: #fff3c4; box-shadow: 0 4px 0 #0b0f22, 0 0 0 3px #ffd43b; }
+.night-screen .island:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #0b0f22; }
+.night-screen .island-status { color: #5a5670; }
+.night-screen .island.locked { background: #232a4a; border-color: #343c66; box-shadow: none; }
+.night-screen .island.locked .island-name, .night-screen .island.locked .island-status { color: #7d86ad; }
+.night-screen .hint { color: #9aa5cf; font-family: 'Galmuri11', sans-serif; }
+.night-screen .btn.link { color: #c9d3f0; font-family: 'Galmuri11', sans-serif; }
+#map-final .btn.primary {
+  width: 100%; font-family: 'Galmuri11', sans-serif; color: #26233a; background: #ffd43b;
+  border: 3px solid #26233a; border-radius: 8px; box-shadow: 0 4px 0 #0b0f22;
+}
+/* 플레이 화면: 지도 틀을 도트 게임 화면처럼, 휴대폰에서는 옆 여백을 줄여 지도를 크게 */
+.night-screen .scene { border: 3px solid #26233a; border-radius: 12px; box-shadow: 0 4px 0 #0b0f22; }
+#screen-card.screen { padding-left: 10px; padding-right: 10px; }
+.night-screen .gauge-help { background: #fffdf5; color: #26233a; }
+
 /* ===== 아이패드(11인치 기준) =====
    세로: 화면을 더 넓게 쓰고 글자·버튼을 키운다.
    가로: 카드 화면은 왼쪽에 지도, 오른쪽에 대화·선택지를 나란히 둔다(스크롤 없이 플레이). */
 @media (min-width: 760px) {
   html { font-size: 18px; }
   body { font-size: 18px; }
-  #app { max-width: 720px; }
+  #app { max-width: 820px; }
 }
+/* 가로 화면(아이패드 가로·컴퓨터): 왼쪽에 화면 높이를 꽉 채운 지도, 오른쪽에 목숨·대화·선택지 */
 @media (min-width: 960px) and (orientation: landscape) {
-  #app { max-width: 1180px; }
+  #app { max-width: 1400px; }
   .screen { padding-top: 20px; }
-  /* 카드 화면 외에는 가운데에 적당한 폭으로 */
   .screen:not(#screen-card):not(#screen-start) { max-width: 760px; margin: 0 auto; width: 100%; }
+  .map-art { width: min(100%, calc((100dvh - 250px) * 160 / 104)); margin: 0 auto; }
 
-  /* 카드 화면: 두 칸 */
   #screen-card.screen {
-    display: grid; grid-template-columns: auto minmax(360px, 1fr); grid-template-rows: auto auto 1fr;
-    column-gap: 24px; row-gap: 12px; align-content: start;
+    --map-w: min(calc((100dvh - 92px) * 160 / 172), 64vw);
+    display: grid; grid-template-columns: var(--map-w) minmax(340px, 1fr); grid-template-rows: auto auto auto 1fr;
+    column-gap: 20px; row-gap: 12px; align-content: start; padding: 14px 20px 16px;
   }
   #screen-card .progress-row { grid-column: 1 / -1; }
-  #screen-card .scene { grid-column: 1; grid-row: 2; width: min(calc((100dvh - 200px) * 160 / 172), 58vw); }
-  #screen-card #gauge-help { grid-column: 1; grid-row: 3; width: min(calc((100dvh - 200px) * 160 / 172), 58vw); align-self: start; }
-  #screen-card #card, #screen-card #result { grid-column: 2; grid-row: 2 / 4; align-self: start; }
+  #screen-card .scene { display: contents; }
+  #screen-card .scene > #scene, #screen-card .map-wrap {
+    grid-column: 1; grid-row: 2 / 5; width: 100%; align-self: start;
+    border: 3px solid #26233a; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 0 #0b0f22;
+  }
+  #screen-card .map-wrap:has(#scene-rpg.hidden) { display: none; }
+  #screen-card #gauge { grid-column: 2; grid-row: 2; border: 3px solid #26233a; border-radius: 12px; box-shadow: 0 4px 0 #0b0f22; }
+  #screen-card #gauge-help { grid-column: 2; grid-row: 3; }
+  #screen-card #card, #screen-card #result { grid-column: 2; grid-row: 4; align-self: start; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card #result p { font-size: 1.05rem; }

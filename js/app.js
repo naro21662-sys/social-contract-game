@@ -73,6 +73,7 @@
 
   // ---------- 지도 ----------
   function showMap() {
+    const marks = {};
     $('island-list').innerHTML = E.ISLAND_ORDER.map(id => {
       const data = window.CARDS[id];
       const open = !!data && E.isUnlocked(state, id);
@@ -82,7 +83,8 @@
         status = state.over ? '💥 게임 오버 · 다시 도전!' : `▶ 이어서 하기 (${state.index}/${data.cards.length})`;
       } else if (cleared) status = `✅ 클리어 · ${data.thinker} 이해도 ${cleared.score}% (다시 하기 가능)`;
       else if (open) status = '▶ 출발!';
-      return `<button class="island ${open ? '' : 'locked'}" data-id="${id}" ${open ? '' : 'disabled'}>
+      marks[id] = !open ? 'locked' : cleared ? 'cleared' : 'next';
+      return `<button class="island ${open ? '' : 'locked'} ${cleared ? 'cleared' : ''}" data-id="${id}" ${open ? '' : 'disabled'}>
         <span class="island-name">${E.ISLAND_LABELS[id]}</span>
         <span class="island-status">${status}</span>
       </button>`;
@@ -99,6 +101,10 @@
       final = '<p class="hint center-text">세 섬을 모두 클리어하면 종합 퀴즈가 열려요.</p>';
     }
     $('map-final').innerHTML = final;
+    // 지도 그림: 다음에 갈 섬은 하나만 화살표로 (클리어 안 한 열린 섬 중 첫 번째)
+    let shown = false;
+    E.ISLAND_ORDER.forEach(id => { if (marks[id] === 'next') { if (shown) marks[id] = 'open'; shown = true; } });
+    if (window.NightArt) window.NightArt.setMarks(marks);
     window.Dex.updateCount(state);
     show('screen-map');
   }
@@ -107,6 +113,13 @@
     if (e.target.id === 'btn-map-final') goFinalStep();
   });
 
+  // 지도 그림에서 섬을 눌러도 출발 (왼쪽·가운데·오른쪽 = 홉스·로크·루소)
+  $('map-scene').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const id = E.ISLAND_ORDER[Math.min(2, Math.floor((e.clientX - r.left) / r.width * 3))];
+    const btn = document.querySelector(`#island-list .island[data-id="${id}"]`);
+    if (btn && !btn.disabled) btn.click();
+  });
   $('island-list').addEventListener('click', e => {
     const btn = e.target.closest('.island');
     if (!btn || btn.disabled) return;

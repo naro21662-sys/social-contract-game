@@ -6,7 +6,9 @@ window.UI = {
   show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     document.getElementById(id).classList.remove('hidden');
-    document.body.classList.toggle('on-title', id === 'screen-start');   // 타이틀 화면은 밤하늘 배경
+    document.body.classList.toggle('on-title', id === 'screen-start');
+    // 타이틀·지도·플레이 화면은 밤하늘 배경 (게임 화면 느낌)
+    document.body.classList.toggle('on-night', ['screen-start', 'screen-map', 'screen-card'].includes(id));
     window.scrollTo(0, 0);
   },
 
