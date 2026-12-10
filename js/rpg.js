@@ -87,11 +87,6 @@ window.RPG = (function () {
   ['down', 'up', 'side'].forEach(d => ['0', 'A', 'B'].forEach(f => {
     TPL[d + f] = HEAD[d].concat(BODYS[d === 'side' ? 'side' : 'down'][f]);
   }));
-  const TREE = [
-    '................', '.....GGGGGG.....', '...GGGLLLLGGG...', '..GGLLLLLLLLGG..',
-    '.GGLLLLGLLLLLGG.', '.GLLLLGGGLLLLLG.', 'GGLLLGGGGGLLLLGG', 'GGLLLLGGGLLLGLGG',
-    'GGGLLLLLLLLGGGGG', '.GGGGLLLLLGGGGG.', '.GGGGGGGGGGGGGG.', '..GGGGGGGGGGGG..',
-    '....GGGGGGGG....', '......KKKK......', '......KKKK......', '................'];
   const DEER = [
     '...........A.A..', '...........AAA..', '..........DDD...', '..........DDED..',
     '...DDDDDDDDDD...', '..DDDDDDDDDDD...', '..WDDDDDDDDD....', '...DDDDDDDDD....',

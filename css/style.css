@@ -88,13 +88,7 @@ p { margin: 0; }
 
 /* ===== 시작 화면 ===== */
 #screen-start { justify-content: center; gap: 32px; }
-.title-box { display: flex; flex-direction: column; gap: 10px; }
 .eyebrow { color: var(--accent); font-weight: 700; font-size: .9rem; }
-.island-dots { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-.island-dots span {
-  background: var(--surface); border-radius: 999px; padding: 6px 12px;
-  font-size: .875rem; font-weight: 500; color: var(--ink-2); box-shadow: var(--shadow);
-}
 .start-form { display: flex; flex-direction: column; gap: 14px; }
 .start-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: .9rem; color: var(--ink-2); }
 .start-form input {
@@ -122,13 +116,12 @@ p { margin: 0; }
 .progress-row .progress { flex: 1; text-align: center; color: var(--muted); font-size: .875rem; font-weight: 500; }
 
 /* 도트 그림 섬 */
-.scene { border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface); }
+.scene { position: relative; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface); }
 .scene canvas {
   display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
 #scene-rpg { aspect-ratio: 160 / 172; touch-action: none; cursor: pointer; }
-.scene { position: relative; }
 .map-wrap { position: relative; }
 /* 지도 위 반투명 방향키 (왼쪽 아래). 버튼 사이 빈칸은 지도를 누를 수 있게 통과 */
 .dpad {
@@ -168,7 +161,7 @@ p { margin: 0; }
   width: 20px; height: 20px; border-radius: 50%; background: var(--soft); color: var(--muted);
   font-size: .75rem; font-weight: 700; display: grid; place-items: center; flex: none;
 }
-.gauge-help { background: var(--surface); border-radius: 14px; padding: 12px 14px; font-size: .9rem; color: var(--ink-2); line-height: 1.6; box-shadow: var(--shadow); }
+.gauge-help { background: var(--surface); border-radius: 14px; padding: 12px 14px; font-size: .9rem; color: var(--ink-2); line-height: 1.6; box-shadow: var(--shadow); white-space: pre-line; }
 
 /* 상황 카드 */
 .card {
@@ -220,7 +213,6 @@ p { margin: 0; }
 @keyframes sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
 .result-text { font-size: 1.05rem; font-weight: 500; line-height: 1.65; }
 .speaker { display: block; font-weight: 700; font-size: .9rem; color: var(--accent); margin-bottom: 4px; }
-.changes { display: flex; flex-wrap: wrap; gap: 6px; }
 .chg { padding: 5px 12px; border-radius: 999px; background: var(--soft); font-weight: 700; font-size: .875rem; }
 .chg.up { color: var(--ok); background: var(--ok-soft); }
 .chg.down { color: var(--bad); background: var(--bad-soft); }
@@ -403,7 +395,6 @@ p { margin: 0; }
 .gauge.danger .dove.full { animation: beat .9s steps(2) infinite; }
 .stake2-line { display: block; margin-top: 8px; }
 .trade { background: #fff8e6; border-radius: 10px; padding: 10px 12px; margin: 10px 0; line-height: 1.6; }
-.gauge-help { white-space: pre-line; }
 
 /* ===== 타이틀 화면 (옛날 게임 시작 화면처럼) ===== */
 body.on-title { background: #141a33; }

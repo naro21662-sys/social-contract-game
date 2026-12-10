@@ -157,14 +157,14 @@
 
   function renderGauge() {
     const data = E.island(state), g = data.gauge, st = data.stake;
+    const s2 = st && data.stake2;
     $('gauge').classList.toggle('has-stake', !!st);
+    $('gauge').classList.toggle('has-stake2', !!s2);   // 다른 섬으로 가면 자유 줄을 숨긴다
     if (st) {
       const n = heartsLeft(data, state.gauge);
       $('gauge-name').textContent = st.name;
       $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
       $('gauge').classList.toggle('danger', n <= 3);
-      const s2 = data.stake2;
-      $('gauge').classList.toggle('has-stake2', !!s2);
       $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc} ${s2.name}가 모두 사라져도 실패해요.` : '');
       if (s2) {
         $('gauge-name2').textContent = s2.name;
