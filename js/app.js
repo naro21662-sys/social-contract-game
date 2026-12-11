@@ -1,19 +1,18 @@
-// 시작점: 화면 전환과 버튼 연결
+// 시작점: 화면 흐름과 버튼 연결
+// 시작 → 지도 → 섬(카드) → 섬 결과 → … → 종합 퀴즈 → 성찰 → 최종 결과(구글 폼 제출)
 (function () {
-  const $ = id => document.getElementById(id);
-  const statsEl = $('stats');
+  const { $, show, esc } = window.UI;
+  const E = window.Engine;
   const cardEl = $('card');
+  window.Pixel.mount($('scene'));
+  window.RPG.mount($('scene-rpg'));
+  // 섬마다 그림 방식: RPG 지도가 있으면 그것, 없으면 옆에서 본 도트 그림
+  const view = () => window.RPG.has(state.islandId) ? window.RPG : window.Pixel;
 
   let state = window.Storage.load();
+  if (state) E.normalize(state);
+  let forceInstant = false;   // 다시 하기: 지도 그림을 처음 상태로 바로 바꿈
   let player = null;          // 학번·이름은 메모리에만 (기기에 저장 안 함)
-  let afterOverlay = null;    // 결과 창의 '다음' 버튼이 할 일
-
-  // ---------- 화면 전환 ----------
-  function show(id) {
-    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
-    $(id).classList.remove('hidden');
-    window.scrollTo(0, 0);
-  }
 
   function save() { window.Storage.save(state); }
 
@@ -23,224 +22,589 @@
   }
 
   if (hasProgress(state)) {
-    $('btn-start').textContent = '이어서 하기';
+    $('btn-start').textContent = '이어서 모험하기';
     $('btn-reset').classList.remove('hidden');
   }
 
-  // 실수로 누르지 않게 두 번 눌러야 지워짐 (일부 환경에서는 confirm 창이 막혀 있음)
-  let resetArmed = false;
-  $('btn-reset').addEventListener('click', () => {
-    if (!resetArmed) {
-      resetArmed = true;
-      $('btn-reset').textContent = '원전 카드까지 모두 지워져요. 한 번 더 누르면 처음부터!';
-      return;
-    }
-    resetArmed = false;
-    $('btn-reset').textContent = '처음부터 다시 하기';
+  // 처음부터 다시 하기: 확인 창에서 한 번 더 확인한 뒤 모든 기록을 지운다
+  // 소리 켜기/끄기 버튼 (모든 화면 오른쪽 위)
+  function paintSound() {
+    const on = window.Sound.isOn();
+    $('btn-sound').classList.toggle('off', !on);
+    $('btn-sound').setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기');
+  }
+  $('btn-sound').addEventListener('click', () => { window.Sound.toggle(); paintSound(); });
+  paintSound();
+  // 버튼을 누를 때마다 짧은 '딸깍' 소리 (시작·선택 버튼은 따로 소리를 냄)
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right', 'btn-talk'].includes(b.id)) window.Sound.play('tap');
+  });
+
+  document.querySelectorAll('.reset-open').forEach(btn => btn.addEventListener('click', () => {
+    $('reset-confirm').classList.remove('hidden');
+    $('btn-reset-cancel').focus();
+  }));
+  $('btn-reset-cancel').addEventListener('click', () => $('reset-confirm').classList.add('hidden'));
+  $('btn-reset-ok').addEventListener('click', () => {
     window.Storage.clear();
     state = null;
-    $('btn-start').textContent = '시작하기';
+    if (window.RPG.stop) window.RPG.stop();
+    $('reset-confirm').classList.add('hidden');
+    $('btn-start').textContent = '모험 시작';
     $('btn-reset').classList.add('hidden');
+    show('screen-start');
+    if (player) { $('input-id').value = player.id; $('input-name').value = player.name; }
+    $('reset-done').classList.remove('hidden');
   });
 
   $('start-form').addEventListener('submit', e => {
     e.preventDefault();
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
-    if (!state) state = window.Engine.newState();
+    $('reset-done').classList.add('hidden');
+    window.Sound.play('start');
+    if (!state) state = E.newState();
+    window.Dex.updateCount(state);
 
     if (state.over) return showGameOver();
-    if (state.islandId && state.index > 0 && !window.Engine.isIslandDone(state)) return enterCards();
+    if (state.islandId && state.index > 0 && !E.isIslandDone(state)) return enterCards();
     showMap();
   });
 
   // ---------- 지도 ----------
   function showMap() {
-    const E = window.Engine;
+    const marks = {};
     $('island-list').innerHTML = E.ISLAND_ORDER.map(id => {
-      const ready = !!window.CARDS[id];
-      const open = ready && E.isUnlocked(state, id);
+      const data = window.CARDS[id];
+      const open = !!data && E.isUnlocked(state, id);
       const cleared = state.cleared[id];
       let status = '🔒 앞 섬을 클리어하면 열려요';
-      if (!ready && E.isUnlocked(state, id)) status = '🚧 준비 중';
-      else if (cleared) status = `✅ 클리어 · ${window.CARDS[id].thinker} 이해도 ${cleared.score}%`;
-      else if (open && state.islandId === id && state.index > 0) status = `▶ 이어서 하기 (${state.index}/${window.CARDS[id].cards.length})`;
+      if (open && state.islandId === id && state.index > 0 && !E.isIslandDone(state)) {
+        status = state.over ? '💥 게임 오버 · 다시 도전!' : `▶ 이어서 하기 (${state.index}/${data.cards.length})`;
+      } else if (cleared) status = `✅ 클리어 · ${data.thinker} 이해도 ${cleared.score}% (다시 하기 가능)`;
       else if (open) status = '▶ 출발!';
-      return `<button class="island ${open ? '' : 'locked'}" data-id="${id}" ${open ? '' : 'disabled'}>
+      marks[id] = !open ? 'locked' : cleared ? 'cleared' : 'next';
+      return `<button class="island ${open ? '' : 'locked'} ${cleared ? 'cleared' : ''}" data-id="${id}" ${open ? '' : 'disabled'}>
         <span class="island-name">${E.ISLAND_LABELS[id]}</span>
         <span class="island-status">${status}</span>
       </button>`;
     }).join('');
+
+    // 세 섬을 모두 클리어하면 다음 단계 버튼
+    let final = '';
+    if (E.allCleared(state)) {
+      const label = !state.quiz.result ? '📝 종합 퀴즈 풀기'
+        : !state.essaysDone ? '✍️ 성찰 쓰기'
+        : '🏁 최종 결과 보기';
+      final = `<button class="btn primary" id="btn-map-final">${label}</button>`;
+    } else {
+      final = '<p class="hint center-text">세 섬을 모두 클리어하면 종합 퀴즈가 열려요.</p>';
+    }
+    $('map-final').innerHTML = final;
+    // 지도 그림: 다음에 갈 섬은 하나만 화살표로 (클리어 안 한 열린 섬 중 첫 번째)
+    let shown = false;
+    E.ISLAND_ORDER.forEach(id => { if (marks[id] === 'next') { if (shown) marks[id] = 'open'; shown = true; } });
+    if (window.NightArt) window.NightArt.setMarks(marks);
+    window.Dex.updateCount(state);
     show('screen-map');
   }
 
+  $('map-final').addEventListener('click', e => {
+    if (e.target.id === 'btn-map-final') goFinalStep();
+  });
+
+  // 지도 그림에서 섬을 눌러도 출발 (왼쪽·가운데·오른쪽 = 홉스·로크·루소)
+  $('map-scene').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const id = E.ISLAND_ORDER[Math.min(2, Math.floor((e.clientX - r.left) / r.width * 3))];
+    const btn = document.querySelector(`#island-list .island[data-id="${id}"]`);
+    if (btn && !btn.disabled) btn.click();
+  });
   $('island-list').addEventListener('click', e => {
     const btn = e.target.closest('.island');
     if (!btn || btn.disabled) return;
     const id = btn.dataset.id;
-    const E = window.Engine;
-    const resuming = state.islandId === id && state.index > 0 && !E.isIslandDone(state) && !state.over;
-    if (!resuming) {
-      E.startIsland(state, id);
-      save();
-      enterCards();
-      const data = window.CARDS[id];
-      openOverlay(`<span class="speaker">${data.emoji} ${data.thinker}</span>${data.intro}`, '', '', '시작 ▶', null);
-    } else {
-      enterCards();
-    }
+    if (state.islandId === id && state.over) return showGameOver();
+    const resuming = state.islandId === id && state.index > 0 && !E.isIslandDone(state);
+    if (resuming) return enterCards();
+
+    E.startIsland(state, id);
+    save();
+    enterCards();
+    const data = window.CARDS[id];
+    showIntro(data);
   });
 
   // ---------- 카드 ----------
   function enterCards() {
-    window.Stats.build(statsEl);
-    window.Stats.update(statsEl, state.stats);
-    $('island-name').textContent = window.Engine.island(state).name;
+    $('island-name').textContent = E.island(state).name;
+    $('gauge-help').classList.add('hidden');
+    window.Dex.updateCount(state);
     show('screen-card');
+    renderGauge();
     renderCard();
   }
 
+  // 섬 그림 갱신 (show: 지금 카드에 나오는 인물·물건)
+  function updateScene(card, instant) {
+    const rpg = view() === window.RPG;
+    $('scene').classList.toggle('hidden', rpg);
+    $('scene-rpg').classList.toggle('hidden', !rpg);
+    view().set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
+  }
+
+  // '지킬 것'(stake): 게이지 대신 하트로 보여 준다. 하트 1칸 = 게이지 10
+  const heartsLeft = (data, g) => Math.max(0, Math.min(data.stake.max, (100 - g) / 10));
+  const fmtHearts = n => n === 0.5 ? '반 칸' : (n % 1 ? `${Math.floor(n)}칸 반` : `${n}칸`);
+  // 두 번째 지킬 것(홉스: 자유) 칸
+  function freeHTML(n, max) {
+    let h = '';
+    for (let i = 0; i < max; i++) h += `<i class="dove ${i < n ? 'full' : 'empty'}"></i>`;
+    return `<span class="hearts" role="img" aria-label="자유 ${n}칸">${h}</span>`;
+  }
+  function heartsHTML(n, max) {
+    let h = '';
+    for (let i = 0; i < max; i++) h += `<i class="hrt ${n - i >= 1 ? 'full' : n - i >= 0.5 ? 'half' : 'empty'}"></i>`;
+    return `<span class="hearts" role="img" aria-label="하트 ${fmtHearts(n)}">${h}</span>`;
+  }
+
+  function renderGauge() {
+    const data = E.island(state), g = data.gauge, st = data.stake;
+    const s2 = st && data.stake2;
+    $('gauge').classList.toggle('has-stake', !!st);
+    $('gauge').classList.toggle('has-stake2', !!s2);   // 다른 섬으로 가면 자유 줄을 숨긴다
+    if (st) {
+      const n = heartsLeft(data, state.gauge);
+      $('gauge-name').textContent = st.name;
+      $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
+      $('gauge').classList.toggle('danger', n <= 3);
+      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc} ${s2.name}가 모두 사라져도 실패해요.` : '');
+      if (s2) {
+        $('gauge-name2').textContent = s2.name;
+        $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
+        if (state.free <= 3) $('gauge').classList.add('danger');
+      }
+      return;
+    }
+    $('gauge-name').textContent = g.name;
+    $('gauge-num').textContent = state.gauge;
+    $('gauge-fill').style.width = state.gauge + '%';
+    $('gauge').classList.toggle('danger', state.gauge >= 70);
+    $('gauge-help').textContent = `${g.name} 게이지: ${g.desc} 100이 되면 실패해요.`;
+  }
+
+  $('gauge').addEventListener('click', () => $('gauge-help').classList.toggle('hidden'));
+
+  // 대화창처럼 글자가 한 자씩 나온다 (글자를 누르면 바로 다 보임)
+  let typer = null, typing = false;
+  function typeText(el, text) {
+    clearInterval(typer);
+    let i = 0;
+    el.textContent = ''; typing = true;
+    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i % 3 === 1 && text[i - 1] !== ' ') window.Sound.play('type'); if (i >= text.length) { clearInterval(typer); typing = false; } }, 30);
+    el.onclick = () => {
+      if (typing) { clearInterval(typer); el.textContent = text; typing = false; }
+      else if (!$('btn-next').classList.contains('hidden')) nextPage();   // 다 나온 뒤 글자를 누르면 다음 장
+    };
+  }
+
   function renderCard() {
-    const E = window.Engine;
     const card = E.currentCard(state);
-    const total = E.island(state).cards.length;
-    $('card-count').textContent = `${state.index + 1} / ${total}`;
+    $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
+    const token = ++pickToken;
+    cardEl.classList.remove('hidden');
+    updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
+    if (view() === window.RPG) {
+      // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
+      showSeek(card);
+      window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
+    } else showDialog(card);
+  }
+
+  // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
+  function showSeek(card) {
+    clearInterval(typer);
+    cardEl.classList.add('hidden');
+    cardEl.querySelector('.choices').classList.add('hidden');
+    const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
+    $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
+    $('seek').classList.remove('hidden');
+    $('dpad').classList.remove('hidden');
+  }
+
+  function showDialog(card) {
+    $('btn-next').classList.add('hidden'); $('card-chg').classList.add('hidden');
+    $('dpad').classList.add('hidden');
+    $('seek').classList.add('hidden');
+    hideSay();
+    cardEl.classList.remove('hidden');
     $('card-stage').textContent = card.stage;
-    $('card-emoji').textContent = card.emoji;
-    $('card-text').textContent = card.text;
-
+    $('card-speaker').textContent = card.speaker || '상황';
+    typeText($('card-text'), card.text);
     ['left', 'right'].forEach(side => {
+      const c = card[side];
       const btn = $('btn-' + side);
-      const arrow = side === 'left' ? '◀ ' : '';
-      const arrowR = side === 'right' ? ' ▶' : '';
-      btn.innerHTML = `<span class="choice-label">${arrow}${card[side].label}${arrowR}</span>
-        <span class="choice-dots">${window.Stats.dotsText(E.previewKeys(card, side))}</span>`;
+      btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
+      btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
+      btn.classList.remove('picked');
     });
-
-    cardEl.className = 'card enter';
-    cardEl.style.transform = '';
-    setLean(null);
+    cardEl.querySelector('.choices').classList.remove('hidden');
+    cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
   }
 
-  function setLean(side) {
-    cardEl.classList.toggle('lean-l', side === 'left');
-    cardEl.classList.toggle('lean-r', side === 'right');
-    const card = window.Engine.currentCard(state);
-    const label = $('lean-label');
-    label.textContent = side && card ? (side === 'left' ? '◀ ' + card.left.label : card.right.label + ' ▶') : '';
-    label.classList.toggle('show', !!(side && card));
-    window.Stats.preview(statsEl, side && card ? window.Engine.previewKeys(card, side) : null);
-  }
-
-  // 등장 애니메이션이 끝나면 끌기 변형이 바로 보이게 함
-  cardEl.addEventListener('animationend', () => cardEl.classList.remove('enter'));
-  cardEl.addEventListener('pointerdown', () => cardEl.classList.remove('enter'));
-
-  window.Swipe.attach(cardEl, {
-    onMove: side => setLean(side),
-    onRelease: side => { if (side) pick(side); else setLean(null); }
+  // 💬 말 걸기: 가까이 있는 사람이 생기면 버튼이 나타난다 (키보드는 스페이스·엔터)
+  window.RPG.onNear(n => {
+    $('btn-talk').classList.toggle('hidden', !n);
+    if (n) $('btn-talk').textContent = n.kind === 'target' ? '💬 말 걸기' : `💬 ${n.name}에게 말 걸기`;
   });
+  $('btn-talk').addEventListener('click', () => window.RPG.talk());
+  // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
+  let sayTimer = null;
+  function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); }
+  window.RPG.onSay((name, text) => {
+    $('say').innerHTML = `<b></b><span></span>`;
+    $('say').querySelector('b').textContent = name;
+    $('say').querySelector('span').textContent = text;
+    $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
+    clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, 4000);
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && !e.target.closest('button, input, textarea, select, a')) {
+      e.preventDefault(); window.RPG.talk();
+    }
+  });
+
+  // 방향키 (화면 버튼, 키보드 화살표)
+  // 조이스틱: 손잡이를 끈 방향·거리만큼 움직인다 (가운데에서 멀수록 빠르게)
+  {
+    const pad = $('dpad'), knob = pad.querySelector('.stick-knob');
+    let pid = null;
+    const move = e => {
+      const r = pad.getBoundingClientRect(), max = r.width / 2 - knob.offsetWidth / 2;
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (d > max) { dx *= max / d; dy *= max / d; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      window.RPG.stick(dx / max, dy / max);
+    };
+    const end = () => { pid = null; pad.classList.remove('on'); knob.style.transform = ''; window.RPG.stick(0, 0); };
+    pad.addEventListener('pointerdown', e => { e.preventDefault(); pid = e.pointerId; pad.setPointerCapture(pid); pad.classList.add('on'); move(e); });
+    pad.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => pad.addEventListener(ev, e => { if (e.pointerId === pid) end(); }));
+  }
+  // 키보드 화살표 (두 개를 함께 누르면 대각선)
+  const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  const held = new Set();
+  const keyStick = () => { let x = 0, y = 0; held.forEach(k => { x += KEYS[k][0]; y += KEYS[k][1]; }); window.RPG.stick(x, y); };
+  document.addEventListener('keydown', e => { if (KEYS[e.key] && window.RPG.exploring()) { e.preventDefault(); held.add(e.key); keyStick(); } });
+  document.addEventListener('keyup', e => { if (KEYS[e.key]) { held.delete(e.key); keyStick(); } });
+  window.addEventListener('blur', () => { held.clear(); window.RPG.stick(0, 0); });
 
   $('btn-left').addEventListener('click', () => pick('left'));
   $('btn-right').addEventListener('click', () => pick('right'));
+  $('btn-card-map').addEventListener('click', () => { pickToken++; window.RPG.stop(); showMap(); });
 
   document.addEventListener('keydown', e => {
-    const onCard = !$('screen-card').classList.contains('hidden') && $('result').classList.contains('hidden');
-    if (!onCard) return;
-    if (e.key === 'ArrowLeft') pick('left');
-    if (e.key === 'ArrowRight') pick('right');
+    if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
   });
+
+  var pickToken = 0;   // 동작 재생 중 지도로 나가면 늦게 끝난 동작은 무시
 
   function pick(side) {
-    if (cardEl.classList.contains('locked')) return;
-    cardEl.classList.add('locked', 'fly-' + side);
+    if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
-    window.Stats.preview(statsEl, null);
-
-    const res = window.Engine.choose(state, side);
+    $('btn-' + side).classList.add('picked');
+    $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
+    window.Sound.play('tap');
+    const res = E.choose(state, side);
     save();
-    window.Stats.update(statsEl, state.stats, res.changes);
+    window.Dex.updateCount(state);
 
-    let quoteHTML = '';
-    if (res.quote) {
-      const q = window.QUOTES[res.quote];
-      quoteHTML = `<b>📜 원전 카드 획득! · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
+    // 섬 그림에서 선택 동작을 먼저 보여 주고, 끝나면 결과를 띄운다
+    const token = ++pickToken;
+    $('scene').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    view().play(res.act, () => { if (token === pickToken) showResult(res); });
+  }
+
+  // 선택 결과: 대화창에서 한 장씩 넘겨 본다 (① 결과 → ② 💡 왜 그럴까?). 원전 카드를 얻었으면 마지막에 '획득!' 알림
+  let pages = [], pageEnd = null;
+  function showResult(res) {
+    $('screen-card').classList.remove('acting');
+    // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
+    updateScene(res.card);
+    renderGauge();
+
+    const data = E.island(state), g = data.gauge;
+    const d = res.after - res.before;
+    // 지킬 것(하트·자유)이 어떻게 바뀌었는지 한 줄로
+    let chg;
+    if (data.stake) {
+      const dn = heartsLeft(data, res.after) - heartsLeft(data, res.before);
+      chg = dn < 0 ? `<span class="chg down">${data.stake.name} ♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">${data.stake.name} ♥ ${fmtHearts(dn)} 되찾았어요</span>` : `<span class="chg">${data.stake.name} 그대로예요</span>`;
+      const s2 = data.stake2;
+      if (s2) {
+        const df = res.freeAfter - res.freeBefore;
+        chg += ' ' + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : `<span class="chg">${s2.name} 그대로예요</span>`);
+      }
+    } else chg = `${g.name} <b>${res.before} → ${res.after}</b> `
+      + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
+    // 결과 효과음: 잃으면 '쿵', 되찾으면 '띠링'
+    {
+      const dn = data.stake ? heartsLeft(data, res.after) - heartsLeft(data, res.before) : -d;
+      const df = data.stake2 ? res.freeAfter - res.freeBefore : 0;
+      window.Sound.play(dn < 0 ? 'hurt' : df < 0 ? 'free' : (dn > 0 || df > 0) ? 'heal' : 'same');
     }
 
-    setTimeout(() => {
-      openOverlay(res.result, window.Stats.changesHTML(res.changes), quoteHTML, '다음 ▶', () => {
-        if (res.over) return showGameOver();
-        if (window.Engine.isIslandDone(state)) {
-          window.Engine.finishIsland(state);
-          save();
-          return showIslandEnd();
-        }
-        renderCard();
-      });
-    }, 250);
+    const done = !res.over && E.isIslandDone(state);
+    const finish = () => {
+      if (res.over) return showGameOver();
+      if (done) { E.finishIsland(state); save(); return showIslandEnd(); }
+      renderCard();
+    };
+    pages = [{ who: res.label, text: res.result, chg }];
+    if (res.gaugeWhy) pages.push({ who: '💡 왜 그럴까?', text: res.gaugeWhy });
+    pages[pages.length - 1].last = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '▼ 닫기';
+    pageEnd = () => res.quote ? showQuotePop(res.quote, finish) : finish();
+    nextPage();
   }
-
-  // ---------- 결과 창 ----------
-  function openOverlay(text, changesHTML, quoteHTML, btnText, next) {
-    $('result-text').innerHTML = text;
-    $('result-changes').innerHTML = changesHTML;
-    $('result-quote').innerHTML = quoteHTML;
-    $('result-quote').classList.toggle('hidden', !quoteHTML);
-    $('btn-next').textContent = btnText;
-    $('result').classList.remove('hidden');
-    afterOverlay = next;
-    $('btn-next').focus();
+  function nextPage() {
+    const pg = pages.shift();
+    if (!pg) { $('btn-next').classList.add('hidden'); const f = pageEnd; pageEnd = null; if (f) f(); return; }
+    cardEl.classList.remove('hidden');
+    cardEl.querySelector('.choices').classList.add('hidden');
+    $('card-speaker').textContent = pg.who;
+    typeText($('card-text'), pg.text);
+    $('card-chg').innerHTML = pg.chg || '';
+    $('card-chg').classList.toggle('hidden', !pg.chg);
+    $('btn-next').textContent = pg.last || '▼ 계속';
+    $('btn-next').classList.remove('hidden');
+    cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
   }
-
-  $('btn-next').addEventListener('click', () => {
-    $('result').classList.add('hidden');
-    const next = afterOverlay;
-    afterOverlay = null;
-    if (next) next();
+  $('btn-next').addEventListener('click', () => nextPage());
+  // 대화창을 넘기는 중이면 스페이스·엔터로도 넘긴다 (글자가 다 나오기 전이면 먼저 다 보여 줌)
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-next').classList.contains('hidden') && !$('screen-card').classList.contains('hidden')
+      && $('quote-pop').classList.contains('hidden') && !e.target.closest('button, input, textarea, select, a')) {
+      e.preventDefault();
+      $('card-text').onclick();
+    }
   });
+  // 원전 카드 획득 알림 (사상가다운 선택을 했을 때만)
+  function showQuotePop(id, then) {
+    const q = window.QUOTES[id];
+    $('quote-pop-body').innerHTML = `<b>${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
+    $('quote-pop').classList.remove('hidden');
+    window.Sound.play('quote');
+    $('btn-quote-ok').focus();
+    $('btn-quote-ok').onclick = () => { $('quote-pop').classList.add('hidden'); then(); };
+  }
+
+  // ---------- 섬 처음 안내 ----------
+  function showIntro(data) {
+    $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
+    $('intro-text').textContent = data.intro;
+    $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
+    $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` + (data.stake2 ? ` 와 ${data.stake2.name} 🕊` : '') : data.gauge.name;
+    $('intro-how2').innerHTML = data.stake ? `선택에 따라 <b>섬의 모습과 ${data.stake.name}(♥)</b>이 바뀌어요.` : '선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.';
+    $('intro-how3').innerHTML = data.stake2 ? `<b>♥ 목숨과 ${data.stake2.name} 중 하나라도 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.` : data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
+    $('intro-desc').textContent = data.stake ? data.stake.desc + (data.stake2 ? ' ' + data.stake2.desc : ' 하트가 모두 사라지면 실패해요.') : data.gauge.desc;
+    $('intro').classList.remove('hidden');
+    $('btn-intro').focus();
+  }
+  $('btn-intro').addEventListener('click', () => $('intro').classList.add('hidden'));
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
-    const data = window.Engine.island(state);
-    const info = window.Stats.INFO[state.over];
+    const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
-    $('over-title').textContent = `${info.emoji} ${info.name}이(가) 0이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver[state.over]}`;
+    const byFree = state.overBy === 'free' && data.stake2;
+    $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
+    $('btn-retry').classList.toggle('hidden', !state.snap);
+    setTimeout(() => window.Sound.play('over'), 120);
+    $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
     show('screen-over');
   }
 
+  // 실패한 카드 직전으로 돌아가 다시 고른다
   $('btn-retry').addEventListener('click', () => {
-    window.Engine.startIsland(state, state.islandId);
+    E.retryCard(state);
+    forceInstant = true;
+    save();
+    enterCards();
+  });
+  $('btn-retry-island').addEventListener('click', () => {
+    E.startIsland(state, state.islandId);
     save();
     enterCards();
   });
 
-  // ---------- 섬 결과 (기본형, 2단계에서 계약 정리·확인 문제 추가) ----------
+  // ---------- 섬 결과 ----------
+  // 홉스 섬: 자유를 얼마나 내주고 목숨을 얼마나 얻었는지
+  function tradeText(data) {
+    const lostFree = data.stake2.start - state.free;
+    const dh = heartsLeft(data, state.gauge) - heartsLeft(data, data.gauge.start);
+    const h = dh > 0 ? `목숨 ${fmtHearts(dh)}을 얻었어요` : dh < 0 ? `목숨도 ${fmtHearts(-dh)} 잃었어요` : '목숨은 그대로예요';
+    return `⚖️ 당신은 <b>자유 ${lostFree}칸</b>을 내주고, <b>${h}</b>. 홉스는 안전을 위해 자유를 내주는 것이 합리적이라고 봤어요. 당신이라면 어디까지 내주겠어요?`;
+  }
+
   function showIslandEnd() {
-    const E = window.Engine;
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
-    $('end-score').textContent = `${data.thinker} 이해도 ${E.score(state)}%`;
+    setTimeout(() => window.Sound.play('clear'), 120);
 
+    // 1. 계약 정리
+    const c = data.contract;
+    $('end-contract').innerHTML = `
+      <p class="speech"><span class="speaker">${data.emoji} ${data.thinker}</span>${c.speech}</p>
+      <dl class="contract">
+        ${data.stake2 ? `</dl><p class="trade">${tradeText(data)}</p><dl class="contract">` : ''}
+        <dt>누구에게</dt><dd>${c.who}</dd>
+        <dt>얼마나</dt><dd>${c.how}</dd>
+        <dt>계약 목적</dt><dd>${c.goal}</dd>
+        <dt>저항권</dt><dd>${c.resist}</dd>
+      </dl>`;
+
+    // 2. 이해도와 다르게 고른 선택
+    $('end-score').textContent = `${data.thinker} 이해도 ${E.score(state)}%`;
     const misses = E.misses(state);
     $('end-misses').innerHTML = misses.length
-      ? `<h3>🤔 ${data.thinker}라면 다르게 골랐을 선택</h3>` + misses.map(c =>
-          `<div class="miss"><p class="miss-q">${c.emoji} ${c.text}</p>
-           <p>${data.thinker}의 선택: <b>${c[c.thinker].label}</b></p>
-           <p class="why">${c.why}</p></div>`).join('')
+      ? `<p><b>🤔 ${data.thinker}라면 다르게 골랐을 선택</b></p>` + misses.map(card =>
+          `<div class="miss"><p class="miss-q">${card.emoji} ${card.text}</p>
+           <p>${data.thinker}의 선택: <b>${card[card.thinker].label}</b></p>
+           <p class="why">${card.why}</p></div>`).join('')
       : `<p>모든 선택이 ${data.thinker}다웠어요! 🎉</p>`;
 
+    // 3. 확인 문제
+    const next = $('btn-end-next');
+    next.disabled = true;
+    $('end-hint').classList.remove('hidden');
+    window.Checks.render($('end-check'), state.islandId, () => {
+      next.disabled = false;
+      $('end-hint').classList.add('hidden');
+    });
+
+    // 4. 원전 카드
     const mine = state.quotes.filter(id => window.QUOTES[id] && window.QUOTES[id].island === state.islandId);
-    $('end-quotes').innerHTML = mine.length
-      ? mine.map(id => {
-          const q = window.QUOTES[id];
-          return `<div class="quote-card"><b>${q.concept}</b><p>${q.text}</p>${q.extra ? `<p class="extra">${q.extra}</p>` : ''}<small>${q.source}</small></div>`;
-        }).join('')
-      : '<p>아직 없어요. 다시 도전해 보세요!</p>';
+    const all = Object.keys(window.QUOTES).filter(id => window.QUOTES[id].island === state.islandId).length;
+    $('end-quotes').innerHTML = (mine.length
+      ? mine.map(id => window.UI.quoteHTML(window.QUOTES[id])).join('')
+      : '<p>아직 없어요.</p>')
+      + (mine.length < all ? `<p class="hint">${all - mine.length}장을 더 얻을 수 있어요. 섬을 다시 하면서 ${data.thinker}다운 선택을 해 보세요.</p>` : '');
+
+    next.textContent = E.allCleared(state) && !state.quiz.result ? '종합 퀴즈로 ▶' : '지도로 ▶';
     show('screen-island-end');
   }
 
-  $('btn-to-map').addEventListener('click', showMap);
+  $('btn-end-next').addEventListener('click', () => {
+    if (E.allCleared(state) && !state.quiz.result) return showQuiz();
+    showMap();
+  });
 
+  // ---------- 종합 퀴즈 → 성찰 → 최종 결과 ----------
+  function goFinalStep() {
+    if (!state.quiz.result) return showQuiz();
+    if (!state.essaysDone) return showEssay();
+    showFinal();
+  }
+
+  function showQuiz() {
+    window.FinalQuiz.init(state, save, () => {});
+    if (!state.quiz.result) {
+      $('btn-grade').classList.remove('hidden');
+      $('quiz-result').classList.add('hidden');
+      $('btn-to-essay').classList.add('hidden');
+    }
+    show('screen-quiz');
+  }
+
+  window.FinalQuiz.bindTable();
+  $('btn-grade').addEventListener('click', () => window.FinalQuiz.grade());
+  $('btn-to-essay').addEventListener('click', showEssay);
+
+  function showEssay() {
+    $('essay-list').innerHTML = window.QUIZ.essays.map((q, i) => `
+      <label class="essay">
+        <span class="check-q">${i + 1}. ${q}</span>
+        <textarea data-i="${i}" rows="6" placeholder="두세 문장 이상 써 주세요.">${esc(state.essays[i] || '')}</textarea>
+      </label>`).join('');
+    $('essay-msg').textContent = '';
+    show('screen-essay');
+  }
+
+  $('essay-list').addEventListener('input', e => {
+    if (e.target.tagName !== 'TEXTAREA') return;
+    state.essays[Number(e.target.dataset.i)] = e.target.value;
+    save();
+  });
+
+  $('btn-essay-done').addEventListener('click', () => {
+    const short = state.essays.findIndex(t => (t || '').trim().length < 10);
+    if (short !== -1) {
+      $('essay-msg').textContent = `${short + 1}번 문항을 조금 더 써 주세요. (10자 이상)`;
+      return;
+    }
+    state.essaysDone = true;
+    save();
+    showFinal();
+  });
+
+  function showFinal() {
+    const v = window.Submit.values(state, player);
+    $('final-summary').innerHTML = `
+      <p><b>${esc(v.studentId)} ${esc(v.name)}</b></p>
+      <dl class="contract">
+        <dt>😰 홉스 이해도</dt><dd>${v.hobbes}</dd>
+        <dt>🎩 로크 이해도</dt><dd>${v.locke}</dd>
+        <dt>🌿 루소 이해도</dt><dd>${v.rousseau}</dd>
+        <dt>📝 종합 퀴즈</dt><dd>${v.quizScore}</dd>
+        <dt>❌ 틀린 문항</dt><dd>${esc(v.wrong)}</dd>
+        <dt>📜 원전 카드</dt><dd>${state.quotes.length}/${window.Dex.total()}</dd>
+      </dl>
+      <p><b>성찰 1.</b> ${esc(window.QUIZ.essays[0])}</p><p class="essay-text">${esc(v.essay1)}</p>
+      <p><b>성찰 2.</b> ${esc(window.QUIZ.essays[1])}</p><p class="essay-text">${esc(v.essay2)}</p>`;
+    show('screen-final');
+    if (state.submitted) {
+      setStatus('ok', '✅ 이미 구글 폼으로 제출했어요.');
+      $('btn-resubmit').classList.remove('hidden');
+    } else {
+      doSubmit();
+    }
+  }
+
+  function setStatus(kind, text) {
+    const box = $('submit-status');
+    box.className = 'status ' + kind;
+    box.textContent = text;
+  }
+
+  async function doSubmit() {
+    $('btn-resubmit').classList.add('hidden');
+    setStatus('wait', '⏳ 결과를 선생님께 제출하는 중이에요…');
+    const result = await window.Submit.send(window.Submit.values(state, player));
+    if (result === 'ok') {
+      state.submitted = true;
+      save();
+      setStatus('ok', '✅ 제출했어요! 수고했어요.');
+    } else if (result === 'not-configured') {
+      setStatus('bad', '📸 아직 제출 기능이 연결되지 않았어요. 이 화면을 캡처해서 선생님께 보여 주세요.');
+      $('btn-resubmit').classList.remove('hidden');
+    } else {
+      setStatus('bad', '❌ 제출하지 못했어요. 인터넷 연결을 확인하고 "다시 제출하기"를 누르세요. 그래도 안 되면 이 화면을 캡처해서 선생님께 보여 주세요.');
+      $('btn-resubmit').classList.remove('hidden');
+    }
+  }
+
+  $('btn-resubmit').addEventListener('click', doSubmit);
+
+  // ---------- 원전 카드 도감 ----------
+  document.addEventListener('click', e => {
+    if (e.target.closest('.dex-open')) window.Dex.open(state);
+  });
+  $('dex-close').addEventListener('click', () => window.Dex.close());
+  $('dex').addEventListener('click', e => { if (e.target.id === 'dex') window.Dex.close(); });
+
+  window.Dex.updateCount(state);
   show('screen-start');
 })();

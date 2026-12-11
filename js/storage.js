@@ -1,6 +1,6 @@
 // 게임 진행 저장 (기기 안 localStorage에만 저장, 학번·이름은 저장하지 않음)
 window.Storage = {
-  KEY: 'scg-progress-v1',
+  KEY: 'scg-progress-v2',   // 게임 규칙이 바뀌면 숫자를 올려 예전 저장을 쓰지 않게 함
 
   load() {
     try {

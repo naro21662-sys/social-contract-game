@@ -1,0 +1,1118 @@
+// 위에서 내려다보는 RPG 지도 장면 (지금은 홉스 섬)
+// 화면 전체가 섬 지도(한 칸 16점)이고, 화면 높이는 약 10칸이다.
+// 학생은 지도를 누르거나 조이스틱·방향키로 섬을 자유롭게 걸어 다니며, ❗ 표시가 뜬 사람에게 다가가 💬(말 걸기)를 눌러 대화(카드)를 한다.
+// 섬은 바다로 둘러싸인 둥근 섬(가로 34칸 × 세로 24칸)이고, 이야기 무대인 마을은 남쪽 바닷가에 있다. 화면(카메라)이 캐릭터를 따라 움직인다.
+// 카드의 show(이 카드에 나오는 인물)와 set(선택 후 섬에 남는 변화)에 따라 지도가 바뀌고,
+// 선택지를 누르면 ACTS 의 짧은 동작이 재생된다.
+window.RPG = (function () {
+  const T = 16, COLS = 10, ROWS = 8, W = T * COLS, H = T * ROWS;
+  const VH = 172;   // 화면(그림판) 높이(점). 화면 전체가 섬 지도다
+  const OUT = '#1d1b2c';
+  let ctx = null, running = false, t = 0;
+  let scene = { island: 'hobbes', flags: [], show: [], gauge: 0 };
+  let born = {};
+  let act = null;
+  let layer = [], lights = [], emotes = [], marks = [];
+  let curA = 1;
+  // 넓은 화면(가로)에서는 그림판을 옆으로 늘리고 양옆을 숲·바다 풍경으로 채운다
+  let CW = 160;            // 그림판 너비(점)
+  let camX = 0, camY = 0, camSnap = true;   // 화면(카메라)의 왼쪽 위 (점). 마을 왼쪽 위가 (0, 0)
+
+  // ---------- 기본 도구 ----------
+  function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+  function P(x, y, c) { R(x, y, 1, 1, c); }
+  const L = (a, b, k) => a + (b - a) * k;
+  const seg = (k, a, b) => Math.max(0, Math.min(1, (k - a) / (b - a)));
+  const tick = (ms) => Math.floor(t / ms);
+  function shade(c, k = 0.75) {
+    const n = parseInt(c.slice(1), 16);
+    return 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.min(255, Math.round(v * k))).join(',') + ')';
+  }
+
+  const slow = { leviathan: 1800, wall1: 1000, wall2: 1000 };
+  const actK = () => act ? Math.min(1, (performance.now() - act.start) / act.def.dur) : 0;
+  function early(k) {
+    if (!act || !act.def.early || !act.def.early.flags.includes(k) || actK() < act.def.early.at) return false;
+    if (!born[k]) born[k] = performance.now();
+    return true;
+  }
+  function has(k) { return scene.flags.includes(k) || scene.show.includes(k) || early(k); }
+  function alpha(k) { return born[k] ? Math.min(1, (performance.now() - born[k]) / (slow[k] || 600)) : 1; }
+  const hidden = k => !!(act && act.def.hide.includes(k) && !(k === 'me' && act.done));
+  let skipMe = false;   // 끝난 동작에서는 동작 속 '나'를 그리지 않는다 (진짜 나는 따로 걸어 다님)
+  function when(k, fn) {
+    if (!has(k) || hidden(k)) return;
+    const prev = curA; curA = alpha(k); fn(); curA = prev;
+  }
+  function add(y, draw) { layer.push({ y, a: curA, draw }); }
+  function light(draw) { lights.push({ a: curA, draw }); }
+  function emo(px, py, g) { emotes.push({ x: px, y: py, g }); }
+
+  // ---------- 그림 팩 (Kenney Tiny Town / Tiny Dungeon, CC0 공개 자료) ----------
+  // 16×16 타일이 가로 12개씩 붙어 있는 그림. 번호는 왼쪽 위부터 0, 1, 2…
+  const SHEET = {};
+  [['town', 'assets/kenney/tiny-town.png'], ['dun', 'assets/kenney/tiny-dungeon.png']].forEach(([k, src]) => {
+    const img = new Image(); img.src = src; SHEET[k] = img;
+  });
+  function tile(sheet, i, x, y, flip, sh = 16) {
+    const img = SHEET[sheet];
+    if (!img || !img.complete || !img.naturalWidth) return;
+    const sx = (i % 12) * 16, sy = Math.floor(i / 12) * 16;
+    x = Math.round(x); y = Math.round(y);
+    if (flip) { ctx.save(); ctx.translate(x + 16, y); ctx.scale(-1, 1); ctx.drawImage(img, sx, sy, 16, sh, 0, 0, 16, sh); ctx.restore(); }
+    else ctx.drawImage(img, sx, sy, 16, sh, x, y, 16, sh);
+  }
+
+  // ---------- 그림 조각(스프라이트) ----------
+  // 글자 하나가 점 하나. '.' 은 빈칸. 테두리(외곽선)는 자동으로 그린다.
+  const cache = {};
+  function sprite(id, rows, pal, flip) {
+    const key = id + JSON.stringify(pal) + (flip ? 'f' : '');
+    if (cache[key]) return cache[key];
+    const w = rows[0].length, h = rows.length;
+    const c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
+    const g = c.getContext('2d');
+    const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? '.' : rows[y][flip ? w - 1 - x : x];
+    for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
+      const ch = at(x, y);
+      if (ch !== '.') { g.fillStyle = pal[ch] || '#ff00ff'; g.fillRect(x + 1, y + 1, 1, 1); }
+      else if (at(x - 1, y) !== '.' || at(x + 1, y) !== '.' || at(x, y - 1) !== '.' || at(x, y + 1) !== '.') {
+        g.fillStyle = OUT; g.fillRect(x + 1, y + 1, 1, 1);
+      }
+    }
+    return (cache[key] = c);
+  }
+  // 사람 그림 (16×16, 바깥선은 자동). H 머리 h 머리 윤기 S 피부 s 그늘 E 눈 C 옷 c 옷 그늘 K 허리띠 P 바지 B 신발
+  // 0: 서 있기, A·B: 걷기 (팔과 다리가 번갈아 움직임)
+  const HEAD = { down: ['................', '.....HHHHHH.....', '....HHhhHHHH....', '...HHhHHHHHHH...', '...HHHHHHHHHH...', '...HSSSSSSSSH...', '...SSESSSSESS...', '...SSESSSSESS...', '....sSSSSSSs....'],
+    up: ['................', '.....HHHHHH.....', '....HHHHHHHH....', '...HHHHhhHHHH...', '...HHHhHHHHHH...', '...HHHHHHHHHH...', '...HHHHHHHHHH...', '...sHHHHHHHHs...', '....sSSSSSSs....'],
+    side: ['................', '....HHHHHHH.....', '...HHHhhHHHH....', '...HHhHHHHHHH...', '...HHHHHHHHSS...', '...HHHHHSSSSS...', '...HHHHSSSSES...', '...HHHHSSSSES...', '....HHsSSSSs....'] };
+  const BODYS = { down: { '0': ['....cCCCCCCc....', '...SCCCCCCCCS...', '...SCCKKKKCCS...', '....PPPPPPPP....', '....PPP..PPP....', '....BBB..BBB....', '................'], A: ['....cCCCCCCcS...', '...SCCCCCCCCS...', '...SCCKKKKCC....', '...SPPPPPPPP....', '....PPP..BBB....', '....BBB.........', '................'], B: ['...ScCCCCCCc....', '...SCCCCCCCCS...', '....CCKKKKCCS...', '....PPPPPPPPS...', '....BBB..PPP....', '.........BBB....', '................'] },
+    side: { '0': ['.....cCCCCc.....', '.....CCCCCC.....', '.....CCSSCC.....', '.....KKKKKK.....', '.....PPPPPP.....', '.....BBBBBB.....', '................'], A: ['.....cCCCCc.....', '.....CCCCCCS....', '.....CCCCCCS....', '.....KKKKKK.....', '....PPP..PPP....', '...BBB....BBB...', '................'], B: ['.....cCCCCc.....', '....SCCCCCC.....', '....SCCCCCC.....', '.....KKKKKK.....', '.....PP.PPP.....', '.....BB.BBB.....', '................'] } };
+  const TPL = {};
+  ['down', 'up', 'side'].forEach(d => ['0', 'A', 'B'].forEach(f => {
+    TPL[d + f] = HEAD[d].concat(BODYS[d === 'side' ? 'side' : 'down'][f]);
+  }));
+  const DEER = [
+    '...........A.A..', '...........AAA..', '..........DDD...', '..........DDED..',
+    '...DDDDDDDDDD...', '..DDDDDDDDDDD...', '..WDDDDDDDDD....', '...DDDDDDDDD....',
+    '...D.D....D.D...', '...D.D....D.D...', '...K.K....K.K...'];
+  const RABBIT = ['..A.A...', '..A.A...', '.WWWW...', 'WWWEWW..', 'WWWWWW..', '.W..W...'];
+  const ROCK = ['................', '................', '................', '................',
+    '................', '................', '.....GGGGG......', '....GLLLLGG.....',
+    '...GLLLLLLGG....', '...GLLLLGGGG....', '...GGGGGGGGG....', '....GGGGGGG.....'];
+
+  // ---------- 사람 ----------
+  // 사람 모습: 머리색(hair), 옷(shirt), 바지(pants), 장식(hat 모자, band 두건, helmet 투구, beard 수염)
+  const look = (hair, shirt, more = {}) => Object.assign({ hair, shirt }, more);
+  const ME = look('#6b3e22', '#3f7cac', { me: 1 });
+  const STR = look('#8a8580', '#9a8460', { beard: '#bdb6ad', pants: '#5c5346' });
+  const NB = look('#2a2328', '#5a8a3a');
+  const THIEF = look('#2a2328', '#4a3a4a', { band: '#c0392b', pants: '#2e2a36' });
+  const TAX = look('#3a2a1a', '#2f3e66', { hat: '#1d262c', belt: '#d4a017' });
+  const SOL = look('#9aa5b1', '#6b7686', { helmet: 1, pants: '#4a5260' });
+  const AGI = look('#a0522d', '#b03a2e');
+  const VILL = [['#3a2a1a', '#c0504d'], ['#d9a441', '#4f81bd'], ['#2a2328', '#9bbb59'], ['#8a5a2a', '#8064a2'], ['#5a3418', '#f79646'],
+    ['#2a2328', '#4bacc6'], ['#b0a8a0', '#7f6a5a'], ['#6b3e22', '#d4a017'], ['#3a2a1a', '#2a9d8f']].map(([h, c]) => look(h, c));
+
+  // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
+  function chara(px, py, o) {
+    add(py + 15, () => drawChara(px, py, o));
+    if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) });
+  }
+  function drawChara(px, py, o) {
+    const lk = o.look;
+    const hair = lk.helmet ? '#9aa5b1' : lk.hair;
+    const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33',
+      C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: lk.pants || '#3b3f5c', B: '#4a3020' };
+    const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
+    const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
+    const img = sprite('p' + base + frame, TPL[base + frame], pal, o.dir === 'left');
+    const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0);
+    const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
+    if (o.sit) {
+      ctx.drawImage(img, 0, 0, 18, 14, px - 1, y - 1, 18, 14);
+      R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
+    } else ctx.drawImage(img, px - 1, y - 1);
+    const side = base === 'side', fx = (x, w) => o.dir === 'left' ? px + 16 - x - w : px + x;
+    if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
+    if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
+    if (lk.helmet && base !== 'up') { R(fx(side ? 9 : 4, side ? 4 : 8), y + 4, side ? 4 : 8, 1, '#6c7682'); P(px + 7, y, '#e03131'); P(px + 8, y, '#e03131'); }
+    if (lk.beard && base !== 'up') { R(fx(side ? 8 : 4, side ? 5 : 8), y + 8, side ? 5 : 8, 2, lk.beard); R(fx(side ? 9 : 6, side ? 3 : 4), y + 10, side ? 3 : 4, 1, lk.beard); }
+    if (lk.crown) { R(px + 4, y, 8, 2, '#f5c518'); P(px + 4, y - 1, '#f5c518'); P(px + 8, y - 1, '#f5c518'); P(px + 11, y - 1, '#f5c518'); }
+    if (o.rope) { R(px + 3, y + 10, 10, 1, '#c8a060'); }
+    if (o.spear) { R(ax(13), y - 4, 1, 17, '#8b5a2b'); R(ax(13), y - 7, 1, 3, '#e0e6ee'); }
+    if (o.bow) { R(ax(1), y + 7, 1, 6, '#8b5a2b'); P(ax(2), y + 6, '#8b5a2b'); P(ax(2), y + 13, '#8b5a2b'); }
+    if (o.torch) { R(ax(13), y + 4, 1, 7, '#6b4226'); light(() => flame(ax(12), y + 1, 1)); }
+    if (o.bag) { R(ax(12, 4), y + 10, 4, 4, '#c9a227'); P(ax(13), y + 9, '#8b6d1e'); }
+    if (o.meat) { R(ax(11, 4), y + 9, 4, 3, '#a0522d'); P(ax(15), y + 9, '#f5f5f5'); }
+    if (o.stone) { R(px + 3, y - 4, 10, 4, '#9aa5b1'); R(px + 3, y - 1, 10, 1, '#6c7682'); }
+    if (o.club) { R(ax(13, 2), y + 2, 2, 9, '#6b4226'); }
+    if (o.raise) { R(ax(13, 2), y + 3, 2, 5, '#f6c79c'); R(ax(13, 2), y + 3, 2, 1, OUT); }
+    if (o.paper) { R(ax(12, 3), y + 9, 3, 3, '#f3e5c0'); }
+    if (o.hurt) { R(px + 3, y + 3, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), y + 3, '#e03131'); }
+  }
+
+  // ---------- 지도 타일 ----------
+  // 칸 글자: T 나무, g 풀, o 꽃밭, p 흙길, r 바위, s 모래, w 물. 칸 번호는 마을 왼쪽 위가 (0, 0)
+  // 섬은 바다로 둘러싸인 둥근 섬이고, 이야기 무대인 마을(가로 10칸 × 세로 8칸)은 섬 남쪽 바닷가에 있다.
+  const VILLAGE = [
+    'TTTTgggTTT',
+    'TggggggrgT',
+    'TgggoggggT',
+    'TggggggggT',
+    'ggpppggggg',
+    'ggggpggggg',
+    'ssssssssss',
+    'wwwwwwwwww'];
+  function makeIsland() {
+    const x0 = -12, y0 = -14, cols = 34, rows = 24, cx = 4.5, cy = -3.3, rx = 15.2, ry = 9.8;
+    const g = [];
+    for (let j = 0; j < rows; j++) {
+      const row = [];
+      for (let i = 0; i < cols; i++) {
+        const x = x0 + i, y = y0 + j, a = Math.atan2(y - cy, x - cx);
+        const wob = 1 + 0.06 * Math.sin(a * 3 + 1.3) + 0.04 * Math.sin(a * 5 + 0.4);
+        const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2) / wob;
+        row.push(d > 1 ? 'w' : d > 0.88 ? 's' : 'g');
+      }
+      g.push(row);
+    }
+    const put = (x, y, ch, only) => { const r = g[y - y0]; if (r && r[x - x0] !== undefined && (!only || only.includes(r[x - x0]))) r[x - x0] = ch; };
+    const blob = (cx2, cy2, rx2, ry2, ch, only = 'g') => {
+      for (let y = Math.floor(cy2 - ry2); y <= Math.ceil(cy2 + ry2); y++) for (let x = Math.floor(cx2 - rx2); x <= Math.ceil(cx2 + rx2); x++)
+        if (((x - cx2) / rx2) ** 2 + ((y - cy2) / ry2) ** 2 <= 1) put(x, y, ch, only);
+    };
+    // 숲
+    blob(-4.5, -8, 4.6, 3.2, 'T'); blob(13.5, -8, 4.6, 3, 'T'); blob(4.5, -11.2, 3.5, 1.6, 'T');
+    blob(-9, -2, 1.6, 2.2, 'T'); blob(16.5, 0.5, 1.8, 1.4, 'T');
+    [[1, -4], [8, -5], [-1, 1], [11, 2], [6, -8], [-7, 2], [17, -3]].forEach(([x, y]) => put(x, y, 'T', 'g'));
+    // 연못, 바위, 꽃밭
+    blob(-3, -2, 2.3, 1.6, 'w');
+    [[11, -3], [12, -2], [1, -7], [18, -1], [-8, -5], [3, -2]].forEach(([x, y]) => put(x, y, 'r', 'g'));
+    blob(8, -3, 1.6, 0.8, 'o'); blob(-5, 2, 1.2, 0.8, 'o'); blob(14, -4, 1, 0.8, 'o'); blob(4.5, -6, 1.2, 0.6, 'o');
+    // 마을
+    VILLAGE.forEach((r, y) => [...r].forEach((ch, x) => put(x, y, ch)));
+    return { x0, y0, rows: g.map(r => r.join('')) };
+  }
+  const MAPS = { hobbes: makeIsland() };
+  const curMap = () => MAPS[scene.island] || MAPS.hobbes;
+  // 지도 왼쪽·오른쪽·위·아래 끝(점)
+  const worldBox = map => [map.x0 * T, (map.x0 + map.rows[0].length) * T, map.y0 * T, (map.y0 + map.rows.length) * T];
+  function cellAt(map, tx, ty) {
+    const row = map.rows[ty - map.y0];
+    return row && row[tx - map.x0] || 'w';   // 지도 밖은 바다
+  }
+  const isLand = ch => ch !== 'w';
+  function ground(map, ch, tx, ty) {
+    const x = tx * T, y = ty * T;
+    const n = ((tx * 7 + ty * 13) % 6 + 6) % 6;
+    if (ch === 'w') {
+      R(x, y, T, T, '#3d7fd6');
+      const o = tick(500) % 2;
+      R(x + 2 + o * 2, y + 5, 5, 1, '#7fb6f0'); R(x + 9 - o * 2, y + 11, 5, 1, '#7fb6f0');
+      // 땅과 닿은 쪽에 하얀 물거품
+      const f = '#e8f4ff';
+      if (isLand(cellAt(map, tx, ty - 1))) R(x, y, T, 2, f);
+      if (isLand(cellAt(map, tx, ty + 1))) R(x, y + 14, T, 2, f);
+      if (isLand(cellAt(map, tx - 1, ty))) R(x, y, 2, T, f);
+      if (isLand(cellAt(map, tx + 1, ty))) R(x + 14, y, 2, T, f);
+      return;
+    }
+    if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); return; }
+    if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
+    tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
+  }
+  // 화면에 보이는 칸 범위
+  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + VH) / T) + 2];
+  function drawGround(map) {
+    const [a, b, c, d] = viewTiles();
+    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty);
+  }
+  // 나무: 한 그루씩 서 있는 나무(직접 그린 도트)를 칸마다 심는다. 잎이 넓어 옆 나무와 맞닿고,
+  // 아래 줄 나무가 위 줄 나무 밑동을 덮어 빽빽한 숲이 된다. G 잎, l 밝은 잎, d 그늘, T 줄기
+  const PINE = [
+    '.......G........', '......GlG.......', '.....GGlGG......', '....GGllGGG.....', '.....GGlGG......',
+    '....GGllGGGG....', '...GGlllGGGGG...', '..GGGllGGGGGd...', '....GGlGGGGd....', '...GGllGGGGGdd..',
+    '..GGlllGGGGGGdd.', '.GGGllGGGGGGGddd', '..ddGGGGGGGGddd.', '....ddddddddd...', '.......TT.......', '.......TT.......'];
+  const OAK = [
+    '................', '.....GGGGGG.....', '...GGlllGGGGG...', '..GGllllGGGGGd..', '.GGlllGGGGGGGdd.',
+    '.GGllGGGGGGGGdd.', 'GGGlGGGGGGGGGddd', 'GGGGGGGGGGGGdddd', 'GGGGGGGGGGGddddd', '.GGGGGGGGGdddddd.'.slice(0, 16),
+    '..dGGGGGGddddd..', '...ddddddddddd..', '.......TT.......', '.......TT.......', '......TTTT......', '................'];
+  const TREE_PAL = [{ G: '#2f7a3e', l: '#5fae4e', d: '#1f5130', T: '#6b4226' }, { G: '#3a8a3a', l: '#7cc25a', d: '#245e2c', T: '#6b4226' },
+    { G: '#c98a2a', l: '#f0bf4a', d: '#8f5a1e', T: '#6b4226' }];
+  function drawTrees(map) {
+    const [a, b, c, d] = viewTiles();
+    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) {
+      const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
+      if (ch === 'r') { add(y + 12, () => ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1)); continue; }
+      if (ch !== 'T') continue;
+      const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+      const oak = h % 5 === 0, pal = TREE_PAL[h % 11 === 0 ? 2 : (h >>> 4) % 2], flip = (h >>> 8) % 2 === 1;
+      const img = sprite(oak ? 'oak' : 'pine', oak ? OAK : PINE, pal, flip);
+      add(y + 13, () => ctx.drawImage(img, x - 1, y - 6));
+    }
+  }
+
+  // ---------- 물건 ----------
+  function flame(x, y, small) {
+    const f = tick(110) % 3, cols = ['#ffd166', '#f77f00', '#e03131'];
+    if (small) { P(x + 1, y, cols[f]); P(x + 1, y - 1, cols[(f + 1) % 3]); P(x, y, cols[(f + 2) % 3]); return; }
+    R(x + 4, y + 6, 8, 5, cols[f]); R(x + 5, y + 3 - f % 2, 6, 4, cols[(f + 1) % 3]); R(x + 7, y + f, 2, 3, cols[(f + 2) % 3]);
+  }
+  function campfire(tx, ty, meat) {
+    const x = tx * T, y = ty * T;
+    add(y + 12, () => {
+      R(x + 3, y + 11, 10, 2, '#6b4226'); R(x + 6, y + 9, 4, 5, '#5a361f');
+      if (meat) { R(x + 2, y + 5, 12, 1, '#8b5a2b'); R(x + 6, y + 3, 5, 3, '#a0522d'); }
+    });
+    light(() => flame(x, y + 2));
+  }
+  function bigFire(tx, ty) {
+    const x = tx * T, y = ty * T;
+    light(() => { flame(x - 2, y); flame(x + 4, y + 2); smoke(x + 6, y - 2); });
+  }
+  function smoke(x, y) {
+    ctx.globalAlpha *= 0.45;
+    for (let i = 0; i < 4; i++) R(x + Math.sin(t / 500 + i) * 2, y - i * 4 - (t / 90 % 4), 3, 3, '#6a6a72');
+    ctx.globalAlpha = 1;
+  }
+  function hut() {
+    const x = T, y = T;   // 1~3칸, 1~3줄: 지붕 2줄 + 벽 1줄
+    const open = has('robbed'), locked = has('locked');
+    add(y + 47, () => {
+      [52, 53, 54].forEach((i, c) => tile('town', i, x + c * T, y));
+      [64, 65, 66].forEach((i, c) => tile('town', i, x + c * T, y + T));
+      tile('town', 72, x, y + 2 * T);
+      tile('town', open ? 74 : 85, x + T, y + 2 * T);
+      tile('town', 84, x + 2 * T, y + 2 * T);
+      if (open) R(x + T + 5, y + 2 * T + 6, 6, 9, '#120c08');
+      if (locked) { R(x + T + 2, y + 2 * T + 8, 12, 2, '#3a2414'); R(x + T + 2, y + 2 * T + 8, 12, 1, '#6b4226'); }
+      if (locked) R(x + 2 * T + 4, y + 2 * T + 4, 8, 7, 'rgba(20,24,40,.75)');
+    });
+    if (!locked) light(() => { ctx.globalAlpha *= 0.55; R(x + 2 * T + 4, y + 2 * T + 4, 8, 7, '#ffe08a'); ctx.globalAlpha = 1; });
+  }
+  function field() {
+    const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
+    add(y + 4, () => {
+      [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
+      for (let r = 0; r < 3; r++) {
+        const ry = y + 6 + r * 9;
+        R(x + 4, ry + 4, 3 * T - 8, 1, '#b5763f');          // 고랑
+        for (let i = 0; i < 7; i++) {
+          const px = x + 5 + i * 6;
+          if (trampled && (i + r) % 3 !== 1) { R(px, ry + 2, 3, 1, '#7a5030'); P(px + 1, ry + 1, '#6b8f3a'); continue; }
+          R(px, ry, 3, 3, '#1f4a2a');                       // 바깥선
+          R(px + 1, ry, 1, 3, '#4f9a3a'); P(px, ry + 1, '#6fbf4a'); P(px + 2, ry + 1, '#6fbf4a');
+          P(px + 1, ry - 1, '#f2d14b');                     // 이삭
+        }
+      }
+    });
+  }
+  function wallTiles(c0, c1) {
+    const y = T;
+    add(y + 15, () => {
+      for (let c = c0; c <= c1; c++) tile('town', c === c0 ? 99 : c === c1 ? 101 : 100, c * T, y);
+    });
+  }
+  function table(tx, ty, signed) {
+    const x = tx * T, y = ty * T;
+    add(y + 14, () => {
+      tile('dun', 72, x, y);
+      R(x + 4, y + 2, 8, 6, OUT); R(x + 5, y + 3, 6, 4, '#f3e5c0'); R(x + 6, y + 4, 4, 1, '#b39b6a');
+      if (signed) R(x + 9, y + 5, 2, 2, '#c1121f');
+    });
+  }
+  function weaponPile(tx, ty) {
+    const x = tx * T, y = ty * T;
+    add(y + 12, () => { tile('dun', 104, x - 4, y + 2); tile('dun', 117, x + 3, y + 2); tile('dun', 131, x + 8, y + 1); });
+  }
+  function crate(tx, ty) {
+    const x = tx * T, y = ty * T;
+    add(y + 15, () => tile('dun', 66, x, y + 2));
+  }
+  function deer(px, py, left) { add(py + 14, () => ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3)); }
+  function deerDown(px, py) { add(py + 14, () => { R(px + 1, py + 9, 14, 6, OUT); R(px + 2, py + 10, 12, 4, '#a0703c'); P(px + 13, py + 9, '#d7c4a3'); }); }
+  function rabbit(px, py) { add(py + 14, () => ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }), px + 3, py + 8)); }
+  function item(px, py, kind) {
+    add(py + 16, () => {
+      if (kind === 'meat') { R(px, py, 5, 4, OUT); R(px + 1, py + 1, 3, 2, '#a0522d'); P(px + 4, py + 1, '#fff'); }
+      if (kind === 'coin') { R(px, py, 4, 4, OUT); R(px + 1, py + 1, 2, 2, '#f5c518'); }
+      if (kind === 'stone') { R(px, py, 8, 5, OUT); R(px + 1, py + 1, 6, 3, '#9aa5b1'); }
+      if (kind === 'bag') { R(px, py, 5, 5, OUT); R(px + 1, py + 1, 3, 3, '#c9a227'); }
+      if (kind === 'paper') { R(px, py, 5, 4, OUT); R(px + 1, py + 1, 3, 2, '#f3e5c0'); }
+    });
+  }
+  // ---------- 말풍선 ----------
+  const GLYPH = {
+    '!': ['..#..', '..#..', '..#..', '.....', '..#..'],
+    '?': ['.###.', '...#.', '..#..', '.....', '..#..'],
+    'x': ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+    'heart': ['.#.#.', '#####', '#####', '.###.', '..#..'],
+    'z': ['####.', '..#..', '.#...', '####.', '.....'],
+    'crown': ['.....', '#.#.#', '#####', '#####', '.....'],
+    '...': ['.....', '.....', '#.#.#', '.....', '.....'],
+    'ok': ['.....', '....#', '...#.', '#.#..', '.#...'],
+    'note': ['..##.', '..#.#', '..#..', '###..', '##...']
+  };
+  const GCOL = { '!': '#e03131', 'x': '#e03131', 'heart': '#e03131', 'crown': '#e0a800', 'ok': '#2f9e44' };
+  function drawEmote(e) {
+    const bx = Math.round(e.x) + 3, by = Math.round(e.y) - 12 - tick(320) % 2;
+    R(bx, by, 11, 10, OUT); R(bx + 1, by + 1, 9, 8, '#ffffff');
+    R(bx + 2, by + 10, 3, 1, OUT); P(bx + 2, by + 9, '#ffffff'); P(bx + 3, by + 9, '#ffffff');
+    GLYPH[e.g].forEach((row, j) => [...row].forEach((c, i) => { if (c === '#') P(bx + 3 + i, by + 2 + j, GCOL[e.g] || '#191f28'); }));
+  }
+  function drawMark(m) {
+    const y = m.y - 6 - tick(320) % 2, x = Math.round(m.x);
+    R(x + 5, y - 1, 7, 1, OUT); R(x + 5, y, 7, 1, '#ffd43b'); R(x + 6, y + 1, 5, 1, '#ffd43b'); R(x + 7, y + 2, 3, 1, '#ffd43b'); P(x + 8, y + 3, '#ffd43b');
+  }
+
+  // ---------- 움직임 도구 ----------
+  // pts: [[k, 칸x, 칸y, (멈춰 있을 때 바라볼 방향)], ...] → { x, y(점), walk, dir }
+  function at(k, pts) {
+    let dir = pts[0][3] || 'down';
+    if (k <= pts[0][0]) return { x: pts[0][1] * T, y: pts[0][2] * T, walk: false, dir };
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [k0, x0, y0, d0] = pts[i], [k1, x1, y1] = pts[i + 1];
+      const dx = x1 - x0, dy = y1 - y0;
+      if (dx || dy) dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      else if (d0) dir = d0;
+      if (k <= k1) { const q = seg(k, k0, k1); return { x: L(x0, x1, q) * T, y: L(y0, y1, q) * T, walk: !!(dx || dy), dir }; }
+    }
+    const e = pts[pts.length - 1];
+    return { x: e[1] * T, y: e[2] * T, walk: false, dir: e[3] || dir };
+  }
+  function ch(p, look, extra = {}) { if (skipMe && look === ME) return p; chara(p.x, p.y, Object.assign({ look, dir: p.dir, walk: p.walk }, extra)); return p; }
+  const still = (tx, ty, dir) => ({ x: tx * T, y: ty * T, walk: false, dir });
+  function fly(k, a, b, kind) { if (k > 0 && k < 1) item(L(a[0], b[0], k), L(a[1], b[1], k) - Math.sin(k * Math.PI) * 8, kind); }
+  const shake = (on) => on && tick(60) % 2 ? 1 : 0;
+
+  // ---------- 홉스 섬: 인물 자리와 찾아갈 곳 (칸 단위) ----------
+  const CROWD = [[1, 6], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6]];
+  const FOLLOW = [[4, 6], [5, 6], [6, 6], [7, 6]];
+  const SOLDIERS = [[2.5, 5.2], [3.5, 5.2]];
+  const WORKERS = [[4, 2.4], [5, 2.4]];
+  function crowdAt(o = {}) {
+    CROWD.forEach(([x, y], i) => chara(x * T, y * T, { look: VILL[i], dir: 'up', spear: o.spear && i % 2 === 1, raise: o.raise && i % 2 === 0 }));
+  }
+  const crowdEmo = (g) => CROWD.forEach(([x, y], i) => { const e = g(i); if (e) emo(x * T, y * T, e); });
+  // npc: ❗ 가 뜨는 곳, stand: 대화할 때 내가 서는 곳, face: 그때 바라보는 방향
+  const SPOTS = {
+    // knock: 상대가 내 오두막 문을 두드리며 기다린다. 내가 다가가면 돌아서서 옆으로 비켜 선다(3.3, 4)
+    h1: { npc: [2.4, 4], stand: [2, 4], face: 'right', knock: [3.3, 4] },
+    h2: { npc: [5, 3], stand: [4, 3], face: 'right' },
+    h3: { npc: [7, 1.2], stand: [7, 2.6], face: 'up' },
+    h4: { npc: [7, 4], stand: [5.5, 4], face: 'right' },
+    h5: { npc: [2.3, 3.2], stand: [2.3, 4.3], face: 'down' },
+    h6: { npc: [4.5, 6], stand: [5, 5], face: 'down' },
+    h7: { npc: [5, 5], stand: [5, 4], face: 'down' },
+    h8: { npc: [4.5, 6], stand: [5, 5], face: 'down' },
+    h9: { npc: [8, 3], stand: [7, 3], face: 'right' },
+    h10: { npc: [5, 4.6], stand: [3.8, 4.6], face: 'right' },
+    h11: { npc: [6, 3], stand: [5.2, 3.6], face: 'right' },
+    h12: { npc: [3, 5.2], stand: [3, 4.2], face: 'down' }
+  };
+  const SPAWN = { hobbes: [7, 6] };   // 처음엔 마을 아래쪽 (내 오두막에서 조금 떨어진 곳)
+
+  // ---------- 섬 주민과 동물 (마을 밖을 돌아다닌다. 주민은 💬를 누르면 한마디. 대사는 data/cards.js 의 TALK) ----------
+  // at: 사는 곳(칸). 그 근처 roam 칸 안에서 천천히 걸어 다닌다
+  const FOLK = {
+    hobbes: [
+      { id: 'fisher', at: [-5, -2], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
+      { id: 'woodcutter', at: [-2, -5], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
+      { id: 'grandma', at: [14, -2], roam: 2, dir: 'down', look: look('#d8d4cc', '#8064a2') },
+      { id: 'child', at: [13, 4], roam: 2, dir: 'left', look: look('#2a2328', '#f79646') }
+    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
+  };
+  const ANIMALS = {
+    hobbes: [
+      { kind: 'deer', at: [16, -4], roam: 3 }, { kind: 'deer', at: [-7, 0], roam: 2 },
+      { kind: 'rabbit', at: [3, -4], roam: 3 }, { kind: 'rabbit', at: [9, -8], roam: 3 }, { kind: 'rabbit', at: [-2, 2], roam: 2 }
+    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
+  };
+  const folk = () => FOLK[scene.island] || [];
+  const animals = () => ANIMALS[scene.island] || [];
+  function talkOf(v) {
+    const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
+    return d || { name: '주민', before: '…', after: '…' };
+  }
+  const dirTo = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
+  // 한 칸씩 걷고 잠깐 쉬기를 되풀이한다. away 가 있으면 그 점에서 멀어지는 쪽으로 달아난다
+  function roam(v, dt, speed, away) {
+    if (v.to) {
+      const dx = v.to[0] - v.x, dy = v.to[1] - v.y, d = Math.hypot(dx, dy), s = speed * dt;
+      v.walk = true;
+      if (d <= s) { v.x = v.to[0]; v.y = v.to[1]; v.to = null; v.wait = away ? 0 : 0.8 + Math.random() * 2.5; }
+      else { v.x += dx / d * s; v.y += dy / d * s; }
+      return;
+    }
+    v.walk = false;
+    v.wait -= dt;
+    if (v.wait > 0 && !away) return;
+    const [mx, my] = tileOf(me.x, me.y);
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [Math.round(v.x) + dx, Math.round(v.y) + dy])
+      .filter(([x, y]) => Math.abs(x - v.at[0]) <= v.roam + (away ? 2 : 0) && Math.abs(y - v.at[1]) <= v.roam + (away ? 2 : 0)
+        && !blocked(x, y, v) && !(x === mx && y === my));
+    if (away) opts.sort((a, b) => Math.hypot(b[0] - away[0], b[1] - away[1]) - Math.hypot(a[0] - away[0], a[1] - away[1]));
+    const pick = away ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
+    if (!pick || (away && Math.hypot(pick[0] - away[0], pick[1] - away[1]) <= Math.hypot(v.x - away[0], v.y - away[1]))) { v.wait = 0.5; return; }
+    v.dir = dirTo([v.x, v.y], pick);
+    if (pick[0] !== Math.round(v.x)) v.side = pick[0] > v.x ? 'right' : 'left';
+    v.to = pick;
+  }
+  function moveFolk(dt) {
+    const now = performance.now(), p = [me.x / T, me.y / T];
+    folk().forEach(v => {
+      if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
+      roam(v, dt, 1.2);
+    });
+    animals().forEach(a => {
+      const scared = canMove() && Math.hypot(a.x - p[0], a.y - p[1]) < 2.4;
+      roam(a, dt, scared ? 4 : a.kind === 'rabbit' ? 1.6 : 1, scared ? p : null);
+    });
+  }
+  function drawFolk() {
+    const now = performance.now();
+    folk().forEach(v => {
+      const talking = v.until > now;
+      chara(v.x * T, v.y * T, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk });
+      if (talking) emo(v.x * T, v.y * T, '...');
+    });
+    animals().forEach(a => {
+      const px = a.x * T, py = a.y * T, left = a.side === 'left';
+      if (a.kind === 'deer') {
+        // 쉬는 동안에는 가끔 고개를 숙여 풀을 뜯는다
+        const graze = !a.walk && tick(900 + (a.at[0] & 3) * 130) % 3 === 0;
+        add(py + 14, () => {
+          ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3 + (a.walk ? tick(120) % 2 : 0));
+          if (graze) { const hx = left ? px + 1 : px + 10; R(hx, py + 4, 5, 4, '#6b9a4a'); R(hx, py + 8, 5, 3, '#a0703c'); }
+        });
+      } else {
+        const hop = a.walk ? Math.round(Math.abs(Math.sin(t / 90)) * 3) : 0;
+        add(py + 14, () => ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }, left), px + 3, py + 8 - hop));
+      }
+    });
+  }
+
+  // ---------- 선택 동작 ----------
+  // dur: 길이(ms), hide: 동작 중 기본 장면에서 감출 인물, me: 내 움직임(끝 위치가 다음 카드의 내 자리),
+  // end: 끝 위치를 따로 정할 때, early: 동작 도중 미리 나타나는 섬 변화
+  const ACTS = {
+    'h1-give': { dur: 4200, hide: ['me', 'stranger'], me: [[0, 2, 4, 'right'], [0.12, 2, 3.5, 'up'], [0.3, 2, 3.5, 'up'], [0.4, 2, 4, 'right'], [1, 2, 4, 'right']], draw(k, M) {
+      // 오두막에 들어가 먹을 것을 꺼내 와서 건넨다 → 받은 사람이 오두막 안을 슬쩍 보고 떠난다
+      const S = at(k, [[0, 3.3, 4, 'left'], [0.55, 3.3, 4, 'left'], [0.6, 3.1, 3.8, 'up'], [0.76, 3.1, 3.8, 'up'], [1, 10.6, 3.2]]);
+      if (k > 0.1 && k < 0.34 || k > 0.58 && k < 0.76) add(T + 47, () => R(T + 20, T + 35, 8, 12, '#120c08'));
+      if (!(k > 0.2 && k < 0.3)) ch(M, ME, { meat: k > 0.3 && k < 0.44 });
+      ch(S, STR, { meat: k > 0.5 });
+      fly(seg(k, 0.44, 0.5), [M.x + 11, M.y + 8], [S.x + 1, S.y + 8], 'meat');
+      if (k > 0.6 && k < 0.76) emo(S.x, S.y, '?');
+      if (k > 0.8) emo(M.x, M.y, '...');
+    } },
+    'h1-lock': { dur: 3600, hide: ['me', 'stranger'], me: [[0, 2, 4, 'right'], [0.15, 2, 3.6, 'up'], [0.25, 2, 3.3, 'up']], end: [2, 4], draw(k, M) {
+      // 오두막에 들어가 문을 잠근다 → 낯선 사람이 문을 두드리다 떠난다
+      if (k < 0.25) ch(M, ME);
+      if (k > 0.25) add(T + 47, () => { R(T + 17, T + 40, 14, 2, '#3a2414'); R(T + 36, T + 37, 7, 5, '#283040'); });
+      const knock = k > 0.4 && k < 0.8;
+      const S = at(k, [[0, 3.3, 4, 'left'], [0.3, 3.3, 4, 'left'], [0.38, 2.4, 4, 'up'], [0.8, 2.4, 4, 'up'], [1, 10.6, 3.2]]);
+      ch({ x: S.x + shake(knock), y: S.y, walk: S.walk, dir: S.dir }, STR, { raise: knock && tick(150) % 2 });
+      if (knock) emo(S.x, S.y, '!');
+    } },
+    'h2-betray': { dur: 4200, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.28, 6, 3, 'right']], draw(k, M) {
+      hunt(k);
+      const N = at(k, [[0, 5, 3, 'left'], [0.25, 7, 3, 'right'], [0.5, 7, 3, 'right'], [0.56, 7.8, 2.4], [0.9, 10.5, 5.6]]);
+      ch(N, NB, { bow: 1, meat: k > 0.55 });
+      ch(M, ME);
+      if (k > 0.6) emo(M.x, M.y, '!');
+      if (k > 0.62 && k < 0.85) emo(N.x, N.y, 'note');
+    } },
+    'h2-share': { dur: 4400, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.28, 6, 3, 'right'], [0.56, 6, 3, 'right'], [0.85, 4, 2, 'right']], draw(k, M) {
+      hunt(k);
+      const sit = k > 0.86;
+      const N = at(k, [[0, 5, 3, 'left'], [0.25, 7, 3, 'right'], [0.5, 7, 3, 'right'], [0.56, 7.8, 2.4], [0.85, 6, 2, 'left']]);
+      if (k > 0.7) campfire(5, 2, sit);
+      ch(N, NB, { bow: !sit, meat: k > 0.55 && !sit, sit });
+      ch(M, ME, { sit });
+      if (sit) { emo(M.x, M.y + 3, 'heart'); emo(N.x, N.y + 3, 'heart'); }
+    } },
+    'h2-alone': { dur: 3400, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.3, 4, 3, 'left'], [0.7, 2.4, 4.4, 'left']], draw(k, M) {
+      const N = at(k, [[0, 5, 3, 'left'], [0.25, 5, 3, 'left'], [0.7, 10.5, 3]]);
+      ch(N, NB, { bow: 1 });
+      if (k < 0.25) emo(N.x, N.y, '?');
+      const D = at(k, [[0, 8, 2], [0.3, 8, 2], [0.55, 10.5, 1]]);
+      deer(D.x, D.y, false);
+      const B = at(k, [[0, 3, 5.6], [0.45, 3, 5.6], [0.72, 1.6, 4.6]]);
+      if (k < 0.78) rabbit(B.x, B.y);
+      ch(M, ME);
+      if (k > 0.8) emo(M.x, M.y, 'ok');
+    } },
+    'h3-relax': { dur: 4000, hide: ['me'], me: [[0, 7, 2.6, 'down']], draw(k, M) {
+      const awake = k > 0.7;
+      ch(M, ME, { sit: !awake });
+      if (!awake && k > 0.05) emo(M.x, M.y + 3, 'z');
+      const X = at(k, [[0, 10.5, 5], [0.15, 10.5, 5], [0.42, 8, 5, 'left'], [0.54, 8, 5, 'left'], [0.82, 10.5, 5.5]]);
+      ch(X, THIEF, { torch: k < 0.5, spear: 1 });
+      if (k > 0.48) bigFire(7, 5);
+      if (awake) emo(M.x, M.y, '!');
+    } },
+    'h3-watch': { dur: 3400, hide: ['me'], me: [[0, 7, 2.6, 'up'], [0.15, 6, 3], [0.2, 6, 3, 'up'], [0.45, 8.4, 3], [0.55, 8.4, 3, 'up'], [0.75, 6, 3], [0.95, 7, 2.6, 'up']], draw(k, M) {
+      const armed = k > 0.18;
+      ch(M, ME, { spear: armed, torch: armed });
+      if (k > 0.3 && k < 0.85) emo(7 * T, 1.2 * T, '!');
+    } },
+    'h4-fight': { dur: 3800, hide: ['me', 'thief'], me: [[0, 5.5, 4, 'right'], [0.35, 6.2, 4, 'right'], [0.65, 6.2, 4, 'right'], [1, 5.5, 4, 'left']], draw(k, M) {
+      const fight = k > 0.35 && k < 0.65, s = shake(fight);
+      const Th = at(k, [[0, 7, 4, 'left'], [0.65, 7, 4, 'left'], [0.85, 10.5, 4.5]]);
+      ch({ x: Th.x - s, y: Th.y, walk: Th.walk, dir: Th.dir }, THIEF, { bag: k < 0.65, raise: k > 0.7 });
+      ch({ x: M.x + s, y: M.y, walk: M.walk, dir: M.dir }, ME, { club: k < 0.7 });
+      if (fight) light(() => { const f = tick(80) % 2; [[0, 0], [3, -3], [-3, -2], [2, 3]].forEach(([dx, dy], i) => { if ((i + f) % 2) R(7 * T - 2 + dx, 4 * T + 6 + dy, 2, 2, '#ffd166'); }); });
+      if (k > 0.68) emo(Th.x, Th.y, '!');
+      if (k > 0.66) item(6.8 * T, 4.6 * T, 'bag');
+    } },
+    'h4-retreat': { dur: 3200, hide: ['me', 'thief'], me: [[0, 5.5, 4, 'right'], [0.35, 4.5, 4.4, 'right']], draw(k, M) {
+      ch(M, ME);
+      if (k > 0.4) emo(M.x, M.y, '...');
+      const Th = at(k, [[0, 7, 4, 'left'], [0.35, 7, 4, 'left'], [0.7, 7.4, 4.3, 'left']]);
+      ch(Th, THIEF, { spear: k > 0.7, bag: k <= 0.7 });
+      if (k > 0.72 && k < 0.95) emo(Th.x, Th.y, 'note');
+    } },
+    'h5-alone': { dur: 3000, hide: ['me'], me: [[0, 2.3, 4.3, 'down']], draw(k, M) {
+      ch(M, ME, { sit: 1 });
+      emo(M.x, M.y + 3, '...');
+      if (k > 0.3) {
+        bigFire(8.6, 1);
+        ch(at(k, [[0.3, 7, 2], [1, 9.6, 2.2]]), THIEF, { spear: 1 });
+        emo(8 * T, 0.6 * T, '!');
+      }
+    } },
+    'h5-power': { dur: 3400, hide: ['me'], me: [[0, 2.3, 4.3, 'down']], draw(k, M) {
+      ch(M, ME, { sit: k < 0.2 });
+      if (k > 0.3) emo(M.x, M.y, 'crown');
+      if (k > 0.55) { ch(at(k, [[0.55, 10.5, 2], [0.75, 8, 2, 'left']]), VILL[1]); if (k > 0.75) emo(8 * T, 2 * T, 'crown'); }
+      if (k > 0.65) { ch(at(k, [[0.65, 10.5, 5], [0.85, 8.8, 5, 'left']]), VILL[2]); if (k > 0.85) emo(8.8 * T, 5 * T, 'crown'); }
+    } },
+    'h6-watch': { dur: 3200, hide: ['me'], me: [[0, 5, 5, 'down']], draw(k, M) {
+      ch(M, ME, { spear: k > 0.2 });
+      if (k > 0.25) crowdEmo(i => (tick(250) + i) % 3 === 0 ? (i % 2 ? '!' : 'x') : null);
+    } },
+    'h6-lay': { dur: 3600, hide: ['me'], me: [[0, 5, 5, 'down'], [0.28, 2.8, 5, 'left'], [0.5, 2.8, 5, 'left'], [0.78, 5, 5, 'down']], draw(k, M) {
+      ch(M, ME, { spear: k < 0.38 });
+      CROWD.forEach(([x, y], i) => fly(seg(k, 0.38 + i * 0.05, 0.5 + i * 0.05), [x * T + 6, y * T + 4], [2 * T + 4, 5 * T + 8], 'stone'));
+      if (k > 0.85) crowdEmo(i => i % 3 === 0 ? 'z' : null);
+    } },
+    'h7-part': { dur: 3400, hide: ['me'], me: [[0, 5, 4, 'down'], [0.3, 5, 4.3, 'down'], [0.55, 5, 4.3, 'down'], [0.85, 5, 4, 'down']], draw(k, M) {
+      ch(M, ME, { paper: k > 0.4 && k < 0.85 });
+      if (k > 0.4) add(5 * T + 15, () => R(5 * T + 9, 5 * T + 3, 3, 3, '#7a5030'));
+      if (k > 0.6) crowdEmo(i => i % 2 ? '!' : 'x');
+    } },
+    'h7-all': { dur: 3800, hide: ['me'], me: [[0, 5, 4, 'down'], [0.28, 5, 4.3, 'down'], [0.6, 5, 4.3, 'down'], [0.85, 5, 4, 'down']], draw(k, M) {
+      ch(M, ME);
+      const w = Math.floor(seg(k, 0.3, 0.6) * 6);
+      if (w) add(5 * T + 15, () => { R(5 * T + 5, 5 * T + 4, w, 1, '#3a2a1a'); R(5 * T + 5, 5 * T + 6, Math.max(0, w - 2), 1, '#3a2a1a'); });
+      crowdEmo(i => k > 0.55 + i * 0.04 ? 'ok' : null);
+      if (k > 0.9) add(5 * T + 15, () => R(5 * T + 9, 5 * T + 6, 2, 2, '#c1121f'));
+    } },
+    'h8-all': { dur: 3400, hide: ['me'], me: [[0, 5, 5, 'down']], draw(k, M) {
+      ch(M, ME);
+      if (k > 0.5) emo(M.x, M.y, '?');
+      if (k > 0.1) crowdEmo(i => (tick(200) + i) % 2 ? ['!', '?', 'x'][i % 3] : null);
+      if (k > 0.6) bigFire(1, 5);
+    } },
+    'h8-one': { dur: 5000, hide: ['me'], me: [[0, 5, 5, 'up']], early: { at: 0.4, flags: ['leviathan'] }, draw(k, M) {
+      ch(M, ME);
+      CROWD.concat([[5, 5]]).forEach(([x, y], i) => {
+        const q = seg(k, 0.05 + i * 0.03, 0.45 + i * 0.03);
+        if (q > 0 && q < 1) light(() => { R(L(x * T + 7, 80, q), L(y * T + 4, -12, q), 2, 2, '#e8eeff'); });
+      });
+      if (k > 0.6) emo(M.x, M.y, '!');
+    } },
+    'h9-refuse': { dur: 3200, hide: ['me', 'taxman'], me: [[0, 7, 3, 'right']], draw(k, M) {
+      ch(M, ME);
+      if (k < 0.5) emo(M.x, M.y, 'x');
+      const X = at(k, [[0, 8, 3, 'left'], [0.5, 8, 3, 'left'], [1, 10.5, 3]]);
+      ch(X, TAX, { bag: 1 });
+      if (k > 0.25 && k < 0.5) emo(X.x, X.y, '!');
+      if (k > 0.55) { item(4.4 * T, 1.6 * T, 'stone'); item(5 * T, 1.6 * T, 'stone'); item(4.7 * T, 1.3 * T, 'stone'); emo(4.6 * T, 1.4 * T, 'x'); }
+    } },
+    'h9-pay': { dur: 3600, hide: ['me', 'taxman'], me: [[0, 7, 3, 'right']], early: { at: 0.55, flags: ['wall1'] }, draw(k, M) {
+      ch(M, ME);
+      const X = at(k, [[0, 8, 3, 'left'], [0.5, 8, 3, 'left'], [0.9, 10.5, 3]]);
+      ch(X, TAX, { bag: 1 });
+      fly(seg(k, 0.27, 0.42), [M.x + 10, M.y + 8], [8 * T + 2, 3 * T + 9], 'coin');
+      if (k > 0.42 && k < 0.6) emo(X.x, X.y, 'ok');
+      if (k > 0.6) emo(M.x, M.y, 'ok');
+    } },
+    'h10-join': { dur: 3400, hide: ['me'], me: [[0, 3.8, 4.6, 'right'], [0.35, 4, 5.3, 'right']], draw(k, M) {
+      ch(M, ME, { raise: k > 0.35 && tick(200) % 2 });
+      if (k > 0.35) emo(M.x, M.y, '!');
+      if (k > 0.5) bigFire(7, 5);
+      if (k > 0.65) { bigFire(2, 6); bigFire(8.6, 3); }
+    } },
+    'h10-refuse': { dur: 3400, hide: ['me', 'agitator'], me: [[0, 3.8, 4.6, 'right'], [0.3, 3.8, 4.6, 'left'], [0.6, 2.8, 4.3, 'left']], draw(k, M) {
+      ch(M, ME);
+      if (k < 0.5) emo(M.x, M.y, 'x');
+      if (k > 0.6) emo(M.x, M.y, 'ok');
+      if (k < 0.5) crate(5, 5);
+      const A = at(k, [[0, 5, 4.6, 'down'], [0.4, 5, 4.6, 'down'], [0.5, 5.6, 5.4], [0.95, 10.5, 5.6]]);
+      ch(A, AGI, { raise: k < 0.4 && tick(200) % 2 });
+      FOLLOW.forEach(([x, y], i) => ch(at(k, [[0, x, y, 'up'], [0.45 + i * 0.05, x, y, 'up'], [1, x + 7, y]]), VILL[i]));
+    } },
+    'h11-refuse': { dur: 3400, hide: ['me', 'workers'], me: [[0, 5.2, 3.6, 'right']], draw(k, M) {
+      ch(M, ME);
+      if (k < 0.6) emo(M.x, M.y, 'x');
+      WORKERS.forEach(([x, y], i) => {
+        ch(at(k, [[0, x, y, 'up'], [0.3, x, y, 'down'], [0.85, -1 - i, y + 1]]), VILL[6 + i], { stone: k < 0.3 });
+        if (k > 0.3) item(x * T + 4, y * T + 10, 'stone');
+      });
+      ch(still(6, 3, 'left'), TAX, { raise: k > 0.4 && tick(200) % 2 });
+      if (k > 0.4) emo(6 * T, 3 * T, '!');
+      if (k > 0.55) add(T + 16, () => { R(5 * T + 2, T + 4, 12, 11, '#2a2f3a'); R(5 * T + 4, T + 2, 8, 2, '#2a2f3a'); });
+    } },
+    'h11-obey': { dur: 3800, hide: ['me', 'workers'], me: [[0, 5.2, 3.6, 'right'], [0.35, 7.2, 2.3, 'up'], [0.5, 7.2, 2.3, 'up'], [0.8, 5.2, 3.6, 'right']], early: { at: 0.5, flags: ['wall2'] }, draw(k, M) {
+      ch(M, ME, { stone: k < 0.45 });
+      WORKERS.forEach(([x, y], i) => ch(at(k, [[0, x, y, 'up'], [0.35, 7.8 + i * 0.8, 2.3, 'up'], [0.5, 7.8 + i * 0.8, 2.3, 'up'], [0.8, x, y, 'up']]), VILL[6 + i], { stone: k < 0.45 }));
+      ch(still(6, 3, 'left'), TAX);
+      if (k > 0.5) emo(6 * T, 3 * T, 'ok');
+    } },
+    'h12-obey': { dur: 3400, hide: ['me', 'soldiers'], me: [[0, 3, 4.2, 'down']], draw(k, M) {
+      const sit = k > 0.55;
+      ch(M, ME, { sit, rope: sit });
+      ch(at(k, [[0, 2.5, 5.2, 'up'], [0.45, 2, 4.2, 'right']]), SOL, { spear: 1 });
+      ch(at(k, [[0, 3.5, 5.2, 'up'], [0.45, 4, 4.2, 'left']]), SOL, { spear: 1 });
+      if (k > 0.6) emo(M.x, M.y + 3, k > 0.85 ? '?' : '...');
+    } },
+    'h12-flee': { dur: 3200, hide: ['me', 'soldiers'], me: [[0, 3, 4.2, 'down'], [0.15, 3, 4.2, 'down'], [0.8, 10.5, 3.6]], draw(k, M) {
+      ch(M, ME);
+      if (k < 0.15) emo(M.x, M.y, '!');
+      const S1 = at(k, [[0, 2.5, 5.2, 'up'], [0.2, 2.5, 5.2, 'up'], [0.7, 7, 4.4, 'right']]);
+      const S2 = at(k, [[0, 3.5, 5.2, 'up'], [0.24, 3.5, 5.2, 'up'], [0.7, 7.6, 5.2, 'right']]);
+      ch(S1, SOL, { spear: 1 }); ch(S2, SOL, { spear: 1 });
+      if (k > 0.72) { emo(S1.x, S1.y, '?'); emo(S2.x, S2.y, '?'); }
+    } }
+  };
+  function hunt(k) {   // h2 공통: 이웃이 사슴을 쏜다
+    const a = seg(k, 0.3, 0.42);
+    if (a > 0 && a < 1) light(() => { const x = L(7.7 * T, 8.2 * T, a), y = L(3.3 * T, 2.6 * T, a); R(x, y, 4, 1, '#f5f5f5'); P(x + 4, y, '#9aa5b1'); });
+    if (k < 0.42) deer(8 * T, 2 * T, true);
+    else if (k < 0.56) deerDown(8 * T, 2 * T);
+  }
+
+  // ---------- 홉스 섬 장면 ----------
+  function buildHobbes() {
+    hut();
+    field();
+    when('wall1', () => wallTiles(4, 6));
+    when('wall2', () => wallTiles(7, 8));
+    when('raiders', () => { [[6, 1], [7, 1.2], [8, 1]].forEach(([x, y]) => chara(x * T, y * T, { look: THIEF, dir: 'down', spear: 1 })); });
+    when('raided', () => bigFire(7, 5));
+    when('fire', () => bigFire(8, 4));
+    when('chaos', () => bigFire(1, 5));
+    when('field-lost', () => { if (!has('thief')) chara(7 * T, 4 * T, { look: THIEF, dir: 'left', spear: 1 }); });
+    when('thief', () => chara(7 * T, 4 * T, { look: THIEF, dir: 'left', bag: 1 }));
+    when('stranger', () => {
+      if (target && target.knock && !knockOff) {   // 문 앞에서 똑똑 두드리며 기다린다
+        const knock = tick(900) % 3 !== 2;
+        chara(2.4 * T + shake(knock), 4 * T, { look: STR, dir: 'up', raise: knock && tick(150) % 2 });
+        return;
+      }
+      // 내가 다가오면 돌아서서 옆으로 비켜 선다
+      const k = knockOff ? Math.min(1, (performance.now() - knockOff) / 500) : 1;
+      chara((2.4 + 0.9 * k) * T, 4 * T, { look: STR, dir: k < 1 ? 'right' : 'left', walk: k < 1 });
+    });
+    when('neighbor', () => chara(5 * T, 3 * T, { look: NB, dir: 'left', bow: 1 }));
+    when('deer', () => deer(8 * T, 2 * T, true));
+    when('betrayed', () => chara(9.4 * T, 5.6 * T, { look: NB, dir: 'right', meat: 1 }));
+    when('shared-meat', () => campfire(5, 2, 1));
+    when('rabbit', () => rabbit(1 * T, 4.4 * T));
+    when('weapons-down', () => weaponPile(2, 5));
+    when('scroll', () => table(5, 5, has('signed')));
+    when('crowd', () => crowdAt({ spear: has('watch'), raise: has('chaos') }));
+    when('taxman', () => chara(8 * T, 3 * T, { look: TAX, dir: 'left', bag: 1 }));
+    when('agitator', () => {
+      crate(5, 5); chara(5 * T, 4.6 * T, { look: AGI, dir: 'down', raise: tick(300) % 2 });
+      FOLLOW.forEach(([x, y], i) => chara(x * T, y * T, { look: VILL[i], dir: 'up', raise: i % 2 === 0 && tick(300) % 2 }));
+    });
+    when('workers', () => {
+      WORKERS.forEach(([x, y], i) => chara(x * T, y * T, { look: VILL[6 + i], dir: 'up', stone: 1 }));
+      chara(6 * T, 3 * T, { look: TAX, dir: 'left' });
+    });
+    when('soldiers', () => SOLDIERS.forEach(([x, y]) => chara(x * T, y * T, { look: SOL, dir: 'up', spear: 1 })));
+  }
+
+  // ---------- 걸어 다니기 ----------
+  // 플레이어 위치(점 단위, 16×16 인물의 왼쪽 위), 가는 길, 누르고 있는 방향
+  const me = { x: 7 * T, y: 6 * T, dir: 'up', walk: false, path: [], hold: null, autoTalk: null };
+  let knockOff = 0;       // 문 두드리던 사람이 돌아선 때
+  const npcAt = () => target.knock && knockOff ? target.knock : target.npc;   // ❗ 인물이 지금 서 있는 곳
+  // idle: 멈춤, free: 자유롭게 걷기(찾아갈 사람 없음), explore: 자유롭게 걷기(❗ 인물 있음),
+  // approach: 💬를 눌러 대화 자리로 가는 중, talk: 대화 중, act: 선택 동작
+  let mode = 'idle';
+  const canMove = () => mode === 'free' || mode === 'explore';
+  // 가까이 있어서 말을 걸 수 있는 상대: 'target'(❗ 인물) 또는 주민
+  let near = null, onNear = null, onSay = null;
+  function setNear(n) {
+    if (n === near) return;
+    near = n;
+    if (n === 'target' && target.knock && !knockOff) knockOff = performance.now();   // 내가 다가오면 문 두드리던 사람이 돌아선다
+    if (onNear) onNear(!n ? null : n === 'target' ? { kind: 'target' } : { kind: 'folk', name: talkOf(n).name });
+  }
+  function findNear() {
+    if (!canMove()) return null;
+    if (mode === 'explore' && target) {
+      const [nx, ny] = npcAt(), [sx, sy] = target.stand;
+      if (Math.hypot(me.x - nx * T, me.y - ny * T) < 1.6 * T || Math.hypot(me.x - sx * T, me.y - sy * T) < 0.8 * T) return 'target';
+    }
+    return folk().find(v => Math.hypot(me.x - v.x * T, me.y - v.y * T) < 1.5 * T) || null;
+  }
+  // 💬 말 걸기
+  function talk() {
+    const n = near;
+    if (!n) return false;
+    me.hold = null; me.autoTalk = null;
+    if (n === 'target') { mode = 'approach'; me.path = [[target.stand[0] * T, target.stand[1] * T]]; setNear(null); return true; }
+    const line = talkOf(n), p = [me.x / T, me.y / T];
+    n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
+    if (window.Sound) window.Sound.play('talk');
+    if (onSay) onSay(line.name, has('leviathan') ? line.after : line.before);
+    return true;
+  }
+  // 화면(카메라): 걷는 동안은 캐릭터를 따라가고, 대화·동작 중에는 마을을 가운데에 둔다
+  function camGoal() {
+    const [wL, wR, wT, wB] = worldBox(curMap());
+    let gx = W / 2 - CW / 2, gy = (H - VH) / 2;   // 마을이 화면 가운데에
+    if (canMove() || mode === 'approach') {
+      const follow = (c, cam, size, dz) => c > cam + size / 2 + dz ? c - dz - size / 2 : c < cam + size / 2 - dz ? c + dz - size / 2 : cam;
+      gx = follow(me.x + 8, camX, CW, Math.min(32, CW / 6));
+      gy = follow(me.y + 8, camY, VH, 24);
+    }
+    const clamp = (v, a, b) => b < a ? (a + b) / 2 : Math.max(a, Math.min(b, v));
+    return [clamp(gx, wL, wR - CW), clamp(gy, wT, wB - VH)];
+  }
+  let target = null;      // { npc, stand, face, cb }
+  let lastT = 0;
+  const SPEED = 64;       // 1초에 4칸
+  function blocked(tx, ty, self) {
+    const map = curMap();
+    const ch = cellAt(map, tx, ty);
+    if (ch === 'T' || ch === 'w' || ch === 'r') return true;
+    if (folk().some(v => v !== self && ((Math.round(v.x) === tx && Math.round(v.y) === ty) || (v.to && v.to[0] === tx && v.to[1] === ty)))) return true;
+    if (scene.island === 'hobbes') {
+      if (tx >= 1 && tx <= 3 && ty >= 1 && ty <= 3) return true;       // 오두막
+      if (ty === 1 && tx >= 4 && tx <= 6 && has('wall1')) return true;
+      if (ty === 1 && tx >= 7 && tx <= 8 && has('wall2')) return true;
+    }
+    return false;
+  }
+  const tileOf = (x, y) => [Math.round(x / T), Math.round(y / T)];
+  function findPath(tx, ty) {           // 칸 단위 너비 우선 탐색
+    const [sx, sy] = tileOf(me.x, me.y);
+    if (blocked(tx, ty)) {             // 못 가는 칸을 누르면 가장 가까운 갈 수 있는 칸으로
+      let best = null, bd = 1e9;
+      const m = curMap();
+      for (let y = m.y0; y < m.y0 + m.rows.length; y++) for (let x = m.x0; x < m.x0 + m.rows[0].length; x++) {
+        if (blocked(x, y)) continue;
+        const d = (x - tx) ** 2 + (y - ty) ** 2;
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (!best) return [];
+      [tx, ty] = best;
+    }
+    const prev = {}, key = (x, y) => x + ',' + y, q = [[sx, sy]];
+    prev[key(sx, sy)] = null;
+    while (q.length) {
+      const [x, y] = q.shift();
+      if (x === tx && y === ty) break;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+        const nx = x + dx, ny = y + dy, k = key(nx, ny);
+        if (k in prev || blocked(nx, ny)) return;
+        prev[k] = [x, y]; q.push([nx, ny]);
+      });
+    }
+    if (!(key(tx, ty) in prev)) return [];
+    const path = [];
+    for (let c = [tx, ty]; c; c = prev[key(c[0], c[1])]) path.unshift([c[0] * T, c[1] * T]);
+    path.shift();
+    return path;
+  }
+  function stepTo(px, py, dist) {
+    const dx = px - me.x, dy = py - me.y, d = Math.hypot(dx, dy);
+    if (d <= dist) { me.x = px; me.y = py; return true; }
+    me.x += dx / d * dist; me.y += dy / d * dist;
+    me.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    return false;
+  }
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  let stepT = 0;
+  function update(dt) {
+    const [gx, gy] = camGoal(), k = camSnap ? 1 : Math.min(1, dt * 5);
+    camX += (gx - camX) * k; camY += (gy - camY) * k; camSnap = false;
+    moveFolk(dt);
+    const wasWalking = me.walk;
+    me.walk = false;
+    if (!canMove() && mode !== 'approach') { setNear(null); return; }
+    const dist = SPEED * dt;
+    if (canMove() && me.hold) {
+      // 조이스틱·화살표: 어느 방향으로든 움직이고, 막히면 막히지 않은 쪽(가로 또는 세로)으로 미끄러진다
+      me.path = [];
+      const [vx, vy] = me.hold, mag = Math.min(1, Math.hypot(vx, vy)), len = Math.hypot(vx, vy);
+      const ux = vx / len, uy = vy / len, s = dist * mag;
+      me.dir = Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 'right' : 'left') : (uy > 0 ? 'down' : 'up');
+      // 발밑(가로 6점 × 세로 4점) 네 귀퉁이가 모두 갈 수 있는 칸인지
+      const free = (x, y) => [[3, 10], [12, 10], [3, 14], [12, 14]].every(([fx, fy]) => !blocked(Math.floor((x + fx) / T), Math.floor((y + fy) / T)));
+      const ox = me.x, oy = me.y, stuck = !free(me.x, me.y);   // 이미 막힌 곳에 걸쳐 있으면 빠져나올 수 있게
+      if (stuck || free(me.x + ux * s, me.y)) me.x += ux * s;
+      if (stuck || free(me.x, me.y + uy * s)) me.y += uy * s;
+      me.walk = me.x !== ox || me.y !== oy;
+    } else if (me.path.length) {
+      if (stepTo(me.path[0][0], me.path[0][1], dist)) me.path.shift();
+      me.walk = true;
+    }
+    // 발소리: 걷는 동안 0.28초마다 '톡'
+    if (me.walk) { stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (window.Sound) window.Sound.play('step'); } } else if (!wasWalking) stepT = 0;
+    // 가까이 온 상대 알리기. 지도를 눌러 상대에게 간 거라면 도착하면 바로 말을 건다
+    setNear(findNear());
+    if (me.autoTalk && !me.path.length) { if (near && (near === me.autoTalk)) talk(); me.autoTalk = null; }
+    if (mode === 'approach' && !me.path.length) {
+      me.dir = target.face; mode = 'talk';
+      if (window.Sound) window.Sound.play('talk');
+      const cb = target.cb; setTimeout(cb, 200);
+    }
+  }
+  function drawMe() {
+    if (hidden('me') || has('fled')) return;
+    const sit = has('captured');
+    chara(me.x, me.y, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit,
+      spear: has('lookout') || has('watch'), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
+  }
+  // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
+  let pop = null;
+  function drawPop() {
+    if (!pop) return;
+    const t = (performance.now() - pop.t) / 1600;
+    if (t >= 1) { pop = null; return; }
+    const n = Math.min(3, Math.ceil(Math.abs(pop.d) / 10)), gain = pop.d < 0;
+    const x0 = Math.round(me.x + 8 - n * 3.5), y0 = Math.round(me.y - 10 - t * 12);
+    ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
+    for (let i = 0; i < n; i++) GLYPH.heart.forEach((row, j) => [...row].forEach((c, k) => {
+      if (c !== '#') return;
+      const crack = !gain && (k === 2 && j % 2 === 0 || k === 3 && j % 2 === 1);
+      P(x0 + i * 7 + k, y0 + j, crack ? 'rgba(0,0,0,0)' : gain ? '#e03131' : '#5c5f66');
+    }));
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- 리바이어던 (계약 뒤 화면 위쪽에 반투명하게 떠서 섬을 내려다본다) ----------
+  let giantImg = null;
+  function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
+    if (giantImg) return giantImg;
+    const w = 100, h = 54, c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
+    const g = c.getContext('2d');
+    const r = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x + 1, y + 1, ww, hh); };
+    const cx = 50;
+    // 몸통과 팔 모양
+    const body = [];
+    for (let y = 24; y < h; y++) { const hw = 14 + Math.floor((y - 24) * 0.6); body.push([cx - hw, y, hw * 2 + 1]); }
+    for (let i = 0; i < 17; i++) { body.push([cx + 11 + i, 30 - i, 7]); body.push([cx - 18 - i, 30 - Math.floor(i * 0.85), 7]); }
+    body.forEach(([x, y, ww]) => r(x, y, ww, 1, '#27304a'));
+    // 몸을 이루는 작은 사람들 (머리 1칸 + 몸 2칸)
+    const coats = ['#6a7fb0', '#8fa3cf', '#53689a', '#7d6aa8', '#5f8a9e'];
+    for (let y = 24 - 14; y < h - 1; y += 4) for (let x = 0; x < w; x += 3) {
+      const ox = x + ((y / 4) % 2 ? 1 : 0);
+      const inBody = body.some(([bx, by, bw]) => by === y && ox >= bx + 1 && ox < bx + bw - 1);
+      if (!inBody) continue;
+      r(ox, y, 2, 1, '#f0c59c'); r(ox, y + 1, 2, 2, coats[(x * 7 + y) % coats.length]);
+    }
+    // 어깨 망토 가장자리
+    r(cx - 15, 24, 31, 1, '#c9a227');
+    // 칼 (오른손)
+    r(cx + 28, 0, 4, 14, '#e6ecf2'); r(cx + 29, 1, 1, 12, '#ffffff'); r(cx + 31, 1, 1, 13, '#aab4c0');
+    r(cx + 24, 14, 12, 2, '#d4a017'); r(cx + 24, 15, 12, 1, '#9c7410'); r(cx + 29, 16, 2, 4, '#6b4226');
+    // 지팡이 (왼손)
+    r(cx - 35, 4, 2, 30, '#a0703c'); r(cx - 34, 4, 1, 30, '#c08a50');
+    r(cx - 38, 0, 6, 2, '#d4a017'); r(cx - 39, 1, 2, 4, '#d4a017'); r(cx - 37, 4, 2, 1, '#d4a017');
+    // 손
+    r(cx + 26, 13, 5, 5, '#f2c79b'); r(cx + 26, 17, 5, 1, '#d99c74'); r(cx - 37, 14, 5, 5, '#f2c79b'); r(cx - 37, 18, 5, 1, '#d99c74');
+    // 얼굴 (둥근 머리, 그늘)
+    for (let dy = -10; dy <= 10; dy++) { const hw = Math.round(Math.sqrt(100 - dy * dy)); r(cx - hw, 15 + dy, hw * 2 + 1, 1, '#f2c79b'); if (dy > 2) r(cx + hw - 3, 15 + dy, 3, 1, '#d99c74'); }
+    // 머리카락 옆
+    r(cx - 10, 8, 3, 10, '#5a3a22'); r(cx + 8, 8, 3, 10, '#5a3a22'); r(cx - 10, 8, 3, 1, '#7a5232'); r(cx + 8, 8, 3, 1, '#7a5232');
+    // 눈썹, 눈 (반짝임), 코
+    r(cx - 6, 11, 4, 1, '#3a2414'); r(cx + 3, 11, 4, 1, '#3a2414');
+    r(cx - 5, 13, 2, 3, '#26222e'); r(cx + 4, 13, 2, 3, '#26222e'); r(cx - 5, 13, 1, 1, '#ffffff'); r(cx + 4, 13, 1, 1, '#ffffff');
+    r(cx - 1, 15, 2, 3, '#e0a47c');
+    // 수염 (층층이)
+    r(cx - 8, 18, 17, 5, '#6b4226'); r(cx - 6, 23, 13, 3, '#6b4226'); r(cx - 4, 26, 9, 2, '#6b4226'); r(cx - 2, 28, 5, 1, '#6b4226');
+    r(cx - 6, 20, 2, 5, '#8a5a32'); r(cx + 2, 21, 2, 5, '#8a5a32'); r(cx - 3, 19, 7, 1, '#f2c79b'); r(cx - 2, 20, 5, 1, '#9c3b3b');
+    // 왕관 (밝은 면·어두운 면, 보석)
+    r(cx - 10, 2, 21, 5, '#f5c518'); r(cx - 10, 6, 21, 1, '#b8860b'); r(cx - 10, 2, 21, 1, '#ffe27a');
+    [-10, -5, 0, 5].forEach(dx => { r(cx + dx, -1, 3, 3, '#f5c518'); r(cx + dx + 1, -1, 1, 1, '#ffe27a'); });
+    r(cx + 9, -1, 2, 3, '#f5c518');
+    r(cx - 1, 3, 3, 3, '#e03131'); r(cx - 7, 3, 2, 2, '#2f9e44'); r(cx + 6, 3, 2, 2, '#3b82f6');
+    // 바깥선
+    const d = g.getImageData(0, 0, w + 2, h + 2), a = (x, y) => (x < 0 || y < 0 || x >= w + 2 || y >= h + 2) ? 0 : d.data[(y * (w + 2) + x) * 4 + 3];
+    g.fillStyle = OUT;
+    for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1);
+    return (giantImg = c);
+  }
+  function drawGiant() {
+    const q = alpha('leviathan'), rise = Math.round((1 - q) * 40);
+    ctx.globalAlpha = Math.min(0.72, q * 1.5);   // 반투명: 섬 위 하늘에 떠 있는 느낌
+    ctx.drawImage(giant(), Math.round(CW / 2 - 51), 2 + rise);
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- 그리기 ----------
+  function draw() {
+    layer = []; lights = []; emotes = []; marks = []; curA = 1;
+    const map = MAPS[scene.island] || MAPS.hobbes;
+    const ox = -Math.round(camX), oy = -Math.round(camY);
+    ctx.fillStyle = '#3d7fd6'; ctx.fillRect(0, 0, CW, VH);
+    ctx.save(); ctx.translate(ox, oy);
+    drawGround(map);
+    drawTrees(map);
+    buildHobbes();
+    drawFolk();
+    drawMe();
+    let k = 0;
+    if (act) {
+      k = actK();
+      const M = at(k, act.def.me), n0 = emotes.length;
+      skipMe = !!act.done; act.def.draw(k, M); skipMe = false;
+      if (act.done) emotes = emotes.filter((e, i) => i < n0 || Math.abs(e.x - M.x) > 1 || Math.abs(e.y - M.y) > 4);
+    }
+    layer.sort((a, b) => a.y - b.y).forEach(it => { ctx.globalAlpha = it.a; it.draw(); });
+    ctx.globalAlpha = 1;
+    // 밤·새벽 색
+    ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
+    ctx.fillRect(camX - 1, camY - 1, CW + 2, VH + 2);
+    lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
+    ctx.globalAlpha = 1;
+    // 찾아갈 사람 ❗, 대화 중인 사람 …
+    if (target && !act) {
+      const [nx, ny] = npcAt();
+      if (mode === 'explore' || mode === 'approach') emo(nx * T, ny * T - (tick(250) % 2), '!');
+      else if (mode === 'talk') emo(nx * T, ny * T, '...');
+      // ❗ 인물이 화면 밖에 있으면 화면 가장자리에 그쪽을 가리키는 노란 화살표
+      const px = (nx + 0.5) * T, py = (ny + 0.5) * T, m = 6;
+      const out = px < camX + m || px > camX + CW - m || py < camY + m || py > camY + VH - m;
+      if (mode === 'explore' && out) {
+        const cx = camX + CW / 2, cy = camY + VH / 2, dx = px - cx, dy = py - cy;
+        const sc = Math.min((CW / 2 - 9) / Math.max(1e-3, Math.abs(dx)), (VH / 2 - 9) / Math.max(1e-3, Math.abs(dy)));
+        const bob = tick(300) % 2, ax = cx + dx * sc, ay = cy + dy * sc;
+        const d = Math.abs(dx) / CW >= Math.abs(dy) / VH ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+        const tri = (col, g) => { for (let i = 0; i < 6; i++) {
+          const w = 2 * i + 1 + g * 2;
+          if (d === 'left') R(ax - 3 + i - g - bob, ay - i - g, 1 + (g ? 2 : 0), w, col);
+          if (d === 'right') R(ax + 2 - i - g + bob, ay - i - g, 1 + (g ? 2 : 0), w, col);
+          if (d === 'up') R(ax - i - g, ay - 3 + i - g - bob, w, 1 + (g ? 2 : 0), col);
+          if (d === 'down') R(ax - i - g, ay + 2 - i - g + bob, w, 1 + (g ? 2 : 0), col);
+        } };
+        tri(OUT, 1); tri('#ffd43b', 0);
+      }
+    }
+    emotes.forEach(drawEmote);
+    drawPop();
+    marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
+    ctx.restore();
+    if (has('leviathan')) drawGiant();
+    if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, VH); }
+    if (act && k >= 1 && act.cb) {
+      const cb = act.cb; act.cb = null;
+      const e = act.def.end || act.def.me[act.def.me.length - 1].slice(1, 3);
+      me.x = e[0] * T; me.y = e[1] * T; me.dir = at(1, act.def.me).dir;
+      act.done = true; mode = 'free';   // 동작이 끝나면 다시 자유롭게 걸을 수 있다 (동작의 마지막 장면은 그대로 두고 나만 움직임)
+      setTimeout(cb, 250);
+    }
+  }
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, ((now || 0) - lastT) / 1000);
+    lastT = now || 0; t = now || 0;
+    if (ctx) { update(dt); draw(); }
+    requestAnimationFrame(loop);
+  }
+
+  return {
+    // 이 방식으로 그린 섬인지
+    has(island) { return !!MAPS[island]; },
+    mount(canvas) {
+      canvas.width = W; canvas.height = VH;
+      ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      // 화면에 보이는 모양이 그림보다 옆으로 넓으면 그림판을 늘린다 (가로 화면 전체 화면 게임)
+      const fit = () => {
+        const r = canvas.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const want = Math.max(W, Math.min(W * 4, Math.round(VH * r.width / r.height)));
+        if (want === canvas.width) return;
+        canvas.width = CW = want; camSnap = true;
+        ctx.imageSmoothingEnabled = false;
+      };
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
+      // 지도를 누르면 그곳으로 걸어감. 사람을 누르면 그 앞까지 가서 말을 건다
+      canvas.addEventListener('pointerdown', e => {
+        if (!canMove()) return;
+        const r = canvas.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * VH + camY;
+        me.hold = null; me.autoTalk = null;
+        const v = folk().find(f => Math.hypot(px - (f.x + 0.5) * T, py - (f.y + 0.5) * T) < T);
+        if (mode === 'explore' && target && Math.hypot(px - (npcAt()[0] + 0.5) * T, py - (npcAt()[1] + 0.5) * T) < 1.6 * T) {
+          me.path = findPath(Math.round(target.stand[0]), Math.round(target.stand[1])); me.autoTalk = 'target';
+        } else if (v) {   // 주민 옆 칸 중 나와 가까운 곳으로
+          const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [Math.round(v.x) + dx, Math.round(v.y) + dy]).filter(([x, y]) => !blocked(x, y));
+          opts.sort((a, b) => Math.hypot(a[0] * T - me.x, a[1] * T - me.y) - Math.hypot(b[0] * T - me.x, b[1] * T - me.y));
+          if (opts.length) { me.path = findPath(opts[0][0], opts[0][1]); me.autoTalk = v; }
+        } else me.path = findPath(Math.floor(px / T), Math.floor(py / T));
+      });
+      if (!running) { running = true; requestAnimationFrame(loop); }
+    },
+    set(next, instant) {
+      const now = performance.now();
+      if (act && (instant || next.island !== scene.island || (next.show || []).join() !== scene.show.join())) act = null;
+      const keys = [...(next.flags || []), ...(next.show || [])];
+      if (instant || next.island !== scene.island) {
+        born = {};
+        const s = SPAWN[next.island] || [5, 5];
+        me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = []; camSnap = true;
+      } else {
+        keys.forEach(k => { if (!scene.flags.includes(k) && !scene.show.includes(k) && !born[k]) born[k] = now; });
+        if (mode === 'act' && next.gauge !== undefined && next.gauge !== scene.gauge) pop = { t: now, d: next.gauge - scene.gauge };
+      }
+      Object.keys(born).forEach(k => { if (!keys.includes(k)) delete born[k]; });
+      scene = Object.assign({}, scene, next);
+    },
+    // 카드의 인물을 찾아가게 한다. 도착하면 cb
+    explore(cardId, cb) {
+      const s = SPOTS[cardId];
+      if (!s) { mode = 'talk'; target = null; cb(); return; }
+      target = Object.assign({ cb }, s);
+      me.path = []; me.hold = null; me.autoTalk = null;
+      knockOff = 0;
+      mode = 'explore';
+    },
+    exploring() { return canMove(); },
+    // 💬 말 걸기 (가까이 있는 사람에게). 말을 걸었으면 true
+    talk() { return talk(); },
+    // 말 걸 수 있는 사람이 생기거나 없어질 때 알림: fn({ kind: 'target' | 'folk', name }) 또는 fn(null)
+    onNear(fn) { onNear = fn; },
+    // 주민이 한마디 할 때: fn(이름, 말)
+    onSay(fn) { onSay = fn; },
+    // 방향키 (누르고 있는 동안 이동)
+    // 조이스틱·화살표: (x, y) 방향으로 움직임. 크기 1이 가장 빠름. (0, 0)이면 멈춤
+    stick(x, y) {
+      if (Math.hypot(x, y) < 0.2) { me.hold = null; return; }
+      if (canMove()) { me.hold = [x, y]; me.path = []; me.autoTalk = null; }
+    },
+    // 예전 방식(한 방향) 호환
+    press(d) { this.stick(...DIRS[d]); },
+    release() { me.hold = null; },
+    play(name, cb) {
+      const def = ACTS[name];
+      mode = 'act';
+      if (!def || !ctx) { act = null; cb(); return; }
+      act = { def, start: performance.now(), cb };
+    },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
+    stop() { mode = 'idle'; target = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
+  };
+})();
