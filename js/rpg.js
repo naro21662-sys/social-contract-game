@@ -156,7 +156,7 @@ window.RPG = (function () {
       'TTTTTTTTTT',
       'TggggggrgT',
       'TgggoggggT',
-      'Tggggggggp',
+      'TggggggggT',
       'Tgpppggggg',
       'Tgggpggggg',
       'ssssssssss',
@@ -175,33 +175,43 @@ window.RPG = (function () {
     tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
   }
   // 섬 지도 바깥(양옆): 가장자리 칸을 이어서 숲·모래·바다로 채운다 (걸어갈 수 없음)
+  function cellAt(map, tx, ty) {
+    if (ty < 0 || ty >= ROWS) return ty < 0 ? 'sky' : 'w';
+    const row = map[ty];
+    if (tx >= 0 && tx < COLS) return row[tx];
+    const edge = tx < 0 ? row[0] : row[COLS - 1], d = tx < 0 ? -tx : tx - COLS + 1;
+    return edge === 's' || edge === 'w' ? edge : edge === 'p' && d === 1 ? 'p' : 'T';
+  }
+  function marginRange() { const n = Math.ceil(OX / T); return [-n, COLS + n]; }
   function drawMargins(map) {
     if (!OX) return;
-    const n = Math.ceil(OX / T);
-    map.forEach((row, ty) => {
-      for (let side = 0; side < 2; side++) for (let d = 1; d <= n; d++) {
-        const edge = side ? row[COLS - 1] : row[0], tx = side ? COLS - 1 + d : -d;
-        const ch = edge === 's' || edge === 'w' ? edge : edge === 'p' && d === 1 ? 'p' : 'T';
-        const x = tx * T, y = ty * T;
-        if (ch !== 'T') { ground(ch, x, y); continue; }
-        tile('town', 0, x, y);
-        if (ty === 0) tile('town', 16, x + (d % 2 ? 4 : -4), -9);
-        tile('town', ((tx + 40) * 3 + ty) % 4 === 0 ? 28 : 16, x, y - (ty === 0 ? 3 : 0));
-      }
-    });
+    const [a, b] = marginRange();
+    for (let ty = 0; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) {
+      if (tx >= 0 && tx < COLS) continue;
+      const ch = cellAt(map, tx, ty);
+      ground(ch === 'T' ? 'g' : ch, tx * T, ty * T);
+    }
   }
   function drawGround(map) {
     map.forEach((row, ty) => [...row].forEach((ch, tx) => ground(ch, tx * T, ty * T)));
   }
+  // 숲: 그림 팩의 '이어지는 숲' 타일(9조각)을 써서 나무들이 한 덩어리 숲처럼 보이게 한다
+  //   6 7 8 / 18 19 20 / 30 31 32 = 왼위 위 오위 / 왼 가운데 오 / 왼아래 아래 오아래
   function drawTrees(map) {
-    map.forEach((row, ty) => [...row].forEach((ch, tx) => {
-      if (ch === 'T') {
-        tile('town', 0, tx * T, ty * T);
-        if (ty === 0) tile('town', 16, tx * T + (tx % 2 ? 4 : -4), -9);   // 뒷줄 숲 (하늘 띠에 살짝 걸침)
-        tile('town', (tx * 3 + ty) % 4 === 0 ? 28 : 16, tx * T, ty * T - (ty === 0 ? 3 : 0));
-      }
-      if (ch === 'r') ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), tx * T - 1, ty * T - 1);
-    }));
+    const [a, b] = OX ? marginRange() : [0, COLS];
+    // 숲 칸인지: 맨 윗줄 숲은 한 줄 더 위(하늘 띠)까지 솟아 깊은 숲처럼 보이게 한다
+    const cell = (tx, ty) => ty === -1 ? (cellAt(map, Math.max(0, Math.min(COLS - 1, tx)), 0) === 'T' ? 'T' : '.') : ty < -1 ? '.' : cellAt(map, tx, ty);
+    const F = (tx, ty) => cell(tx, ty) === 'T' || (ty >= -1 && (tx < a || tx >= b));
+    for (let ty = -1; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) {
+      const ch = cell(tx, ty), x = tx * T, y = ty * T;
+      if (ch === 'r') { ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1); continue; }
+      if (ch !== 'T') continue;
+      if (ty >= 0 && tx >= 0 && tx < COLS) tile('town', 0, x, y);
+      const up = F(tx, ty - 1), dn = F(tx, ty + 1), lf = F(tx - 1, ty), rt = F(tx + 1, ty);
+      const col = lf && rt ? 1 : !lf && rt ? 0 : lf && !rt ? 2 : 1;
+      const row = up && dn ? 1 : !up && dn ? 0 : up && !dn ? 2 : 1;
+      tile('town', [6, 18, 30][row] + col, x, y);
+    }
   }
 
   // ---------- 물건 ----------
@@ -348,7 +358,8 @@ window.RPG = (function () {
   const crowdEmo = (g) => CROWD.forEach(([x, y], i) => { const e = g(i); if (e) emo(x * T, y * T, e); });
   // npc: ❗ 가 뜨는 곳, stand: 대화할 때 내가 서는 곳, face: 그때 바라보는 방향
   const SPOTS = {
-    h1: { npc: [1.3, 4], stand: [3, 4], face: 'left' },
+    // come: 내가 찾아가는 대신 상대가 이 길을 따라 나에게 걸어온다 (나는 내 오두막 앞에 있음)
+    h1: { npc: [3.3, 4], stand: [2, 4], face: 'right', come: [[10.6, 3.2], [4.4, 3.2], [3.3, 4]] },
     h2: { npc: [5, 3], stand: [4, 3], face: 'right' },
     h3: { npc: [7, 1.2], stand: [7, 2.6], face: 'up' },
     h4: { npc: [7, 4], stand: [5.5, 4], face: 'right' },
@@ -361,26 +372,28 @@ window.RPG = (function () {
     h11: { npc: [6, 3], stand: [5.2, 3.6], face: 'right' },
     h12: { npc: [3, 5.2], stand: [3, 4.2], face: 'down' }
   };
-  const SPAWN = { hobbes: [7, 6] };
+  const SPAWN = { hobbes: [2, 4] };   // 처음엔 내 오두막 문 앞
 
   // ---------- 선택 동작 ----------
   // dur: 길이(ms), hide: 동작 중 기본 장면에서 감출 인물, me: 내 움직임(끝 위치가 다음 카드의 내 자리),
   // end: 끝 위치를 따로 정할 때, early: 동작 도중 미리 나타나는 섬 변화
   const ACTS = {
-    'h1-give': { dur: 3600, hide: ['me', 'stranger'], me: [[0, 3, 4, 'left'], [0.22, 2.4, 4, 'left'], [0.7, 2.4, 4, 'left'], [0.95, 3, 4, 'left']], draw(k, M) {
-      const S = at(k, [[0, 1.3, 4, 'right'], [0.4, 1.3, 4], [0.47, 2, 3.5, 'up'], [0.63, 2, 3.5, 'up'], [0.7, 2, 4.6], [1, -1, 5.5]]);
-      if (k > 0.45 && k < 0.66) add(T + 47, () => R(T + 20, T + 35, 8, 12, '#120c08'));
-      ch(S, STR, { meat: k > 0.36 });
-      ch(M, ME, { meat: k < 0.28 });
-      fly(seg(k, 0.28, 0.36), [M.x + 1, M.y + 8], [S.x + 11, S.y + 8], 'meat');
-      if (k > 0.47 && k < 0.66) emo(S.x, S.y, '?');
-      if (k > 0.66) emo(M.x, M.y, '...');
+    'h1-give': { dur: 4200, hide: ['me', 'stranger'], me: [[0, 2, 4, 'right'], [0.12, 2, 3.5, 'up'], [0.3, 2, 3.5, 'up'], [0.4, 2, 4, 'right'], [1, 2, 4, 'right']], draw(k, M) {
+      // 오두막에 들어가 먹을 것을 꺼내 와서 건넨다 → 받은 사람이 오두막 안을 슬쩍 보고 떠난다
+      const S = at(k, [[0, 3.3, 4, 'left'], [0.55, 3.3, 4, 'left'], [0.6, 3.1, 3.8, 'up'], [0.76, 3.1, 3.8, 'up'], [1, 10.6, 3.2]]);
+      if (k > 0.1 && k < 0.34 || k > 0.58 && k < 0.76) add(T + 47, () => R(T + 20, T + 35, 8, 12, '#120c08'));
+      if (!(k > 0.2 && k < 0.3)) ch(M, ME, { meat: k > 0.3 && k < 0.44 });
+      ch(S, STR, { meat: k > 0.5 });
+      fly(seg(k, 0.44, 0.5), [M.x + 11, M.y + 8], [S.x + 1, S.y + 8], 'meat');
+      if (k > 0.6 && k < 0.76) emo(S.x, S.y, '?');
+      if (k > 0.8) emo(M.x, M.y, '...');
     } },
-    'h1-lock': { dur: 3200, hide: ['me', 'stranger'], me: [[0, 3, 4, 'left'], [0.15, 2.4, 4.2], [0.3, 2.3, 3.3, 'up']], end: [2.3, 4.2], draw(k, M) {
-      if (k < 0.3) ch(M, ME);
-      if (k > 0.3) add(T + 47, () => { R(T + 17, T + 40, 14, 2, '#3a2414'); R(T + 36, T + 37, 7, 5, '#283040'); });
-      const knock = k > 0.35 && k < 0.78;
-      const S = at(k, [[0, 1.3, 4, 'right'], [0.8, 1.3, 4, 'right'], [1, -1, 5]]);
+    'h1-lock': { dur: 3600, hide: ['me', 'stranger'], me: [[0, 2, 4, 'right'], [0.15, 2, 3.6, 'up'], [0.25, 2, 3.3, 'up']], end: [2, 4], draw(k, M) {
+      // 오두막에 들어가 문을 잠근다 → 낯선 사람이 문을 두드리다 떠난다
+      if (k < 0.25) ch(M, ME);
+      if (k > 0.25) add(T + 47, () => { R(T + 17, T + 40, 14, 2, '#3a2414'); R(T + 36, T + 37, 7, 5, '#283040'); });
+      const knock = k > 0.4 && k < 0.8;
+      const S = at(k, [[0, 3.3, 4, 'left'], [0.3, 3.3, 4, 'left'], [0.38, 2.4, 4, 'up'], [0.8, 2.4, 4, 'up'], [1, 10.6, 3.2]]);
       ch({ x: S.x + shake(knock), y: S.y, walk: S.walk, dir: S.dir }, STR, { raise: knock && tick(150) % 2 });
       if (knock) emo(S.x, S.y, '!');
     } },
@@ -575,7 +588,7 @@ window.RPG = (function () {
     when('chaos', () => bigFire(1, 5));
     when('field-lost', () => { if (!has('thief')) chara(7 * T, 4 * T, { look: THIEF, dir: 'left', spear: 1 }); });
     when('thief', () => chara(7 * T, 4 * T, { look: THIEF, dir: 'left', bag: 1 }));
-    when('stranger', () => chara(1.3 * T, 4 * T, { look: STR, dir: 'right' }));
+    when('stranger', () => { const a = arrivePos(); chara((a ? a.x : 3.3) * T, (a ? a.y : 4) * T, { look: STR, dir: a ? a.dir : 'left', walk: a && a.walk }); });
     when('neighbor', () => chara(5 * T, 3 * T, { look: NB, dir: 'left', bow: 1 }));
     when('deer', () => deer(8 * T, 2 * T, true));
     when('betrayed', () => chara(9.4 * T, 5.6 * T, { look: NB, dir: 'right', meat: 1 }));
@@ -599,6 +612,21 @@ window.RPG = (function () {
   // ---------- 걸어 다니기 ----------
   // 플레이어 위치(점 단위, 16×16 인물의 왼쪽 위), 가는 길, 누르고 있는 방향
   const me = { x: 7 * T, y: 6 * T, dir: 'up', walk: false, path: [], hold: null };
+  // 상대가 나에게 걸어오는 중 (mode 'arrive')
+  let arrive = null;      // { pts, t0, dur }
+  function arrivePos() {
+    if (!arrive) return null;
+    const pts = arrive.pts, lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    let d = Math.min(1, (performance.now() - arrive.t0) / arrive.dur) * lens.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < lens.length; i++) {
+      if (d <= lens[i] || i === lens.length - 1) {
+        const k = Math.min(1, d / lens[i]), a = pts[i], b = pts[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        return { x: a[0] + dx * k, y: a[1] + dy * k, walk: k < 1, dir: Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down') };
+      }
+      d -= lens[i];
+    }
+  }
   let mode = 'idle';      // idle: 멈춤, explore: 찾아가는 중, approach: 대화 자리로 가는 중, talk: 대화 중
   let target = null;      // { npc, stand, face, cb }
   let lastT = 0;
@@ -654,6 +682,11 @@ window.RPG = (function () {
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   let stepT = 0;
   function update(dt) {
+    if (mode === 'arrive' && performance.now() - arrive.t0 >= arrive.dur) {
+      const cb = target.cb; arrive = null; me.dir = target.face; mode = 'talk';
+      if (window.Sound) window.Sound.play('talk');
+      setTimeout(cb, 300);
+    }
     const wasWalking = me.walk;
     me.walk = false;
     if (mode !== 'explore' && mode !== 'approach') return;
@@ -887,9 +920,17 @@ window.RPG = (function () {
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
       me.path = []; me.hold = null;
+      if (s.come) {   // 상대가 걸어온다: 나는 오두막 앞에서 그쪽을 바라본다
+        const len = s.come.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - s.come[i][0], p[1] - s.come[i][1]), 0);
+        me.x = s.stand[0] * T; me.y = s.stand[1] * T; me.dir = s.face;
+        arrive = { pts: s.come, t0: performance.now(), dur: len / 2.5 * 1000 };
+        mode = 'arrive'; return;
+      }
       mode = 'explore';
     },
     exploring() { return mode === 'explore' || mode === 'approach'; },
+    // 이 카드는 상대가 나에게 걸어오는지 (찾아갈 필요 없음)
+    arriving(cardId) { return !!(SPOTS[cardId] && SPOTS[cardId].come); },
     // 방향키 (누르고 있는 동안 이동)
     press(d) { if (mode === 'explore') { me.hold = d; me.path = []; } },
     release(d) { if (me.hold === d) me.hold = null; },
@@ -900,6 +941,6 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length }; },
-    stop() { mode = 'idle'; target = null; me.hold = null; me.path = []; }
+    stop() { mode = 'idle'; target = null; arrive = null; me.hold = null; me.path = []; }
   };
 })();

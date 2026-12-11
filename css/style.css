@@ -533,7 +533,7 @@ body.on-night { background: #141a33; }
   }
   #screen-card.acting #card { display: none; }
   /* 대화창은 낮고 넓게: 지도 속 인물이 가려지지 않도록 */
-  #screen-card #card { padding: 14px 18px 10px; gap: 6px; }
+  #screen-card #card { padding: 14px 18px 10px; gap: 6px; overflow: visible; }   /* 말하는 사람 이름표가 위로 튀어나와 있어 잘리지 않게 */
   #screen-card .rpg-box .card-text { min-height: 0; }
   #screen-card .rpg-menu { padding-top: 6px; }
   /* 결과창은 두 칸: 왼쪽 나의 선택·결과, 오른쪽 섬의 변화 */
