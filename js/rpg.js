@@ -1,6 +1,7 @@
 // 위에서 내려다보는 RPG 지도 장면 (지금은 홉스 섬)
 // 위쪽 하늘 띠(32점) + 가로 10칸 × 세로 8칸 지도, 한 칸은 16점.
-// 학생은 지도를 누르거나 방향키로 걸어 다니며 ❗ 표시가 뜬 사람을 찾아가 대화(카드)를 한다. 화면에서는 크게 확대해서 보여 준다.
+// 학생은 지도를 누르거나 방향키로 섬을 자유롭게 걸어 다니며, ❗ 표시가 뜬 사람에게 다가가 💬(말 걸기)를 눌러 대화(카드)를 한다.
+// 섬은 마을(가로 10칸) 양옆으로 숲·연못·바닷가가 이어진 가로 30칸 지도이고, 화면(카메라)이 캐릭터를 따라 움직인다.
 // 카드의 show(이 카드에 나오는 인물)와 set(선택 후 섬에 남는 변화)에 따라 지도가 바뀌고,
 // 선택지를 누르면 ACTS 의 짧은 동작이 재생된다.
 window.RPG = (function () {
@@ -13,7 +14,8 @@ window.RPG = (function () {
   let layer = [], lights = [], emotes = [], marks = [];
   let curA = 1;
   // 넓은 화면(가로)에서는 그림판을 옆으로 늘리고 양옆을 숲·바다 풍경으로 채운다
-  let CW = 160, OX = 0;   // CW: 그림판 너비, OX: 섬 지도가 시작하는 x (가운데 정렬)
+  let CW = 160;            // 그림판 너비(점)
+  let camX = 0, camSnap = true;   // 화면(카메라)의 왼쪽 끝 x. 마을 왼쪽 끝이 0
 
   // ---------- 기본 도구 ----------
   function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -35,7 +37,8 @@ window.RPG = (function () {
   }
   function has(k) { return scene.flags.includes(k) || scene.show.includes(k) || early(k); }
   function alpha(k) { return born[k] ? Math.min(1, (performance.now() - born[k]) / (slow[k] || 600)) : 1; }
-  const hidden = k => !!(act && act.def.hide.includes(k));
+  const hidden = k => !!(act && act.def.hide.includes(k) && !(k === 'me' && act.done));
+  let skipMe = false;   // 끝난 동작에서는 동작 속 '나'를 그리지 않는다 (진짜 나는 따로 걸어 다님)
   function when(k, fn) {
     if (!has(k) || hidden(k)) return;
     const prev = curA; curA = alpha(k); fn(); curA = prev;
@@ -151,19 +154,23 @@ window.RPG = (function () {
   }
 
   // ---------- 지도 타일 ----------
+  // 칸 글자: T 숲, g 풀, o 꽃밭, p 흙길, r 바위, s 모래, w 물. x0: 첫 글자의 칸 번호 (마을 왼쪽 끝이 0)
+  //            서쪽 숲·연못          마을(이야기 무대)        동쪽 풀밭·바닷가
   const MAPS = {
-    hobbes: [
-      'TTTTTTTTTT',
-      'TggggggrgT',
-      'TgggoggggT',
-      'TggggggggT',
-      'Tgpppggggg',
-      'Tgggpggggg',
-      'ssssssssss',
-      'wwwwwwwwww']
+    hobbes: { x0: -10, rows: [
+      'TTTTTTTTTT' + 'TTTTTTTTTT' + 'TTTTTTTTTT',
+      'TTTggggTTT' + 'TggggggrgT' + 'TTTgggTTTT',
+      'TTgggwwgTT' + 'TgggoggggT' + 'TTggggggTT',
+      'TggrgwwggT' + 'TggggggggT' + 'TTgggrggoT',
+      'Tggggggggg' + 'ggpppggggg' + 'ggggggggTT',
+      'TTggoggggg' + 'ggggpggggg' + 'gggogggogT',
+      'ssssssssss' + 'ssssssssss' + 'ssssssssss',
+      'wwwwwwwwww' + 'wwwwwwwwww' + 'wwwwwwwwww'] }
   };
+  const curMap = () => MAPS[scene.island] || MAPS.hobbes;
+  const worldX = map => [map.x0 * T, (map.x0 + map.rows[0].length) * T];   // 지도 왼쪽·오른쪽 끝(점)
   function ground(ch, x, y) {
-    const n = ((x / T) * 7 + (y / T) * 13) % 6;
+    const n = (((x / T) * 7 + (y / T) * 13) % 6 + 6) % 6;
     if (ch === 'w') {
       R(x, y, T, T, '#3d7fd6');
       const o = tick(500) % 2;
@@ -174,39 +181,30 @@ window.RPG = (function () {
     if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
     tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
   }
-  // 섬 지도 바깥(양옆): 가장자리 칸을 이어서 숲·모래·바다로 채운다 (걸어갈 수 없음)
+  // 지도의 한 칸. 지도 밖(양옆)은 가장자리 칸을 이어서 숲·모래·바다로 채운다 (걸어갈 수 없음)
   function cellAt(map, tx, ty) {
     if (ty < 0 || ty >= ROWS) return ty < 0 ? 'sky' : 'w';
-    const row = map[ty];
-    if (tx >= 0 && tx < COLS) return row[tx];
-    const edge = tx < 0 ? row[0] : row[COLS - 1], d = tx < 0 ? -tx : tx - COLS + 1;
-    return edge === 's' || edge === 'w' ? edge : edge === 'p' && d === 1 ? 'p' : 'T';
+    const row = map.rows[ty], i = tx - map.x0;
+    if (i >= 0 && i < row.length) return row[i];
+    const edge = i < 0 ? row[0] : row[row.length - 1];
+    return edge === 's' || edge === 'w' ? edge : 'T';
   }
-  function marginRange() { const n = Math.ceil(OX / T); return [-n, COLS + n]; }
-  function drawMargins(map) {
-    if (!OX) return;
-    const [a, b] = marginRange();
-    for (let ty = 0; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) {
-      if (tx >= 0 && tx < COLS) continue;
-      const ch = cellAt(map, tx, ty);
-      ground(ch === 'T' ? 'g' : ch, tx * T, ty * T);
-    }
-  }
+  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1];   // 화면에 보이는 칸 범위
   function drawGround(map) {
-    map.forEach((row, ty) => [...row].forEach((ch, tx) => ground(ch, tx * T, ty * T)));
+    const [a, b] = viewTiles();
+    for (let ty = 0; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) ground(cellAt(map, tx, ty), tx * T, ty * T);
   }
   // 숲: 그림 팩의 '이어지는 숲' 타일(9조각)을 써서 나무들이 한 덩어리 숲처럼 보이게 한다
   //   6 7 8 / 18 19 20 / 30 31 32 = 왼위 위 오위 / 왼 가운데 오 / 왼아래 아래 오아래
   function drawTrees(map) {
-    const [a, b] = OX ? marginRange() : [0, COLS];
+    const [a, b] = viewTiles();
     // 숲 칸인지: 맨 윗줄 숲은 한 줄 더 위(하늘 띠)까지 솟아 깊은 숲처럼 보이게 한다
-    const cell = (tx, ty) => ty === -1 ? (cellAt(map, Math.max(0, Math.min(COLS - 1, tx)), 0) === 'T' ? 'T' : '.') : ty < -1 ? '.' : cellAt(map, tx, ty);
-    const F = (tx, ty) => cell(tx, ty) === 'T' || (ty >= -1 && (tx < a || tx >= b));
+    const cell = (tx, ty) => ty === -1 ? (cellAt(map, tx, 0) === 'T' ? 'T' : '.') : ty < -1 ? '.' : cellAt(map, tx, ty);
+    const F = (tx, ty) => cell(tx, ty) === 'T';
     for (let ty = -1; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) {
       const ch = cell(tx, ty), x = tx * T, y = ty * T;
       if (ch === 'r') { ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1); continue; }
       if (ch !== 'T') continue;
-      if (ty >= 0 && tx >= 0 && tx < COLS) tile('town', 0, x, y);
       const up = F(tx, ty - 1), dn = F(tx, ty + 1), lf = F(tx - 1, ty), rt = F(tx + 1, ty);
       const col = lf && rt ? 1 : !lf && rt ? 0 : lf && !rt ? 2 : 1;
       const row = up && dn ? 1 : !up && dn ? 0 : up && !dn ? 2 : 1;
@@ -342,7 +340,7 @@ window.RPG = (function () {
     const e = pts[pts.length - 1];
     return { x: e[1] * T, y: e[2] * T, walk: false, dir: e[3] || dir };
   }
-  function ch(p, look, extra = {}) { chara(p.x, p.y, Object.assign({ look, dir: p.dir, walk: p.walk }, extra)); return p; }
+  function ch(p, look, extra = {}) { if (skipMe && look === ME) return p; chara(p.x, p.y, Object.assign({ look, dir: p.dir, walk: p.walk }, extra)); return p; }
   const still = (tx, ty, dir) => ({ x: tx * T, y: ty * T, walk: false, dir });
   function fly(k, a, b, kind) { if (k > 0 && k < 1) item(L(a[0], b[0], k), L(a[1], b[1], k) - Math.sin(k * Math.PI) * 8, kind); }
   const shake = (on) => on && tick(60) % 2 ? 1 : 0;
@@ -373,6 +371,31 @@ window.RPG = (function () {
     h12: { npc: [3, 5.2], stand: [3, 4.2], face: 'down' }
   };
   const SPAWN = { hobbes: [2, 4] };   // 처음엔 내 오두막 문 앞
+
+  // ---------- 섬 주민 (마을 밖에 서 있고, 💬를 누르면 한마디. 대사는 data/cards.js 의 TALK) ----------
+  const FOLK = {
+    hobbes: [
+      { id: 'fisher', at: [-6, 3], dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
+      { id: 'woodcutter', at: [-5, 1], dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
+      { id: 'grandma', at: [14, 2], dir: 'down', look: look('#d8d4cc', '#8064a2') },
+      { id: 'child', at: [17, 5], dir: 'left', look: look('#2a2328', '#f79646') }
+    ]
+  };
+  const folk = () => FOLK[scene.island] || [];
+  function talkOf(v) {
+    const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
+    return d || { name: '주민', before: '…', after: '…' };
+  }
+  const dirTo = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
+  function drawFolk() {
+    const now = performance.now();
+    folk().forEach(v => {
+      const talking = v.until > now;
+      chara(v.at[0] * T, v.at[1] * T, { look: v.look, dir: talking ? v.face : v.dir });
+      if (talking) emo(v.at[0] * T, v.at[1] * T, '...');
+    });
+    if (scene.island === 'hobbes') { deer(18 * T, 3 * T, tick(2400) % 2); rabbit(-2 * T, 5 * T); }
+  }
 
   // ---------- 선택 동작 ----------
   // dur: 길이(ms), hide: 동작 중 기본 장면에서 감출 인물, me: 내 움직임(끝 위치가 다음 카드의 내 자리),
@@ -611,7 +634,7 @@ window.RPG = (function () {
 
   // ---------- 걸어 다니기 ----------
   // 플레이어 위치(점 단위, 16×16 인물의 왼쪽 위), 가는 길, 누르고 있는 방향
-  const me = { x: 7 * T, y: 6 * T, dir: 'up', walk: false, path: [], hold: null };
+  const me = { x: 7 * T, y: 6 * T, dir: 'up', walk: false, path: [], hold: null, autoTalk: null };
   // 상대가 나에게 걸어오는 중 (mode 'arrive')
   let arrive = null;      // { pts, t0, dur }
   function arrivePos() {
@@ -627,14 +650,57 @@ window.RPG = (function () {
       d -= lens[i];
     }
   }
-  let mode = 'idle';      // idle: 멈춤, explore: 찾아가는 중, approach: 대화 자리로 가는 중, talk: 대화 중
+  // idle: 멈춤, free: 자유롭게 걷기(찾아갈 사람 없음), explore: 자유롭게 걷기(❗ 인물 있음),
+  // approach: 💬를 눌러 대화 자리로 가는 중, talk: 대화 중, act: 선택 동작, arrive: 상대가 걸어오는 중
+  let mode = 'idle';
+  const canMove = () => mode === 'free' || mode === 'explore';
+  // 가까이 있어서 말을 걸 수 있는 상대: 'target'(❗ 인물) 또는 주민
+  let near = null, onNear = null, onSay = null;
+  function setNear(n) {
+    if (n === near) return;
+    near = n;
+    if (onNear) onNear(!n ? null : n === 'target' ? { kind: 'target' } : { kind: 'folk', name: talkOf(n).name });
+  }
+  function findNear() {
+    if (!canMove()) return null;
+    if (mode === 'explore' && target) {
+      const [nx, ny] = target.npc, [sx, sy] = target.stand;
+      if (Math.hypot(me.x - nx * T, me.y - ny * T) < 1.6 * T || Math.hypot(me.x - sx * T, me.y - sy * T) < 0.8 * T) return 'target';
+    }
+    return folk().find(v => Math.hypot(me.x - v.at[0] * T, me.y - v.at[1] * T) < 1.5 * T) || null;
+  }
+  // 💬 말 걸기
+  function talk() {
+    const n = near;
+    if (!n) return false;
+    me.hold = null; me.autoTalk = null;
+    if (n === 'target') { mode = 'approach'; me.path = [[target.stand[0] * T, target.stand[1] * T]]; setNear(null); return true; }
+    const line = talkOf(n), p = [me.x / T, me.y / T];
+    n.face = dirTo(n.at, p); n.until = performance.now() + 3500; me.dir = dirTo(p, n.at); me.path = [];
+    if (window.Sound) window.Sound.play('talk');
+    if (onSay) onSay(line.name, has('leviathan') ? line.after : line.before);
+    return true;
+  }
+  // 화면(카메라): 걷는 동안은 캐릭터를 따라가고, 대화·동작 중에는 마을을 가운데에 둔다
+  function camGoal() {
+    const [wL, wR] = worldX(curMap());
+    if (CW >= wR - wL) return (wL + wR - CW) / 2;
+    let want = W / 2 - CW / 2;
+    if (canMove() || mode === 'approach') {
+      const c = me.x + 8, mid = camX + CW / 2, dz = Math.min(32, CW / 6);
+      want = c > mid + dz ? c - dz - CW / 2 : c < mid - dz ? c + dz - CW / 2 : camX;
+    }
+    return Math.max(wL, Math.min(wR - CW, want));
+  }
   let target = null;      // { npc, stand, face, cb }
   let lastT = 0;
   const SPEED = 64;       // 1초에 4칸
   function blocked(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
-    const ch = (MAPS[scene.island] || MAPS.hobbes)[ty][tx];
+    const map = curMap(), [wL, wR] = worldX(map);
+    if (ty < 0 || ty >= ROWS || tx * T < wL || tx * T >= wR) return true;
+    const ch = cellAt(map, tx, ty);
     if (ch === 'T' || ch === 'w' || ch === 'r') return true;
+    if (folk().some(v => v.at[0] === tx && v.at[1] === ty)) return true;
     if (scene.island === 'hobbes') {
       if (tx >= 1 && tx <= 3 && ty >= 1 && ty <= 3) return true;       // 오두막
       if (ty === 1 && tx >= 4 && tx <= 6 && has('wall1')) return true;
@@ -647,7 +713,8 @@ window.RPG = (function () {
     const [sx, sy] = tileOf(me.x, me.y);
     if (blocked(tx, ty)) {             // 못 가는 칸을 누르면 가장 가까운 갈 수 있는 칸으로
       let best = null, bd = 1e9;
-      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      const m = curMap();
+      for (let y = 0; y < ROWS; y++) for (let x = m.x0; x < m.x0 + m.rows[0].length; x++) {
         if (blocked(x, y)) continue;
         const d = (x - tx) ** 2 + (y - ty) ** 2;
         if (d < bd) { bd = d; best = [x, y]; }
@@ -682,6 +749,8 @@ window.RPG = (function () {
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   let stepT = 0;
   function update(dt) {
+    const g = camGoal();
+    camX = camSnap ? g : camX + (g - camX) * Math.min(1, dt * 5); camSnap = false;
     if (mode === 'arrive' && performance.now() - arrive.t0 >= arrive.dur) {
       const cb = target.cb; arrive = null; me.dir = target.face; mode = 'talk';
       if (window.Sound) window.Sound.play('talk');
@@ -689,9 +758,9 @@ window.RPG = (function () {
     }
     const wasWalking = me.walk;
     me.walk = false;
-    if (mode !== 'explore' && mode !== 'approach') return;
+    if (!canMove() && mode !== 'approach') { setNear(null); return; }
     const dist = SPEED * dt;
-    if (mode === 'explore' && me.hold) {
+    if (canMove() && me.hold) {
       me.path = [];
       const [dx, dy] = DIRS[me.hold];
       me.dir = me.hold;
@@ -705,12 +774,10 @@ window.RPG = (function () {
     }
     // 발소리: 걷는 동안 0.28초마다 '톡'
     if (me.walk) { stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (window.Sound) window.Sound.play('step'); } } else if (!wasWalking) stepT = 0;
-    if (!target) return;
-    if (mode === 'explore') {
-      const [nx, ny] = target.npc, [sx, sy] = target.stand;
-      const dN = Math.hypot(me.x - nx * T, me.y - ny * T), dS = Math.hypot(me.x - sx * T, me.y - sy * T);
-      if (dN < 1.7 * T || dS < 0.7 * T) { mode = 'approach'; me.hold = null; me.path = [[sx * T, sy * T]]; }
-    } else if (mode === 'approach' && !me.path.length) {
+    // 가까이 온 상대 알리기. 지도를 눌러 상대에게 간 거라면 도착하면 바로 말을 건다
+    setNear(findNear());
+    if (me.autoTalk && !me.path.length) { if (near && (near === me.autoTalk)) talk(); me.autoTalk = null; }
+    if (mode === 'approach' && !me.path.length) {
       me.dir = target.face; mode = 'talk';
       if (window.Sound) window.Sound.play('talk');
       const cb = target.cb; setTimeout(cb, 200);
@@ -747,11 +814,11 @@ window.RPG = (function () {
     for (let y = 0; y < SKY + 8; y++) {
       const k = y / (SKY + 8);
       ctx.fillStyle = 'rgb(' + top.map((v, i) => Math.round(v + (bot[i] - v) * k)).join(',') + ')';
-      ctx.fillRect(-OX, y, CW, 1);
+      ctx.fillRect(Math.floor(camX), y, CW + 1, 1);
     }
     if (!dawn) {
       [[8, 5], [22, 12], [40, 3], [58, 9], [96, 7], [112, 15], [146, 4], [152, 18], [30, 20], [86, 18], [120, 4]].forEach(([x, y], i) => {
-        for (let r = -Math.ceil(OX / W); r <= Math.ceil(OX / W); r++) P(x + r * W + (r ? 7 : 0), y + (r ? 3 : 0), (tick(600) + i + r) % 4 ? '#e8ecff' : '#6670a0');
+        for (let r = Math.floor(camX / W); r <= Math.floor((camX + CW) / W); r++) P(x + r * W + (r ? 7 : 0), y + (r ? 3 : 0), (tick(600) + i + r) % 4 ? '#e8ecff' : '#6670a0');
       });
       for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(134 - (w >> 1), 10 + dy, w, 1, '#f3efd2'); }
     } else {
@@ -759,7 +826,7 @@ window.RPG = (function () {
     }
     // 먼 산
     ctx.fillStyle = dawn ? '#5b5f86' : '#1f2747';
-    for (let x = -OX; x < CW - OX; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
+    for (let x = Math.floor(camX); x < camX + CW + 1; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
   }
   let giantImg = null;
   function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
@@ -824,22 +891,27 @@ window.RPG = (function () {
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
     const map = MAPS[scene.island] || MAPS.hobbes;
-    ctx.save(); ctx.translate(OX, 0);
+    ctx.save(); ctx.translate(-Math.round(camX), 0);
     drawSky();
     if (has('leviathan')) drawGiant();
     ctx.save(); ctx.translate(0, SKY);
-    drawMargins(map);
     drawGround(map);
     drawTrees(map);
     buildHobbes();
+    drawFolk();
     drawMe();
     let k = 0;
-    if (act) { k = actK(); act.def.draw(k, at(k, act.def.me)); }
+    if (act) {
+      k = actK();
+      const M = at(k, act.def.me), n0 = emotes.length;
+      skipMe = !!act.done; act.def.draw(k, M); skipMe = false;
+      if (act.done) emotes = emotes.filter((e, i) => i < n0 || Math.abs(e.x - M.x) > 1 || Math.abs(e.y - M.y) > 4);
+    }
     layer.sort((a, b) => a.y - b.y).forEach(it => { ctx.globalAlpha = it.a; it.draw(); });
     ctx.globalAlpha = 1;
     // 밤·새벽 색
     ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
-    ctx.fillRect(-OX, 0, CW, H);
+    ctx.fillRect(camX - 1, 0, CW + 2, H);
     lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
     ctx.globalAlpha = 1;
     // 찾아갈 사람 ❗, 대화 중인 사람 …
@@ -847,6 +919,13 @@ window.RPG = (function () {
       const [nx, ny] = target.npc;
       if (mode === 'explore' || mode === 'approach') emo(nx * T, ny * T - (tick(250) % 2), '!');
       else if (mode === 'talk') emo(nx * T, ny * T, '...');
+      // ❗ 인물이 화면 밖에 있으면 화면 가장자리에 그쪽을 가리키는 노란 화살표
+      const px = (nx + 0.5) * T;
+      if (mode === 'explore' && (px < camX + 4 || px > camX + CW - 4)) {
+        const left = px < camX + 4, ax = left ? camX + 3 + tick(300) % 2 : camX + CW - 9 - tick(300) % 2, ay = ny * T + 8;
+        for (let i = 0; i < 6; i++) { const cx = left ? ax + i : ax + 5 - i; R(cx - 1, ay - i - 1, 3, 2 * i + 3, OUT); }
+        for (let i = 0; i < 6; i++) { const cx = left ? ax + i : ax + 5 - i; R(cx, ay - i, 1, 2 * i + 1, '#ffd43b'); }
+      }
     }
     emotes.forEach(drawEmote);
     drawPop();
@@ -858,6 +937,7 @@ window.RPG = (function () {
       const cb = act.cb; act.cb = null;
       const e = act.def.end || act.def.me[act.def.me.length - 1].slice(1, 3);
       me.x = e[0] * T; me.y = e[1] * T; me.dir = at(1, act.def.me).dir;
+      act.done = true; mode = 'free';   // 동작이 끝나면 다시 자유롭게 걸을 수 있다 (동작의 마지막 장면은 그대로 두고 나만 움직임)
       setTimeout(cb, 250);
     }
   }
@@ -882,19 +962,23 @@ window.RPG = (function () {
         if (!r.width || !r.height) return;
         const want = Math.max(W, Math.min(W * 4, Math.round((H + SKY) * r.width / r.height)));
         if (want === canvas.width) return;
-        canvas.width = CW = want; OX = Math.floor((CW - W) / 2);
+        canvas.width = CW = want; camSnap = true;
         ctx.imageSmoothingEnabled = false;
       };
       if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
-      // 지도를 누르면 그곳으로 걸어감
+      // 지도를 누르면 그곳으로 걸어감. 사람을 누르면 그 앞까지 가서 말을 건다
       canvas.addEventListener('pointerdown', e => {
-        if (mode !== 'explore') return;
+        if (!canMove()) return;
         const r = canvas.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width * CW - OX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
-        me.hold = null;
-        // ! 가 뜬 사람 근처를 누르면 그 사람 앞(대화 자리)으로 간다
-        if (target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {
-          me.path = findPath(Math.round(target.stand[0]), Math.round(target.stand[1]));
+        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
+        me.hold = null; me.autoTalk = null;
+        const v = folk().find(f => Math.hypot(px - (f.at[0] + 0.5) * T, py - (f.at[1] + 0.5) * T) < T);
+        if (mode === 'explore' && target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {
+          me.path = findPath(Math.round(target.stand[0]), Math.round(target.stand[1])); me.autoTalk = 'target';
+        } else if (v) {   // 주민 옆 칸 중 나와 가까운 곳으로
+          const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [v.at[0] + dx, v.at[1] + dy]).filter(([x, y]) => !blocked(x, y));
+          opts.sort((a, b) => Math.hypot(a[0] * T - me.x, a[1] * T - me.y) - Math.hypot(b[0] * T - me.x, b[1] * T - me.y));
+          if (opts.length) { me.path = findPath(opts[0][0], opts[0][1]); me.autoTalk = v; }
         } else me.path = findPath(Math.floor(px / T), Math.floor(py / T));
       });
       if (!running) { running = true; requestAnimationFrame(loop); }
@@ -906,7 +990,7 @@ window.RPG = (function () {
       if (instant || next.island !== scene.island) {
         born = {};
         const s = SPAWN[next.island] || [5, 5];
-        me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = [];
+        me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = []; camSnap = true;
       } else {
         keys.forEach(k => { if (!scene.flags.includes(k) && !scene.show.includes(k) && !born[k]) born[k] = now; });
         if (mode === 'act' && next.gauge !== undefined && next.gauge !== scene.gauge) pop = { t: now, d: next.gauge - scene.gauge };
@@ -919,7 +1003,7 @@ window.RPG = (function () {
       const s = SPOTS[cardId];
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
-      me.path = []; me.hold = null;
+      me.path = []; me.hold = null; me.autoTalk = null;
       if (s.come) {   // 상대가 걸어온다: 나는 오두막 앞에서 그쪽을 바라본다
         const len = s.come.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - s.come[i][0], p[1] - s.come[i][1]), 0);
         me.x = s.stand[0] * T; me.y = s.stand[1] * T; me.dir = s.face;
@@ -928,11 +1012,17 @@ window.RPG = (function () {
       }
       mode = 'explore';
     },
-    exploring() { return mode === 'explore' || mode === 'approach'; },
+    exploring() { return canMove(); },
+    // 💬 말 걸기 (가까이 있는 사람에게). 말을 걸었으면 true
+    talk() { return talk(); },
+    // 말 걸 수 있는 사람이 생기거나 없어질 때 알림: fn({ kind: 'target' | 'folk', name }) 또는 fn(null)
+    onNear(fn) { onNear = fn; },
+    // 주민이 한마디 할 때: fn(이름, 말)
+    onSay(fn) { onSay = fn; },
     // 이 카드는 상대가 나에게 걸어오는지 (찾아갈 필요 없음)
     arriving(cardId) { return !!(SPOTS[cardId] && SPOTS[cardId].come); },
     // 방향키 (누르고 있는 동안 이동)
-    press(d) { if (mode === 'explore') { me.hold = d; me.path = []; } },
+    press(d) { if (canMove()) { me.hold = d; me.path = []; me.autoTalk = null; } },
     release(d) { if (me.hold === d) me.hold = null; },
     play(name, cb) {
       const def = ACTS[name];
@@ -940,7 +1030,7 @@ window.RPG = (function () {
       if (!def || !ctx) { act = null; cb(); return; }
       act = { def, start: performance.now(), cb };
     },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length }; },
-    stop() { mode = 'idle'; target = null; arrive = null; me.hold = null; me.path = []; }
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, CW, near: near === 'target' ? 'target' : near && near.id }; },
+    stop() { mode = 'idle'; target = null; arrive = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
   };
 })();

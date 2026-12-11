@@ -38,7 +38,7 @@
   // 버튼을 누를 때마다 짧은 '딸깍' 소리 (시작·선택 버튼은 따로 소리를 냄)
   document.addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right'].includes(b.id)) window.Sound.play('tap');
+    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right', 'btn-talk'].includes(b.id)) window.Sound.play('tap');
   });
 
   document.querySelectorAll('.reset-open').forEach(btn => btn.addEventListener('click', () => {
@@ -210,6 +210,7 @@
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
     $('result').classList.add('hidden');
+    $('screen-card').classList.remove('res');
     cardEl.classList.remove('hidden');
     updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
     if (view() === window.RPG) {
@@ -231,7 +232,7 @@
       return;
     }
     const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
-    $('seek').innerHTML = `<b>!</b> ${who}` + (state.index <= 1 ? '<small>지도를 누르거나 방향키로 움직여요</small>' : '');
+    $('seek').innerHTML = `<b>!</b> ${who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
     $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
   }
@@ -239,6 +240,7 @@
   function showDialog(card) {
     $('dpad').classList.add('hidden');
     $('seek').classList.add('hidden');
+    hideSay();
     cardEl.classList.remove('hidden');
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
@@ -254,6 +256,28 @@
     cardEl.querySelector('.choices').classList.remove('hidden');
     cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
   }
+
+  // 💬 말 걸기: 가까이 있는 사람이 생기면 버튼이 나타난다 (키보드는 스페이스·엔터)
+  window.RPG.onNear(n => {
+    $('btn-talk').classList.toggle('hidden', !n);
+    if (n) $('btn-talk').textContent = n.kind === 'target' ? '💬 말 걸기' : `💬 ${n.name}에게 말 걸기`;
+  });
+  $('btn-talk').addEventListener('click', () => window.RPG.talk());
+  // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
+  let sayTimer = null;
+  function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); }
+  window.RPG.onSay((name, text) => {
+    $('say').innerHTML = `<b></b><span></span>`;
+    $('say').querySelector('b').textContent = name;
+    $('say').querySelector('span').textContent = text;
+    $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
+    clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, 4000);
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && !e.target.closest('button, input, textarea, select, a')) {
+      e.preventDefault(); window.RPG.talk();
+    }
+  });
 
   // 방향키 (화면 버튼, 키보드 화살표)
   document.querySelectorAll('#dpad button').forEach(btn => {
@@ -294,6 +318,8 @@
 
   function showResult(res) {
     $('screen-card').classList.remove('acting');
+    if (view() === window.RPG) $('dpad').classList.remove('hidden');
+    $('screen-card').classList.add('res');   // 결과를 보는 동안에도 섬을 걸어 다닐 수 있다
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();

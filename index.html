@@ -29,7 +29,6 @@
         <div class="card-meta"><span class="card-speaker">모험가 등록</span></div>
         <label>학번 <input id="input-id" inputmode="numeric" maxlength="10" required placeholder="예: 20315"></label>
         <label>이름 <input id="input-name" maxlength="20" required placeholder="예: 홍길동"></label>
-        <p class="hint">학번과 이름은 이 기기에 저장되지 않아요. 이어서 할 때도 다시 입력해 주세요.</p>
         <p id="reset-done" class="hint reset-done hidden" role="status">기록을 모두 지웠어요. 학번과 이름을 넣고 처음부터 시작하세요.</p>
         <button type="submit" id="btn-start" class="btn primary title-start">모험 시작</button>
         <button type="button" id="btn-reset" class="btn link reset-open hidden">처음부터 다시 하기</button>
@@ -66,6 +65,8 @@
         <div class="map-wrap">
           <canvas id="scene-rpg" class="hidden" aria-label="섬 지도"></canvas>
           <p id="seek" class="seek hidden" role="status"></p>
+          <p id="say" class="say hidden" role="status"></p>
+          <button type="button" id="btn-talk" class="talk-btn hidden">💬 말 걸기</button>
           <div id="dpad" class="dpad hidden" aria-label="방향키">
             <button type="button" data-d="up" aria-label="위로">▲</button>
             <button type="button" data-d="left" aria-label="왼쪽으로">◀</button>
