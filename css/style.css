@@ -365,7 +365,7 @@ p { margin: 0; }
   padding: 12px 12px 12px 30px; position: relative; min-height: 48px;
 }
 .rpg-box .btn.choice::before {
-  content: '▶'; position: absolute; left: 10px; top: 13px; font-size: .8rem; color: #c9d3e0;
+  content: '▶'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); line-height: 1; font-size: .8rem; color: #c9d3e0;
 }
 .rpg-box .btn.choice:hover:not(:disabled) { background: #f2f6fb; border-color: #c9d3e0; }
 .rpg-box .btn.choice.picked:disabled { background: #e8f3ff; border-color: var(--accent); color: var(--accent-ink); }
