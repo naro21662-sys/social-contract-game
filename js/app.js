@@ -226,14 +226,8 @@
     clearInterval(typer);
     cardEl.classList.add('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
-    if (window.RPG.arriving(card.id)) {   // 상대가 나에게 다가오는 장면: 방향키 없이 지켜본다
-      $('seek').innerHTML = `<b>!</b> 누군가 내 오두막으로 다가와요…`;
-      $('seek').classList.remove('hidden');
-      $('dpad').classList.add('hidden');
-      return;
-    }
     const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
-    $('seek').innerHTML = `<b>!</b> ${who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
+    $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
     $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
   }

@@ -399,8 +399,8 @@ window.RPG = (function () {
   const crowdEmo = (g) => CROWD.forEach(([x, y], i) => { const e = g(i); if (e) emo(x * T, y * T, e); });
   // npc: ❗ 가 뜨는 곳, stand: 대화할 때 내가 서는 곳, face: 그때 바라보는 방향
   const SPOTS = {
-    // come: 내가 찾아가는 대신 상대가 이 길을 따라 나에게 걸어온다 (나는 내 오두막 앞에 있음)
-    h1: { npc: [3.3, 4], stand: [2, 4], face: 'right', come: [[10.6, 3.2], [4.4, 3.2], [3.3, 4]] },
+    // knock: 상대가 내 오두막 문을 두드리며 기다린다. 내가 다가가면 돌아서서 옆으로 비켜 선다(3.3, 4)
+    h1: { npc: [2.4, 4], stand: [2, 4], face: 'right', knock: [3.3, 4] },
     h2: { npc: [5, 3], stand: [4, 3], face: 'right' },
     h3: { npc: [7, 1.2], stand: [7, 2.6], face: 'up' },
     h4: { npc: [7, 4], stand: [5.5, 4], face: 'right' },
@@ -413,7 +413,7 @@ window.RPG = (function () {
     h11: { npc: [6, 3], stand: [5.2, 3.6], face: 'right' },
     h12: { npc: [3, 5.2], stand: [3, 4.2], face: 'down' }
   };
-  const SPAWN = { hobbes: [2, 4] };   // 처음엔 내 오두막 문 앞
+  const SPAWN = { hobbes: [7, 6] };   // 처음엔 마을 아래쪽 (내 오두막에서 조금 떨어진 곳)
 
   // ---------- 섬 주민과 동물 (마을 밖을 돌아다닌다. 주민은 💬를 누르면 한마디. 대사는 data/cards.js 의 TALK) ----------
   // at: 사는 곳(칸). 그 근처 roam 칸 안에서 천천히 걸어 다닌다
@@ -709,7 +709,16 @@ window.RPG = (function () {
     when('chaos', () => bigFire(1, 5));
     when('field-lost', () => { if (!has('thief')) chara(7 * T, 4 * T, { look: THIEF, dir: 'left', spear: 1 }); });
     when('thief', () => chara(7 * T, 4 * T, { look: THIEF, dir: 'left', bag: 1 }));
-    when('stranger', () => { const a = arrivePos(); chara((a ? a.x : 3.3) * T, (a ? a.y : 4) * T, { look: STR, dir: a ? a.dir : 'left', walk: a && a.walk }); });
+    when('stranger', () => {
+      if (target && target.knock && !knockOff) {   // 문 앞에서 똑똑 두드리며 기다린다
+        const knock = tick(900) % 3 !== 2;
+        chara(2.4 * T + shake(knock), 4 * T, { look: STR, dir: 'up', raise: knock && tick(150) % 2 });
+        return;
+      }
+      // 내가 다가오면 돌아서서 옆으로 비켜 선다
+      const k = knockOff ? Math.min(1, (performance.now() - knockOff) / 500) : 1;
+      chara((2.4 + 0.9 * k) * T, 4 * T, { look: STR, dir: k < 1 ? 'right' : 'left', walk: k < 1 });
+    });
     when('neighbor', () => chara(5 * T, 3 * T, { look: NB, dir: 'left', bow: 1 }));
     when('deer', () => deer(8 * T, 2 * T, true));
     when('betrayed', () => chara(9.4 * T, 5.6 * T, { look: NB, dir: 'right', meat: 1 }));
@@ -733,23 +742,10 @@ window.RPG = (function () {
   // ---------- 걸어 다니기 ----------
   // 플레이어 위치(점 단위, 16×16 인물의 왼쪽 위), 가는 길, 누르고 있는 방향
   const me = { x: 7 * T, y: 6 * T, dir: 'up', walk: false, path: [], hold: null, autoTalk: null };
-  // 상대가 나에게 걸어오는 중 (mode 'arrive')
-  let arrive = null;      // { pts, t0, dur }
-  function arrivePos() {
-    if (!arrive) return null;
-    const pts = arrive.pts, lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-    let d = Math.min(1, (performance.now() - arrive.t0) / arrive.dur) * lens.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < lens.length; i++) {
-      if (d <= lens[i] || i === lens.length - 1) {
-        const k = Math.min(1, d / lens[i]), a = pts[i], b = pts[i + 1];
-        const dx = b[0] - a[0], dy = b[1] - a[1];
-        return { x: a[0] + dx * k, y: a[1] + dy * k, walk: k < 1, dir: Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down') };
-      }
-      d -= lens[i];
-    }
-  }
+  let knockOff = 0;       // 문 두드리던 사람이 돌아선 때
+  const npcAt = () => target.knock && knockOff ? target.knock : target.npc;   // ❗ 인물이 지금 서 있는 곳
   // idle: 멈춤, free: 자유롭게 걷기(찾아갈 사람 없음), explore: 자유롭게 걷기(❗ 인물 있음),
-  // approach: 💬를 눌러 대화 자리로 가는 중, talk: 대화 중, act: 선택 동작, arrive: 상대가 걸어오는 중
+  // approach: 💬를 눌러 대화 자리로 가는 중, talk: 대화 중, act: 선택 동작
   let mode = 'idle';
   const canMove = () => mode === 'free' || mode === 'explore';
   // 가까이 있어서 말을 걸 수 있는 상대: 'target'(❗ 인물) 또는 주민
@@ -757,12 +753,13 @@ window.RPG = (function () {
   function setNear(n) {
     if (n === near) return;
     near = n;
+    if (n === 'target' && target.knock && !knockOff) knockOff = performance.now();   // 내가 다가오면 문 두드리던 사람이 돌아선다
     if (onNear) onNear(!n ? null : n === 'target' ? { kind: 'target' } : { kind: 'folk', name: talkOf(n).name });
   }
   function findNear() {
     if (!canMove()) return null;
     if (mode === 'explore' && target) {
-      const [nx, ny] = target.npc, [sx, sy] = target.stand;
+      const [nx, ny] = npcAt(), [sx, sy] = target.stand;
       if (Math.hypot(me.x - nx * T, me.y - ny * T) < 1.6 * T || Math.hypot(me.x - sx * T, me.y - sy * T) < 0.8 * T) return 'target';
     }
     return folk().find(v => Math.hypot(me.x - v.x * T, me.y - v.y * T) < 1.5 * T) || null;
@@ -850,11 +847,6 @@ window.RPG = (function () {
     const [gx, gy] = camGoal(), k = camSnap ? 1 : Math.min(1, dt * 5);
     camX += (gx - camX) * k; camY += (gy - camY) * k; camSnap = false;
     moveFolk(dt);
-    if (mode === 'arrive' && performance.now() - arrive.t0 >= arrive.dur) {
-      const cb = target.cb; arrive = null; me.dir = target.face; mode = 'talk';
-      if (window.Sound) window.Sound.play('talk');
-      setTimeout(cb, 300);
-    }
     const wasWalking = me.walk;
     me.walk = false;
     if (!canMove() && mode !== 'approach') { setNear(null); return; }
@@ -997,7 +989,7 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
     // 찾아갈 사람 ❗, 대화 중인 사람 …
     if (target && !act) {
-      const [nx, ny] = target.npc;
+      const [nx, ny] = npcAt();
       if (mode === 'explore' || mode === 'approach') emo(nx * T, ny * T - (tick(250) % 2), '!');
       else if (mode === 'talk') emo(nx * T, ny * T, '...');
       // ❗ 인물이 화면 밖에 있으면 화면 가장자리에 그쪽을 가리키는 노란 화살표
@@ -1064,7 +1056,7 @@ window.RPG = (function () {
         const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * VH + camY;
         me.hold = null; me.autoTalk = null;
         const v = folk().find(f => Math.hypot(px - (f.x + 0.5) * T, py - (f.y + 0.5) * T) < T);
-        if (mode === 'explore' && target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {
+        if (mode === 'explore' && target && Math.hypot(px - (npcAt()[0] + 0.5) * T, py - (npcAt()[1] + 0.5) * T) < 1.6 * T) {
           me.path = findPath(Math.round(target.stand[0]), Math.round(target.stand[1])); me.autoTalk = 'target';
         } else if (v) {   // 주민 옆 칸 중 나와 가까운 곳으로
           const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [Math.round(v.x) + dx, Math.round(v.y) + dy]).filter(([x, y]) => !blocked(x, y));
@@ -1095,12 +1087,7 @@ window.RPG = (function () {
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
       me.path = []; me.hold = null; me.autoTalk = null;
-      if (s.come) {   // 상대가 걸어온다: 나는 오두막 앞에서 그쪽을 바라본다
-        const len = s.come.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - s.come[i][0], p[1] - s.come[i][1]), 0);
-        me.x = s.stand[0] * T; me.y = s.stand[1] * T; me.dir = s.face;
-        arrive = { pts: s.come, t0: performance.now(), dur: len / 2.5 * 1000 };
-        mode = 'arrive'; return;
-      }
+      knockOff = 0;
       mode = 'explore';
     },
     exploring() { return canMove(); },
@@ -1110,8 +1097,6 @@ window.RPG = (function () {
     onNear(fn) { onNear = fn; },
     // 주민이 한마디 할 때: fn(이름, 말)
     onSay(fn) { onSay = fn; },
-    // 이 카드는 상대가 나에게 걸어오는지 (찾아갈 필요 없음)
-    arriving(cardId) { return !!(SPOTS[cardId] && SPOTS[cardId].come); },
     // 방향키 (누르고 있는 동안 이동)
     // 조이스틱·화살표: (x, y) 방향으로 움직임. 크기 1이 가장 빠름. (0, 0)이면 멈춤
     stick(x, y) {
@@ -1128,6 +1113,6 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
-    stop() { mode = 'idle'; target = null; arrive = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
+    stop() { mode = 'idle'; target = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
   };
 })();
