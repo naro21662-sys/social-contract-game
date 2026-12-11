@@ -114,6 +114,7 @@ p { margin: 0; }
 /* ===== 플레이 화면 ===== */
 .screen.play { gap: 12px; padding-top: 16px; }
 .progress-row .progress { flex: 1; text-align: center; color: var(--muted); font-size: .875rem; font-weight: 500; }
+.progress-spacer { width: 72px; flex: none; }   /* ← 지도 버튼과 같은 너비로 가운데 맞춤 */
 
 /* 도트 그림 섬 */
 .scene { position: relative; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface); }
@@ -124,18 +125,20 @@ p { margin: 0; }
 #scene-rpg { aspect-ratio: 160 / 172; touch-action: none; cursor: pointer; }
 .map-wrap { position: relative; }
 /* 지도 위 반투명 방향키 (왼쪽 아래). 버튼 사이 빈칸은 지도를 누를 수 있게 통과 */
+/* 지도 오른쪽 아래 반투명 조이스틱: 가운데 손잡이를 끌면 그 방향으로(대각선 포함) 움직인다 */
 .dpad {
-  position: absolute; left: 8px; bottom: 8px; width: 96px; height: 96px;
-  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1px; touch-action: none; pointer-events: none;
+  position: absolute; right: 10px; bottom: 10px; width: 104px; height: 104px; border-radius: 50%;
+  background: rgba(20, 22, 40, .35); border: 2px solid rgba(255, 255, 255, .55); touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .dpad.hidden { display: none; }
-.dpad button {
-  pointer-events: auto; font: 700 .8rem 'Galmuri11', sans-serif; color: #fff; border: 2px solid rgba(255,255,255,.7); border-radius: 7px;
-  background: rgba(20, 22, 40, .45); padding: 0; user-select: none; -webkit-user-select: none; touch-action: none;
+.stick-knob {
+  position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%;
+  background: rgba(255, 255, 255, .5); border: 2px solid rgba(255, 255, 255, .8); box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+  pointer-events: none;
 }
-.dpad button:active { background: rgba(255, 212, 59, .85); color: #26233a; }
-.dpad [data-d=up] { grid-area: 1 / 2; } .dpad [data-d=left] { grid-area: 2 / 1; }
-.dpad [data-d=right] { grid-area: 2 / 3; } .dpad [data-d=down] { grid-area: 3 / 2; }
+.dpad.on { background: rgba(20, 22, 40, .45); }
+.dpad.on .stick-knob { background: rgba(255, 212, 59, .7); }
 /* 지도 위 목표 한 줄 */
 .seek {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 16px);
@@ -147,7 +150,7 @@ p { margin: 0; }
 .seek.hidden { display: none; }
 /* 💬 말 걸기 버튼 (지도 오른쪽 아래) */
 .talk-btn {
-  position: absolute; right: 8px; bottom: 8px; padding: 9px 13px; border: 3px solid #26233a; border-radius: 8px;
+  position: absolute; left: 8px; bottom: 8px; padding: 9px 13px; border: 3px solid #26233a; border-radius: 8px;
   background: #ffd43b; color: #26233a; font: 700 .85rem 'Galmuri11', sans-serif; box-shadow: 0 3px 0 #26233a;
   animation: talk-pop .25s ease-out; touch-action: manipulation;
 }
@@ -553,6 +556,12 @@ body.on-night { background: #141a33; }
   }
   #screen-card.acting #card { display: none; }
   /* 대화창은 낮고 넓게: 지도 속 인물이 가려지지 않도록 */
+  /* 대화·결과 창은 반투명하게: 뒤의 지도가 비쳐 보인다 */
+  #screen-card #card, #screen-card #result {
+    background: rgba(255, 255, 255, .84); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6), inset 0 0 0 5px rgba(201, 211, 224, .7), 0 3px 0 #26233a;
+  }
+  #screen-card .gauge-why { background: rgba(247, 248, 250, .7); }
   #screen-card #card { padding: 14px 18px 10px; gap: 6px; overflow: visible; }   /* 말하는 사람 이름표가 위로 튀어나와 있어 잘리지 않게 */
   #screen-card .rpg-box .card-text { min-height: 0; }
   #screen-card .rpg-menu { padding-top: 6px; }
@@ -568,9 +577,9 @@ body.on-night { background: #141a33; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card #result p { font-size: 1.05rem; }
-  #screen-card .dpad { width: 120px; height: 120px; left: 14px; bottom: 14px; }
+  #screen-card .dpad { width: 150px; height: 150px; right: 18px; bottom: 18px; }
   #screen-card.res .dpad, #screen-card.res .talk-btn { display: none; }   /* 결과 창이 지도를 덮는 동안은 숨김 */
-  #screen-card .talk-btn { right: 14px; bottom: 14px; font-size: 1rem; padding: 12px 18px; }
+  #screen-card .talk-btn { left: 14px; bottom: 14px; font-size: 1rem; padding: 12px 18px; }
   #screen-card .say { font-size: 1rem; max-width: min(640px, calc(100% - 16px)); }
 
   /* 시작 화면: 왼쪽 그림·제목, 오른쪽 등록 상자 */

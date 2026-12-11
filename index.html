@@ -56,7 +56,7 @@
       <div class="row-between progress-row">
         <button class="btn small ghost" type="button" id="btn-card-map">← 지도</button>
         <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
-        <button class="btn small ghost dex-open" type="button">원전 <span class="dex-count"></span></button>
+        <span class="progress-spacer" aria-hidden="true"></span>
       </div>
 
       <!-- 도트 그림 섬 (선택에 따라 바뀜) -->
@@ -67,12 +67,7 @@
           <p id="seek" class="seek hidden" role="status"></p>
           <p id="say" class="say hidden" role="status"></p>
           <button type="button" id="btn-talk" class="talk-btn hidden">💬 말 걸기</button>
-          <div id="dpad" class="dpad hidden" aria-label="방향키">
-            <button type="button" data-d="up" aria-label="위로">▲</button>
-            <button type="button" data-d="left" aria-label="왼쪽으로">◀</button>
-            <button type="button" data-d="right" aria-label="오른쪽으로">▶</button>
-            <button type="button" data-d="down" aria-label="아래로">▼</button>
-          </div>
+          <div id="dpad" class="dpad hidden" aria-label="이동 조이스틱 (끌어서 움직여요)"><span class="stick-knob"></span></div>
         </div>
         <button type="button" class="gauge" id="gauge" aria-describedby="gauge-help">
           <span class="gauge-name" id="gauge-name"></span>

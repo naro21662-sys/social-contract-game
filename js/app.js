@@ -280,14 +280,30 @@
   });
 
   // 방향키 (화면 버튼, 키보드 화살표)
-  document.querySelectorAll('#dpad button').forEach(btn => {
-    const d = btn.dataset.d;
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); window.RPG.press(d); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => window.RPG.release(d)));
-  });
-  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-  document.addEventListener('keydown', e => { if (KEYS[e.key] && window.RPG.exploring()) { e.preventDefault(); window.RPG.press(KEYS[e.key]); } });
-  document.addEventListener('keyup', e => { if (KEYS[e.key]) window.RPG.release(KEYS[e.key]); });
+  // 조이스틱: 손잡이를 끈 방향·거리만큼 움직인다 (가운데에서 멀수록 빠르게)
+  {
+    const pad = $('dpad'), knob = pad.querySelector('.stick-knob');
+    let pid = null;
+    const move = e => {
+      const r = pad.getBoundingClientRect(), max = r.width / 2 - knob.offsetWidth / 2;
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (d > max) { dx *= max / d; dy *= max / d; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      window.RPG.stick(dx / max, dy / max);
+    };
+    const end = () => { pid = null; pad.classList.remove('on'); knob.style.transform = ''; window.RPG.stick(0, 0); };
+    pad.addEventListener('pointerdown', e => { e.preventDefault(); pid = e.pointerId; pad.setPointerCapture(pid); pad.classList.add('on'); move(e); });
+    pad.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => pad.addEventListener(ev, e => { if (e.pointerId === pid) end(); }));
+  }
+  // 키보드 화살표 (두 개를 함께 누르면 대각선)
+  const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  const held = new Set();
+  const keyStick = () => { let x = 0, y = 0; held.forEach(k => { x += KEYS[k][0]; y += KEYS[k][1]; }); window.RPG.stick(x, y); };
+  document.addEventListener('keydown', e => { if (KEYS[e.key] && window.RPG.exploring()) { e.preventDefault(); held.add(e.key); keyStick(); } });
+  document.addEventListener('keyup', e => { if (KEYS[e.key]) { held.delete(e.key); keyStick(); } });
+  window.addEventListener('blur', () => { held.clear(); window.RPG.stick(0, 0); });
 
   $('btn-left').addEventListener('click', () => pick('left'));
   $('btn-right').addEventListener('click', () => pick('right'));

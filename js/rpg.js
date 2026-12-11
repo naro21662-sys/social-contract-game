@@ -1,7 +1,7 @@
 // 위에서 내려다보는 RPG 지도 장면 (지금은 홉스 섬)
 // 위쪽 하늘 띠(32점) + 가로 10칸 × 세로 8칸 지도, 한 칸은 16점.
 // 학생은 지도를 누르거나 방향키로 섬을 자유롭게 걸어 다니며, ❗ 표시가 뜬 사람에게 다가가 💬(말 걸기)를 눌러 대화(카드)를 한다.
-// 섬은 마을(가로 10칸) 양옆으로 숲·연못·바닷가가 이어진 가로 30칸 지도이고, 화면(카메라)이 캐릭터를 따라 움직인다.
+// 섬은 바다로 둘러싸인 둥근 섬(가로 34칸 × 세로 24칸)이고, 이야기 무대인 마을은 남쪽 바닷가에 있다. 화면(카메라)이 캐릭터를 따라 움직인다.
 // 카드의 show(이 카드에 나오는 인물)와 set(선택 후 섬에 남는 변화)에 따라 지도가 바뀌고,
 // 선택지를 누르면 ACTS 의 짧은 동작이 재생된다.
 window.RPG = (function () {
@@ -15,7 +15,7 @@ window.RPG = (function () {
   let curA = 1;
   // 넓은 화면(가로)에서는 그림판을 옆으로 늘리고 양옆을 숲·바다 풍경으로 채운다
   let CW = 160;            // 그림판 너비(점)
-  let camX = 0, camSnap = true;   // 화면(카메라)의 왼쪽 끝 x. 마을 왼쪽 끝이 0
+  let camX = 0, camY = 0, camSnap = true;   // 화면(카메라)의 왼쪽 위 (점). 마을 왼쪽 위가 (0, 0)
 
   // ---------- 기본 도구 ----------
   function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -154,61 +154,103 @@ window.RPG = (function () {
   }
 
   // ---------- 지도 타일 ----------
-  // 칸 글자: T 숲, g 풀, o 꽃밭, p 흙길, r 바위, s 모래, w 물. x0: 첫 글자의 칸 번호 (마을 왼쪽 끝이 0)
-  //            서쪽 숲·연못          마을(이야기 무대)        동쪽 풀밭·바닷가
-  const MAPS = {
-    hobbes: { x0: -10, rows: [
-      'TTTTTTTTTT' + 'TTTTTTTTTT' + 'TTTTTTTTTT',
-      'TTTggggTTT' + 'TggggggrgT' + 'TTTgggTTTT',
-      'TTgggwwgTT' + 'TgggoggggT' + 'TTggggggTT',
-      'TggrgwwggT' + 'TggggggggT' + 'TTgggrggoT',
-      'Tggggggggg' + 'ggpppggggg' + 'ggggggggTT',
-      'TTggoggggg' + 'ggggpggggg' + 'gggogggogT',
-      'ssssssssss' + 'ssssssssss' + 'ssssssssss',
-      'wwwwwwwwww' + 'wwwwwwwwww' + 'wwwwwwwwww'] }
-  };
+  // 칸 글자: T 나무, g 풀, o 꽃밭, p 흙길, r 바위, s 모래, w 물. 칸 번호는 마을 왼쪽 위가 (0, 0)
+  // 섬은 바다로 둘러싸인 둥근 섬이고, 이야기 무대인 마을(가로 10칸 × 세로 8칸)은 섬 남쪽 바닷가에 있다.
+  const VILLAGE = [
+    'TTTTgggTTT',
+    'TggggggrgT',
+    'TgggoggggT',
+    'TggggggggT',
+    'ggpppggggg',
+    'ggggpggggg',
+    'ssssssssss',
+    'wwwwwwwwww'];
+  function makeIsland() {
+    const x0 = -12, y0 = -14, cols = 34, rows = 24, cx = 4.5, cy = -3.3, rx = 15.2, ry = 9.8;
+    const g = [];
+    for (let j = 0; j < rows; j++) {
+      const row = [];
+      for (let i = 0; i < cols; i++) {
+        const x = x0 + i, y = y0 + j, a = Math.atan2(y - cy, x - cx);
+        const wob = 1 + 0.06 * Math.sin(a * 3 + 1.3) + 0.04 * Math.sin(a * 5 + 0.4);
+        const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2) / wob;
+        row.push(d > 1 ? 'w' : d > 0.88 ? 's' : 'g');
+      }
+      g.push(row);
+    }
+    const put = (x, y, ch, only) => { const r = g[y - y0]; if (r && r[x - x0] !== undefined && (!only || only.includes(r[x - x0]))) r[x - x0] = ch; };
+    const blob = (cx2, cy2, rx2, ry2, ch, only = 'g') => {
+      for (let y = Math.floor(cy2 - ry2); y <= Math.ceil(cy2 + ry2); y++) for (let x = Math.floor(cx2 - rx2); x <= Math.ceil(cx2 + rx2); x++)
+        if (((x - cx2) / rx2) ** 2 + ((y - cy2) / ry2) ** 2 <= 1) put(x, y, ch, only);
+    };
+    // 숲
+    blob(-4.5, -8, 4.6, 3.2, 'T'); blob(13.5, -8, 4.6, 3, 'T'); blob(4.5, -11.2, 3.5, 1.6, 'T');
+    blob(-9, -2, 1.6, 2.2, 'T'); blob(16.5, 0.5, 1.8, 1.4, 'T');
+    [[1, -4], [8, -5], [-1, 1], [11, 2], [6, -8], [-7, 2], [17, -3]].forEach(([x, y]) => put(x, y, 'T', 'g'));
+    // 연못, 바위, 꽃밭
+    blob(-3, -2, 2.3, 1.6, 'w');
+    [[11, -3], [12, -2], [1, -7], [18, -1], [-8, -5], [3, -2]].forEach(([x, y]) => put(x, y, 'r', 'g'));
+    blob(8, -3, 1.6, 0.8, 'o'); blob(-5, 2, 1.2, 0.8, 'o'); blob(14, -4, 1, 0.8, 'o'); blob(4.5, -6, 1.2, 0.6, 'o');
+    // 마을
+    VILLAGE.forEach((r, y) => [...r].forEach((ch, x) => put(x, y, ch)));
+    return { x0, y0, rows: g.map(r => r.join('')) };
+  }
+  const MAPS = { hobbes: makeIsland() };
   const curMap = () => MAPS[scene.island] || MAPS.hobbes;
-  const worldX = map => [map.x0 * T, (map.x0 + map.rows[0].length) * T];   // 지도 왼쪽·오른쪽 끝(점)
-  function ground(ch, x, y) {
-    const n = (((x / T) * 7 + (y / T) * 13) % 6 + 6) % 6;
+  // 지도 왼쪽·오른쪽·위·아래 끝(점)
+  const worldBox = map => [map.x0 * T, (map.x0 + map.rows[0].length) * T, map.y0 * T, (map.y0 + map.rows.length) * T];
+  function cellAt(map, tx, ty) {
+    const row = map.rows[ty - map.y0];
+    return row && row[tx - map.x0] || 'w';   // 지도 밖은 바다
+  }
+  const isLand = ch => ch !== 'w';
+  function ground(map, ch, tx, ty) {
+    const x = tx * T, y = ty * T;
+    const n = ((tx * 7 + ty * 13) % 6 + 6) % 6;
     if (ch === 'w') {
       R(x, y, T, T, '#3d7fd6');
       const o = tick(500) % 2;
       R(x + 2 + o * 2, y + 5, 5, 1, '#7fb6f0'); R(x + 9 - o * 2, y + 11, 5, 1, '#7fb6f0');
+      // 땅과 닿은 쪽에 하얀 물거품
+      const f = '#e8f4ff';
+      if (isLand(cellAt(map, tx, ty - 1))) R(x, y, T, 2, f);
+      if (isLand(cellAt(map, tx, ty + 1))) R(x, y + 14, T, 2, f);
+      if (isLand(cellAt(map, tx - 1, ty))) R(x, y, 2, T, f);
+      if (isLand(cellAt(map, tx + 1, ty))) R(x + 14, y, 2, T, f);
       return;
     }
-    if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); R(x, y + 14, T, 2, '#e8f4ff'); return; }
+    if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); return; }
     if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
     tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
   }
-  // 지도의 한 칸. 지도 밖(양옆)은 가장자리 칸을 이어서 숲·모래·바다로 채운다 (걸어갈 수 없음)
-  function cellAt(map, tx, ty) {
-    if (ty < 0 || ty >= ROWS) return ty < 0 ? 'sky' : 'w';
-    const row = map.rows[ty], i = tx - map.x0;
-    if (i >= 0 && i < row.length) return row[i];
-    const edge = i < 0 ? row[0] : row[row.length - 1];
-    return edge === 's' || edge === 'w' ? edge : 'T';
-  }
-  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1];   // 화면에 보이는 칸 범위
+  // 화면에 보이는 칸 범위
+  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + H) / T) + 2];
   function drawGround(map) {
-    const [a, b] = viewTiles();
-    for (let ty = 0; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) ground(cellAt(map, tx, ty), tx * T, ty * T);
+    const [a, b, c, d] = viewTiles();
+    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty);
   }
-  // 숲: 그림 팩의 '이어지는 숲' 타일(9조각)을 써서 나무들이 한 덩어리 숲처럼 보이게 한다
-  //   6 7 8 / 18 19 20 / 30 31 32 = 왼위 위 오위 / 왼 가운데 오 / 왼아래 아래 오아래
+  // 나무: 한 그루씩 서 있는 나무(직접 그린 도트)를 칸마다 심는다. 잎이 넓어 옆 나무와 맞닿고,
+  // 아래 줄 나무가 위 줄 나무 밑동을 덮어 빽빽한 숲이 된다. G 잎, l 밝은 잎, d 그늘, T 줄기
+  const PINE = [
+    '.......G........', '......GlG.......', '.....GGlGG......', '....GGllGGG.....', '.....GGlGG......',
+    '....GGllGGGG....', '...GGlllGGGGG...', '..GGGllGGGGGd...', '....GGlGGGGd....', '...GGllGGGGGdd..',
+    '..GGlllGGGGGGdd.', '.GGGllGGGGGGGddd', '..ddGGGGGGGGddd.', '....ddddddddd...', '.......TT.......', '.......TT.......'];
+  const OAK = [
+    '................', '.....GGGGGG.....', '...GGlllGGGGG...', '..GGllllGGGGGd..', '.GGlllGGGGGGGdd.',
+    '.GGllGGGGGGGGdd.', 'GGGlGGGGGGGGGddd', 'GGGGGGGGGGGGdddd', 'GGGGGGGGGGGddddd', '.GGGGGGGGGdddddd.'.slice(0, 16),
+    '..dGGGGGGddddd..', '...ddddddddddd..', '.......TT.......', '.......TT.......', '......TTTT......', '................'];
+  const TREE_PAL = [{ G: '#2f7a3e', l: '#5fae4e', d: '#1f5130', T: '#6b4226' }, { G: '#3a8a3a', l: '#7cc25a', d: '#245e2c', T: '#6b4226' },
+    { G: '#c98a2a', l: '#f0bf4a', d: '#8f5a1e', T: '#6b4226' }];
   function drawTrees(map) {
-    const [a, b] = viewTiles();
-    // 숲 칸인지: 맨 윗줄 숲은 한 줄 더 위(하늘 띠)까지 솟아 깊은 숲처럼 보이게 한다
-    const cell = (tx, ty) => ty === -1 ? (cellAt(map, tx, 0) === 'T' ? 'T' : '.') : ty < -1 ? '.' : cellAt(map, tx, ty);
-    const F = (tx, ty) => cell(tx, ty) === 'T';
-    for (let ty = -1; ty < ROWS; ty++) for (let tx = a; tx < b; tx++) {
-      const ch = cell(tx, ty), x = tx * T, y = ty * T;
-      if (ch === 'r') { ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1); continue; }
+    const [a, b, c, d] = viewTiles();
+    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) {
+      const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
+      if (ch === 'r') { add(y + 12, () => ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1)); continue; }
       if (ch !== 'T') continue;
-      const up = F(tx, ty - 1), dn = F(tx, ty + 1), lf = F(tx - 1, ty), rt = F(tx + 1, ty);
-      const col = lf && rt ? 1 : !lf && rt ? 0 : lf && !rt ? 2 : 1;
-      const row = up && dn ? 1 : !up && dn ? 0 : up && !dn ? 2 : 1;
-      tile('town', [6, 18, 30][row] + col, x, y);
+      const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+      const oak = h % 5 === 0, pal = TREE_PAL[h % 11 === 0 ? 2 : (h >>> 4) % 2], flip = (h >>> 8) % 2 === 1;
+      const img = sprite(oak ? 'oak' : 'pine', oak ? OAK : PINE, pal, flip);
+      add(y + 13, () => ctx.drawImage(img, x - 1, y - 6));
     }
   }
 
@@ -372,29 +414,84 @@ window.RPG = (function () {
   };
   const SPAWN = { hobbes: [2, 4] };   // 처음엔 내 오두막 문 앞
 
-  // ---------- 섬 주민 (마을 밖에 서 있고, 💬를 누르면 한마디. 대사는 data/cards.js 의 TALK) ----------
+  // ---------- 섬 주민과 동물 (마을 밖을 돌아다닌다. 주민은 💬를 누르면 한마디. 대사는 data/cards.js 의 TALK) ----------
+  // at: 사는 곳(칸). 그 근처 roam 칸 안에서 천천히 걸어 다닌다
   const FOLK = {
     hobbes: [
-      { id: 'fisher', at: [-6, 3], dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
-      { id: 'woodcutter', at: [-5, 1], dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
-      { id: 'grandma', at: [14, 2], dir: 'down', look: look('#d8d4cc', '#8064a2') },
-      { id: 'child', at: [17, 5], dir: 'left', look: look('#2a2328', '#f79646') }
-    ]
+      { id: 'fisher', at: [-5, -2], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
+      { id: 'woodcutter', at: [-2, -5], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
+      { id: 'grandma', at: [14, -2], roam: 2, dir: 'down', look: look('#d8d4cc', '#8064a2') },
+      { id: 'child', at: [13, 4], roam: 2, dir: 'left', look: look('#2a2328', '#f79646') }
+    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
+  };
+  const ANIMALS = {
+    hobbes: [
+      { kind: 'deer', at: [16, -4], roam: 3 }, { kind: 'deer', at: [-7, 0], roam: 2 },
+      { kind: 'rabbit', at: [3, -4], roam: 3 }, { kind: 'rabbit', at: [9, -8], roam: 3 }, { kind: 'rabbit', at: [-2, 2], roam: 2 }
+    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
   };
   const folk = () => FOLK[scene.island] || [];
+  const animals = () => ANIMALS[scene.island] || [];
   function talkOf(v) {
     const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
     return d || { name: '주민', before: '…', after: '…' };
   }
   const dirTo = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
+  // 한 칸씩 걷고 잠깐 쉬기를 되풀이한다. away 가 있으면 그 점에서 멀어지는 쪽으로 달아난다
+  function roam(v, dt, speed, away) {
+    if (v.to) {
+      const dx = v.to[0] - v.x, dy = v.to[1] - v.y, d = Math.hypot(dx, dy), s = speed * dt;
+      v.walk = true;
+      if (d <= s) { v.x = v.to[0]; v.y = v.to[1]; v.to = null; v.wait = away ? 0 : 0.8 + Math.random() * 2.5; }
+      else { v.x += dx / d * s; v.y += dy / d * s; }
+      return;
+    }
+    v.walk = false;
+    v.wait -= dt;
+    if (v.wait > 0 && !away) return;
+    const [mx, my] = tileOf(me.x, me.y);
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [Math.round(v.x) + dx, Math.round(v.y) + dy])
+      .filter(([x, y]) => Math.abs(x - v.at[0]) <= v.roam + (away ? 2 : 0) && Math.abs(y - v.at[1]) <= v.roam + (away ? 2 : 0)
+        && !blocked(x, y, v) && !(x === mx && y === my));
+    if (away) opts.sort((a, b) => Math.hypot(b[0] - away[0], b[1] - away[1]) - Math.hypot(a[0] - away[0], a[1] - away[1]));
+    const pick = away ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
+    if (!pick || (away && Math.hypot(pick[0] - away[0], pick[1] - away[1]) <= Math.hypot(v.x - away[0], v.y - away[1]))) { v.wait = 0.5; return; }
+    v.dir = dirTo([v.x, v.y], pick);
+    if (pick[0] !== Math.round(v.x)) v.side = pick[0] > v.x ? 'right' : 'left';
+    v.to = pick;
+  }
+  function moveFolk(dt) {
+    const now = performance.now(), p = [me.x / T, me.y / T];
+    folk().forEach(v => {
+      if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
+      roam(v, dt, 1.2);
+    });
+    animals().forEach(a => {
+      const scared = canMove() && Math.hypot(a.x - p[0], a.y - p[1]) < 2.4;
+      roam(a, dt, scared ? 4 : a.kind === 'rabbit' ? 1.6 : 1, scared ? p : null);
+    });
+  }
   function drawFolk() {
     const now = performance.now();
     folk().forEach(v => {
       const talking = v.until > now;
-      chara(v.at[0] * T, v.at[1] * T, { look: v.look, dir: talking ? v.face : v.dir });
-      if (talking) emo(v.at[0] * T, v.at[1] * T, '...');
+      chara(v.x * T, v.y * T, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk });
+      if (talking) emo(v.x * T, v.y * T, '...');
     });
-    if (scene.island === 'hobbes') { deer(18 * T, 3 * T, tick(2400) % 2); rabbit(-2 * T, 5 * T); }
+    animals().forEach(a => {
+      const px = a.x * T, py = a.y * T, left = a.side === 'left';
+      if (a.kind === 'deer') {
+        // 쉬는 동안에는 가끔 고개를 숙여 풀을 뜯는다
+        const graze = !a.walk && tick(900 + (a.at[0] & 3) * 130) % 3 === 0;
+        add(py + 14, () => {
+          ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3 + (a.walk ? tick(120) % 2 : 0));
+          if (graze) { const hx = left ? px + 1 : px + 10; R(hx, py + 4, 5, 4, '#6b9a4a'); R(hx, py + 8, 5, 3, '#a0703c'); }
+        });
+      } else {
+        const hop = a.walk ? Math.round(Math.abs(Math.sin(t / 90)) * 3) : 0;
+        add(py + 14, () => ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }, left), px + 3, py + 8 - hop));
+      }
+    });
   }
 
   // ---------- 선택 동작 ----------
@@ -667,7 +764,7 @@ window.RPG = (function () {
       const [nx, ny] = target.npc, [sx, sy] = target.stand;
       if (Math.hypot(me.x - nx * T, me.y - ny * T) < 1.6 * T || Math.hypot(me.x - sx * T, me.y - sy * T) < 0.8 * T) return 'target';
     }
-    return folk().find(v => Math.hypot(me.x - v.at[0] * T, me.y - v.at[1] * T) < 1.5 * T) || null;
+    return folk().find(v => Math.hypot(me.x - v.x * T, me.y - v.y * T) < 1.5 * T) || null;
   }
   // 💬 말 걸기
   function talk() {
@@ -676,31 +773,31 @@ window.RPG = (function () {
     me.hold = null; me.autoTalk = null;
     if (n === 'target') { mode = 'approach'; me.path = [[target.stand[0] * T, target.stand[1] * T]]; setNear(null); return true; }
     const line = talkOf(n), p = [me.x / T, me.y / T];
-    n.face = dirTo(n.at, p); n.until = performance.now() + 3500; me.dir = dirTo(p, n.at); me.path = [];
+    n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
     if (window.Sound) window.Sound.play('talk');
     if (onSay) onSay(line.name, has('leviathan') ? line.after : line.before);
     return true;
   }
   // 화면(카메라): 걷는 동안은 캐릭터를 따라가고, 대화·동작 중에는 마을을 가운데에 둔다
   function camGoal() {
-    const [wL, wR] = worldX(curMap());
-    if (CW >= wR - wL) return (wL + wR - CW) / 2;
-    let want = W / 2 - CW / 2;
+    const [wL, wR, wT, wB] = worldBox(curMap());
+    let gx = W / 2 - CW / 2, gy = 0;   // 마을이 화면에 꽉 차게
     if (canMove() || mode === 'approach') {
-      const c = me.x + 8, mid = camX + CW / 2, dz = Math.min(32, CW / 6);
-      want = c > mid + dz ? c - dz - CW / 2 : c < mid - dz ? c + dz - CW / 2 : camX;
+      const follow = (c, cam, size, dz) => c > cam + size / 2 + dz ? c - dz - size / 2 : c < cam + size / 2 - dz ? c + dz - size / 2 : cam;
+      gx = follow(me.x + 8, camX, CW, Math.min(32, CW / 6));
+      gy = follow(me.y + 8, camY, H, 20);
     }
-    return Math.max(wL, Math.min(wR - CW, want));
+    const clamp = (v, a, b) => b < a ? (a + b) / 2 : Math.max(a, Math.min(b, v));
+    return [clamp(gx, wL, wR - CW), clamp(gy, wT, wB - H)];
   }
   let target = null;      // { npc, stand, face, cb }
   let lastT = 0;
   const SPEED = 64;       // 1초에 4칸
-  function blocked(tx, ty) {
-    const map = curMap(), [wL, wR] = worldX(map);
-    if (ty < 0 || ty >= ROWS || tx * T < wL || tx * T >= wR) return true;
+  function blocked(tx, ty, self) {
+    const map = curMap();
     const ch = cellAt(map, tx, ty);
     if (ch === 'T' || ch === 'w' || ch === 'r') return true;
-    if (folk().some(v => v.at[0] === tx && v.at[1] === ty)) return true;
+    if (folk().some(v => v !== self && ((Math.round(v.x) === tx && Math.round(v.y) === ty) || (v.to && v.to[0] === tx && v.to[1] === ty)))) return true;
     if (scene.island === 'hobbes') {
       if (tx >= 1 && tx <= 3 && ty >= 1 && ty <= 3) return true;       // 오두막
       if (ty === 1 && tx >= 4 && tx <= 6 && has('wall1')) return true;
@@ -714,7 +811,7 @@ window.RPG = (function () {
     if (blocked(tx, ty)) {             // 못 가는 칸을 누르면 가장 가까운 갈 수 있는 칸으로
       let best = null, bd = 1e9;
       const m = curMap();
-      for (let y = 0; y < ROWS; y++) for (let x = m.x0; x < m.x0 + m.rows[0].length; x++) {
+      for (let y = m.y0; y < m.y0 + m.rows.length; y++) for (let x = m.x0; x < m.x0 + m.rows[0].length; x++) {
         if (blocked(x, y)) continue;
         const d = (x - tx) ** 2 + (y - ty) ** 2;
         if (d < bd) { bd = d; best = [x, y]; }
@@ -749,8 +846,9 @@ window.RPG = (function () {
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   let stepT = 0;
   function update(dt) {
-    const g = camGoal();
-    camX = camSnap ? g : camX + (g - camX) * Math.min(1, dt * 5); camSnap = false;
+    const [gx, gy] = camGoal(), k = camSnap ? 1 : Math.min(1, dt * 5);
+    camX += (gx - camX) * k; camY += (gy - camY) * k; camSnap = false;
+    moveFolk(dt);
     if (mode === 'arrive' && performance.now() - arrive.t0 >= arrive.dur) {
       const cb = target.cb; arrive = null; me.dir = target.face; mode = 'talk';
       if (window.Sound) window.Sound.play('talk');
@@ -761,13 +859,17 @@ window.RPG = (function () {
     if (!canMove() && mode !== 'approach') { setNear(null); return; }
     const dist = SPEED * dt;
     if (canMove() && me.hold) {
+      // 조이스틱·화살표: 어느 방향으로든 움직이고, 막히면 막히지 않은 쪽(가로 또는 세로)으로 미끄러진다
       me.path = [];
-      const [dx, dy] = DIRS[me.hold];
-      me.dir = me.hold;
-      const nx = me.x + dx * dist, ny = me.y + dy * dist;
-      // 발밑 기준으로 막힌 칸인지 확인
-      const fx = Math.floor((nx + 8 + dx * 5) / T), fy = Math.floor((ny + 12 + dy * 3) / T);
-      if (!blocked(fx, fy)) { me.x = nx; me.y = ny; me.walk = true; }
+      const [vx, vy] = me.hold, mag = Math.min(1, Math.hypot(vx, vy)), len = Math.hypot(vx, vy);
+      const ux = vx / len, uy = vy / len, s = dist * mag;
+      me.dir = Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 'right' : 'left') : (uy > 0 ? 'down' : 'up');
+      // 발밑(가로 6점 × 세로 4점) 네 귀퉁이가 모두 갈 수 있는 칸인지
+      const free = (x, y) => [[3, 10], [12, 10], [3, 14], [12, 14]].every(([fx, fy]) => !blocked(Math.floor((x + fx) / T), Math.floor((y + fy) / T)));
+      const ox = me.x, oy = me.y, stuck = !free(me.x, me.y);   // 이미 막힌 곳에 걸쳐 있으면 빠져나올 수 있게
+      if (stuck || free(me.x + ux * s, me.y)) me.x += ux * s;
+      if (stuck || free(me.x, me.y + uy * s)) me.y += uy * s;
+      me.walk = me.x !== ox || me.y !== oy;
     } else if (me.path.length) {
       if (stepTo(me.path[0][0], me.path[0][1], dist)) me.path.shift();
       me.walk = true;
@@ -891,10 +993,13 @@ window.RPG = (function () {
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
     const map = MAPS[scene.island] || MAPS.hobbes;
-    ctx.save(); ctx.translate(-Math.round(camX), 0);
+    const ox = -Math.round(camX), oy = SKY - Math.round(camY);
+    // 하늘 띠는 화면 맨 위에 붙어 있고(좌우로만 움직임), 그 아래에서 지도가 움직인다
+    ctx.save(); ctx.translate(ox, 0);
     drawSky();
     if (has('leviathan')) drawGiant();
-    ctx.save(); ctx.translate(0, SKY);
+    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, SKY, CW, H); ctx.clip(); ctx.translate(ox, oy);
     drawGround(map);
     drawTrees(map);
     buildHobbes();
@@ -911,26 +1016,37 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
     // 밤·새벽 색
     ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
-    ctx.fillRect(camX - 1, 0, CW + 2, H);
+    ctx.fillRect(camX - 1, camY - 1, CW + 2, H + 2);
     lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
     ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.save(); ctx.translate(ox, oy);   // 말풍선은 하늘 띠까지 올라가도 보이게
     // 찾아갈 사람 ❗, 대화 중인 사람 …
     if (target && !act) {
       const [nx, ny] = target.npc;
       if (mode === 'explore' || mode === 'approach') emo(nx * T, ny * T - (tick(250) % 2), '!');
       else if (mode === 'talk') emo(nx * T, ny * T, '...');
       // ❗ 인물이 화면 밖에 있으면 화면 가장자리에 그쪽을 가리키는 노란 화살표
-      const px = (nx + 0.5) * T;
-      if (mode === 'explore' && (px < camX + 4 || px > camX + CW - 4)) {
-        const left = px < camX + 4, ax = left ? camX + 3 + tick(300) % 2 : camX + CW - 9 - tick(300) % 2, ay = ny * T + 8;
-        for (let i = 0; i < 6; i++) { const cx = left ? ax + i : ax + 5 - i; R(cx - 1, ay - i - 1, 3, 2 * i + 3, OUT); }
-        for (let i = 0; i < 6; i++) { const cx = left ? ax + i : ax + 5 - i; R(cx, ay - i, 1, 2 * i + 1, '#ffd43b'); }
+      const px = (nx + 0.5) * T, py = (ny + 0.5) * T, m = 6;
+      const out = px < camX + m || px > camX + CW - m || py < camY + m || py > camY + H - m;
+      if (mode === 'explore' && out) {
+        const cx = camX + CW / 2, cy = camY + H / 2, dx = px - cx, dy = py - cy;
+        const sc = Math.min((CW / 2 - 9) / Math.max(1e-3, Math.abs(dx)), (H / 2 - 9) / Math.max(1e-3, Math.abs(dy)));
+        const bob = tick(300) % 2, ax = cx + dx * sc, ay = cy + dy * sc;
+        const d = Math.abs(dx) / CW >= Math.abs(dy) / H ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+        const tri = (col, g) => { for (let i = 0; i < 6; i++) {
+          const w = 2 * i + 1 + g * 2;
+          if (d === 'left') R(ax - 3 + i - g - bob, ay - i - g, 1 + (g ? 2 : 0), w, col);
+          if (d === 'right') R(ax + 2 - i - g + bob, ay - i - g, 1 + (g ? 2 : 0), w, col);
+          if (d === 'up') R(ax - i - g, ay - 3 + i - g - bob, w, 1 + (g ? 2 : 0), col);
+          if (d === 'down') R(ax - i - g, ay + 2 - i - g + bob, w, 1 + (g ? 2 : 0), col);
+        } };
+        tri(OUT, 1); tri('#ffd43b', 0);
       }
     }
     emotes.forEach(drawEmote);
     drawPop();
     marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
-    ctx.restore();
     ctx.restore();
     if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, H + SKY); }
     if (act && k >= 1 && act.cb) {
@@ -970,13 +1086,14 @@ window.RPG = (function () {
       canvas.addEventListener('pointerdown', e => {
         if (!canMove()) return;
         const r = canvas.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY;
+        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY + camY;
+        if (py < camY) return;   // 하늘 띠
         me.hold = null; me.autoTalk = null;
-        const v = folk().find(f => Math.hypot(px - (f.at[0] + 0.5) * T, py - (f.at[1] + 0.5) * T) < T);
+        const v = folk().find(f => Math.hypot(px - (f.x + 0.5) * T, py - (f.y + 0.5) * T) < T);
         if (mode === 'explore' && target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {
           me.path = findPath(Math.round(target.stand[0]), Math.round(target.stand[1])); me.autoTalk = 'target';
         } else if (v) {   // 주민 옆 칸 중 나와 가까운 곳으로
-          const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [v.at[0] + dx, v.at[1] + dy]).filter(([x, y]) => !blocked(x, y));
+          const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [Math.round(v.x) + dx, Math.round(v.y) + dy]).filter(([x, y]) => !blocked(x, y));
           opts.sort((a, b) => Math.hypot(a[0] * T - me.x, a[1] * T - me.y) - Math.hypot(b[0] * T - me.x, b[1] * T - me.y));
           if (opts.length) { me.path = findPath(opts[0][0], opts[0][1]); me.autoTalk = v; }
         } else me.path = findPath(Math.floor(px / T), Math.floor(py / T));
@@ -1022,15 +1139,21 @@ window.RPG = (function () {
     // 이 카드는 상대가 나에게 걸어오는지 (찾아갈 필요 없음)
     arriving(cardId) { return !!(SPOTS[cardId] && SPOTS[cardId].come); },
     // 방향키 (누르고 있는 동안 이동)
-    press(d) { if (canMove()) { me.hold = d; me.path = []; me.autoTalk = null; } },
-    release(d) { if (me.hold === d) me.hold = null; },
+    // 조이스틱·화살표: (x, y) 방향으로 움직임. 크기 1이 가장 빠름. (0, 0)이면 멈춤
+    stick(x, y) {
+      if (Math.hypot(x, y) < 0.2) { me.hold = null; return; }
+      if (canMove()) { me.hold = [x, y]; me.path = []; me.autoTalk = null; }
+    },
+    // 예전 방식(한 방향) 호환
+    press(d) { this.stick(...DIRS[d]); },
+    release() { me.hold = null; },
     play(name, cb) {
       const def = ACTS[name];
       mode = 'act';
       if (!def || !ctx) { act = null; cb(); return; }
       act = { def, start: performance.now(), cb };
     },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, CW, near: near === 'target' ? 'target' : near && near.id }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
     stop() { mode = 'idle'; target = null; arrive = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
   };
 })();
