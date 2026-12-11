@@ -148,6 +148,20 @@ p { margin: 0; }
 .seek b { color: #ff6b6b; margin-right: 2px; }
 .seek small { display: block; font-size: .72rem; opacity: .8; }
 .seek.hidden { display: none; }
+/* 선택 뒤 결과 넘기기: 바뀐 것 한 줄과 ▼ 계속 버튼 */
+.card-chg { margin: 2px 0 0; font-size: .9rem; display: flex; flex-wrap: wrap; gap: 6px; }
+.card-chg.hidden, .page-next.hidden { display: none; }
+.page-next {
+  align-self: flex-end; margin-top: 4px; padding: 8px 14px; border: 2px solid #26233a; border-radius: 8px;
+  background: #ffd43b; color: #26233a; font: 700 .9rem 'Galmuri11', sans-serif; box-shadow: 0 3px 0 #26233a;
+  animation: page-blink 1.2s ease-in-out infinite;
+}
+.page-next:active { transform: translateY(2px); box-shadow: 0 1px 0 #26233a; }
+@keyframes page-blink { 50% { background: #ffe680; } }
+/* 원전 카드 획득 알림 */
+.quote-pop { text-align: center; display: flex; flex-direction: column; gap: 14px; font-family: 'Galmuri11', 'Noto Sans KR', sans-serif; }
+.quote-pop-title { margin: 0; font-size: 1.2rem; font-weight: 700; color: #b8860b; }
+.quote-pop .quote-get { text-align: left; }
 /* 💬 말 걸기 버튼 (지도 오른쪽 아래) */
 .talk-btn {
   position: absolute; left: 8px; bottom: 8px; padding: 9px 13px; border: 3px solid #26233a; border-radius: 8px;
@@ -214,12 +228,6 @@ p { margin: 0; }
 .btn.choice.has-badge { border-color: var(--gold); }
 
 /* 선택 결과 */
-.result { gap: 10px; animation: card-in .3s ease; }
-.step { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.step-label { font-size: .75rem; font-weight: 700; color: var(--muted); }
-.step p { font-weight: 500; line-height: 1.6; }
-#result-choice { font-weight: 700; }
-.gauge-change b { font-variant-numeric: tabular-nums; }
 
 /* 섬 처음 안내 */
 .intro-rule { background: var(--soft); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
@@ -232,7 +240,6 @@ p { margin: 0; }
 }
 .overlay .panel { width: 100%; max-width: 480px; border-radius: 24px; padding: 24px 20px; animation: sheet-in .2s ease; }
 @keyframes sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
-.result-text { font-size: 1.05rem; font-weight: 500; line-height: 1.65; }
 .speaker { display: block; font-weight: 700; font-size: .9rem; color: var(--accent); margin-bottom: 4px; }
 .chg { padding: 5px 12px; border-radius: 999px; background: var(--soft); font-weight: 700; font-size: .875rem; }
 .chg.up { color: var(--ok); background: var(--ok-soft); }
@@ -343,7 +350,7 @@ p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .gauge-fill { transition: none; }
-  .card.enter, .result, .overlay .panel { animation: none; }
+  .card.enter, .overlay .panel { animation: none; }
 }
 
 /* ===== RPG 대화창 (카드·결과) ===== */
@@ -374,13 +381,7 @@ p { margin: 0; }
 .rpg-box .btn.choice.picked:disabled { background: #e8f3ff; border-color: var(--accent); color: var(--accent-ink); }
 .rpg-box .btn.choice.picked::before { color: var(--accent); }
 .rpg-box .btn.choice:disabled:not(.picked) { color: #b0b8c1; background: transparent; }
-.rpg-box.result { gap: 8px; }
-.rpg-box .step { border-bottom: 2px dashed #e5e8eb; }
-.rpg-box .step p { font-weight: 400; }
-.rpg-box #result-choice { font-weight: 700; }
 .rpg-box .chg { font-family: inherit; }
-.gauge-why { font-size: .92rem; color: var(--ink-2); background: #f7f8fa; border-radius: 8px; padding: 8px 10px; margin-top: 6px; line-height: 1.65; }
-.rpg-next { font-family: 'Galmuri11', 'Noto Sans KR', sans-serif; border-radius: 8px; box-shadow: 0 3px 0 #1b64da; }
 .rpg-box .quote-get { font-family: 'Noto Sans KR', sans-serif; }
 
 /* 목숨 하트 (홉스 섬) */
@@ -395,7 +396,6 @@ p { margin: 0; }
 .hrt.half { background: linear-gradient(90deg, #e03131 50%, #d9dde3 50%); }
 .gauge.danger .hrt.full, .gauge.danger .hrt.half { animation: beat .9s steps(2) infinite; }
 @keyframes beat { 50% { transform: scale(1.15); } }
-.gauge-change .hearts { margin: 2px 0 4px; }
 @media (prefers-reduced-motion: reduce) { .gauge.danger .hrt { animation: none; } }
 
 /* 처음부터 다시 하기 확인 창 */
@@ -414,7 +414,6 @@ p { margin: 0; }
 .gauge.has-stake2 { flex-wrap: wrap; row-gap: 6px; }
 .gauge.has-stake2 .gauge-row2 { display: flex; align-items: center; gap: 10px; flex-basis: 100%; order: 5; }
 .gauge.danger .dove.full { animation: beat .9s steps(2) infinite; }
-.stake2-line { display: block; margin-top: 8px; }
 .trade { background: #fff8e6; border-radius: 10px; padding: 10px 12px; margin: 10px 0; line-height: 1.6; }
 
 /* ===== 타이틀 화면 (옛날 게임 시작 화면처럼) ===== */
@@ -549,7 +548,7 @@ body.on-night { background: #141a33; }
     background: rgba(255, 253, 245, .94); border: 3px solid #26233a; border-radius: 10px; box-shadow: 0 3px 0 #0b0f22;
   }
   #screen-card #gauge-help { position: absolute; top: 160px; left: 28px; width: 380px; z-index: 4; }
-  #screen-card #card, #screen-card #result {
+  #screen-card #card {
     position: absolute; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 5;
     width: min(880px, calc(100% - 60px)); max-height: calc(100dvh - 120px); overflow-y: auto;
     box-shadow: 0 5px 0 #0b0f22, 0 10px 30px rgba(0, 0, 0, .35);
@@ -557,28 +556,20 @@ body.on-night { background: #141a33; }
   #screen-card.acting #card { display: none; }
   /* 대화창은 낮고 넓게: 지도 속 인물이 가려지지 않도록 */
   /* 대화·결과 창은 반투명하게: 뒤의 지도가 비쳐 보인다 */
-  #screen-card #card, #screen-card #result {
+  #screen-card #card {
     background: rgba(255, 255, 255, .84); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
     box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6), inset 0 0 0 5px rgba(201, 211, 224, .7), 0 3px 0 #26233a;
   }
-  #screen-card .gauge-why { background: rgba(247, 248, 250, .7); }
   #screen-card #card { padding: 14px 18px 10px; gap: 6px; overflow: visible; }   /* 말하는 사람 이름표가 위로 튀어나와 있어 잘리지 않게 */
   #screen-card .rpg-box .card-text { min-height: 0; }
   #screen-card .rpg-menu { padding-top: 6px; }
   /* 결과창은 두 칸: 왼쪽 나의 선택·결과, 오른쪽 섬의 변화 */
-  #screen-card #result { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; row-gap: 8px; padding-top: 16px; }
-  #screen-card #result .step:nth-child(1) { grid-column: 1; grid-row: 1; }
-  #screen-card #result .step:nth-child(2) { grid-column: 1; grid-row: 2; border-bottom: 0; }
-  #screen-card #result .step:nth-child(3) { grid-column: 2; grid-row: 1 / 4; border-bottom: 0; }
-  #screen-card #result-quote { grid-column: 1; grid-row: 3; }
   #screen-card #btn-next { grid-column: 1 / -1; }
   #screen-card .choices { flex-direction: row; }
   #screen-card .choices .btn.choice { flex: 1; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
-  #screen-card #result p { font-size: 1.05rem; }
   #screen-card .dpad { width: 150px; height: 150px; right: 18px; bottom: 18px; }
-  #screen-card.res .dpad, #screen-card.res .talk-btn { display: none; }   /* 결과 창이 지도를 덮는 동안은 숨김 */
   #screen-card .talk-btn { left: 14px; bottom: 14px; font-size: 1rem; padding: 12px 18px; }
   #screen-card .say { font-size: 1rem; max-width: min(640px, calc(100% - 16px)); }
 

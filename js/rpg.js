@@ -1,11 +1,12 @@
 // 위에서 내려다보는 RPG 지도 장면 (지금은 홉스 섬)
-// 위쪽 하늘 띠(32점) + 가로 10칸 × 세로 8칸 지도, 한 칸은 16점.
-// 학생은 지도를 누르거나 방향키로 섬을 자유롭게 걸어 다니며, ❗ 표시가 뜬 사람에게 다가가 💬(말 걸기)를 눌러 대화(카드)를 한다.
+// 화면 전체가 섬 지도(한 칸 16점)이고, 화면 높이는 약 10칸이다.
+// 학생은 지도를 누르거나 조이스틱·방향키로 섬을 자유롭게 걸어 다니며, ❗ 표시가 뜬 사람에게 다가가 💬(말 걸기)를 눌러 대화(카드)를 한다.
 // 섬은 바다로 둘러싸인 둥근 섬(가로 34칸 × 세로 24칸)이고, 이야기 무대인 마을은 남쪽 바닷가에 있다. 화면(카메라)이 캐릭터를 따라 움직인다.
 // 카드의 show(이 카드에 나오는 인물)와 set(선택 후 섬에 남는 변화)에 따라 지도가 바뀌고,
 // 선택지를 누르면 ACTS 의 짧은 동작이 재생된다.
 window.RPG = (function () {
   const T = 16, COLS = 10, ROWS = 8, W = T * COLS, H = T * ROWS;
+  const VH = 172;   // 화면(그림판) 높이(점). 화면 전체가 섬 지도다
   const OUT = '#1d1b2c';
   let ctx = null, running = false, t = 0;
   let scene = { island: 'hobbes', flags: [], show: [], gauge: 0 };
@@ -224,7 +225,7 @@ window.RPG = (function () {
     tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);
   }
   // 화면에 보이는 칸 범위
-  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + H) / T) + 2];
+  const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + VH) / T) + 2];
   function drawGround(map) {
     const [a, b, c, d] = viewTiles();
     for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty);
@@ -781,14 +782,14 @@ window.RPG = (function () {
   // 화면(카메라): 걷는 동안은 캐릭터를 따라가고, 대화·동작 중에는 마을을 가운데에 둔다
   function camGoal() {
     const [wL, wR, wT, wB] = worldBox(curMap());
-    let gx = W / 2 - CW / 2, gy = 0;   // 마을이 화면에 꽉 차게
+    let gx = W / 2 - CW / 2, gy = (H - VH) / 2;   // 마을이 화면 가운데에
     if (canMove() || mode === 'approach') {
       const follow = (c, cam, size, dz) => c > cam + size / 2 + dz ? c - dz - size / 2 : c < cam + size / 2 - dz ? c + dz - size / 2 : cam;
       gx = follow(me.x + 8, camX, CW, Math.min(32, CW / 6));
-      gy = follow(me.y + 8, camY, H, 20);
+      gy = follow(me.y + 8, camY, VH, 24);
     }
     const clamp = (v, a, b) => b < a ? (a + b) / 2 : Math.max(a, Math.min(b, v));
-    return [clamp(gx, wL, wR - CW), clamp(gy, wT, wB - H)];
+    return [clamp(gx, wL, wR - CW), clamp(gy, wT, wB - VH)];
   }
   let target = null;      // { npc, stand, face, cb }
   let lastT = 0;
@@ -908,28 +909,7 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
   }
 
-  // ---------- 하늘과 리바이어던 ----------
-  const SKY = 44;   // 지도 위 하늘 띠 높이(점)
-  function drawSky() {
-    const dawn = has('leviathan');
-    const top = dawn ? [44, 62, 112] : [14, 18, 44], bot = dawn ? [240, 160, 122] : [52, 46, 92];
-    for (let y = 0; y < SKY + 8; y++) {
-      const k = y / (SKY + 8);
-      ctx.fillStyle = 'rgb(' + top.map((v, i) => Math.round(v + (bot[i] - v) * k)).join(',') + ')';
-      ctx.fillRect(Math.floor(camX), y, CW + 1, 1);
-    }
-    if (!dawn) {
-      [[8, 5], [22, 12], [40, 3], [58, 9], [96, 7], [112, 15], [146, 4], [152, 18], [30, 20], [86, 18], [120, 4]].forEach(([x, y], i) => {
-        for (let r = Math.floor(camX / W); r <= Math.floor((camX + CW) / W); r++) P(x + r * W + (r ? 7 : 0), y + (r ? 3 : 0), (tick(600) + i + r) % 4 ? '#e8ecff' : '#6670a0');
-      });
-      for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(134 - (w >> 1), 10 + dy, w, 1, '#f3efd2'); }
-    } else {
-      for (let dy = -5; dy <= 5; dy++) { const w = Math.round(Math.sqrt(25 - dy * dy)) * 2 + 1; R(138 - (w >> 1), 34 + dy, w, 1, '#ffd166'); }
-    }
-    // 먼 산
-    ctx.fillStyle = dawn ? '#5b5f86' : '#1f2747';
-    for (let x = Math.floor(camX); x < camX + CW + 1; x++) { const h = Math.round(Math.sin(x / 15) * 3 + Math.sin(x / 6) * 1.5); ctx.fillRect(x, SKY - 4 - h, 1, 12); }
-  }
+  // ---------- 리바이어던 (계약 뒤 화면 위쪽에 반투명하게 떠서 섬을 내려다본다) ----------
   let giantImg = null;
   function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
     if (giantImg) return giantImg;
@@ -984,8 +964,8 @@ window.RPG = (function () {
   }
   function drawGiant() {
     const q = alpha('leviathan'), rise = Math.round((1 - q) * 40);
-    ctx.globalAlpha = Math.min(1, q * 2);
-    ctx.drawImage(giant(), 80 - 51, 1 + rise);
+    ctx.globalAlpha = Math.min(0.72, q * 1.5);   // 반투명: 섬 위 하늘에 떠 있는 느낌
+    ctx.drawImage(giant(), Math.round(CW / 2 - 51), 2 + rise);
     ctx.globalAlpha = 1;
   }
 
@@ -993,13 +973,9 @@ window.RPG = (function () {
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
     const map = MAPS[scene.island] || MAPS.hobbes;
-    const ox = -Math.round(camX), oy = SKY - Math.round(camY);
-    // 하늘 띠는 화면 맨 위에 붙어 있고(좌우로만 움직임), 그 아래에서 지도가 움직인다
-    ctx.save(); ctx.translate(ox, 0);
-    drawSky();
-    if (has('leviathan')) drawGiant();
-    ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, SKY, CW, H); ctx.clip(); ctx.translate(ox, oy);
+    const ox = -Math.round(camX), oy = -Math.round(camY);
+    ctx.fillStyle = '#3d7fd6'; ctx.fillRect(0, 0, CW, VH);
+    ctx.save(); ctx.translate(ox, oy);
     drawGround(map);
     drawTrees(map);
     buildHobbes();
@@ -1016,11 +992,9 @@ window.RPG = (function () {
     ctx.globalAlpha = 1;
     // 밤·새벽 색
     ctx.fillStyle = has('leviathan') ? 'rgba(255,150,90,0.10)' : 'rgba(18,24,78,0.32)';
-    ctx.fillRect(camX - 1, camY - 1, CW + 2, H + 2);
+    ctx.fillRect(camX - 1, camY - 1, CW + 2, VH + 2);
     lights.forEach(l => { ctx.globalAlpha = l.a; l.draw(); });
     ctx.globalAlpha = 1;
-    ctx.restore();
-    ctx.save(); ctx.translate(ox, oy);   // 말풍선은 하늘 띠까지 올라가도 보이게
     // 찾아갈 사람 ❗, 대화 중인 사람 …
     if (target && !act) {
       const [nx, ny] = target.npc;
@@ -1028,12 +1002,12 @@ window.RPG = (function () {
       else if (mode === 'talk') emo(nx * T, ny * T, '...');
       // ❗ 인물이 화면 밖에 있으면 화면 가장자리에 그쪽을 가리키는 노란 화살표
       const px = (nx + 0.5) * T, py = (ny + 0.5) * T, m = 6;
-      const out = px < camX + m || px > camX + CW - m || py < camY + m || py > camY + H - m;
+      const out = px < camX + m || px > camX + CW - m || py < camY + m || py > camY + VH - m;
       if (mode === 'explore' && out) {
-        const cx = camX + CW / 2, cy = camY + H / 2, dx = px - cx, dy = py - cy;
-        const sc = Math.min((CW / 2 - 9) / Math.max(1e-3, Math.abs(dx)), (H / 2 - 9) / Math.max(1e-3, Math.abs(dy)));
+        const cx = camX + CW / 2, cy = camY + VH / 2, dx = px - cx, dy = py - cy;
+        const sc = Math.min((CW / 2 - 9) / Math.max(1e-3, Math.abs(dx)), (VH / 2 - 9) / Math.max(1e-3, Math.abs(dy)));
         const bob = tick(300) % 2, ax = cx + dx * sc, ay = cy + dy * sc;
-        const d = Math.abs(dx) / CW >= Math.abs(dy) / H ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+        const d = Math.abs(dx) / CW >= Math.abs(dy) / VH ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
         const tri = (col, g) => { for (let i = 0; i < 6; i++) {
           const w = 2 * i + 1 + g * 2;
           if (d === 'left') R(ax - 3 + i - g - bob, ay - i - g, 1 + (g ? 2 : 0), w, col);
@@ -1048,7 +1022,8 @@ window.RPG = (function () {
     drawPop();
     marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
     ctx.restore();
-    if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, H + SKY); }
+    if (has('leviathan')) drawGiant();
+    if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, VH); }
     if (act && k >= 1 && act.cb) {
       const cb = act.cb; act.cb = null;
       const e = act.def.end || act.def.me[act.def.me.length - 1].slice(1, 3);
@@ -1069,14 +1044,14 @@ window.RPG = (function () {
     // 이 방식으로 그린 섬인지
     has(island) { return !!MAPS[island]; },
     mount(canvas) {
-      canvas.width = W; canvas.height = H + SKY;
+      canvas.width = W; canvas.height = VH;
       ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       // 화면에 보이는 모양이 그림보다 옆으로 넓으면 그림판을 늘린다 (가로 화면 전체 화면 게임)
       const fit = () => {
         const r = canvas.getBoundingClientRect();
         if (!r.width || !r.height) return;
-        const want = Math.max(W, Math.min(W * 4, Math.round((H + SKY) * r.width / r.height)));
+        const want = Math.max(W, Math.min(W * 4, Math.round(VH * r.width / r.height)));
         if (want === canvas.width) return;
         canvas.width = CW = want; camSnap = true;
         ctx.imageSmoothingEnabled = false;
@@ -1086,8 +1061,7 @@ window.RPG = (function () {
       canvas.addEventListener('pointerdown', e => {
         if (!canMove()) return;
         const r = canvas.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * (H + SKY) - SKY + camY;
-        if (py < camY) return;   // 하늘 띠
+        const px = (e.clientX - r.left) / r.width * CW + camX, py = (e.clientY - r.top) / r.height * VH + camY;
         me.hold = null; me.autoTalk = null;
         const v = folk().find(f => Math.hypot(px - (f.x + 0.5) * T, py - (f.y + 0.5) * T) < T);
         if (mode === 'explore' && target && Math.hypot(px - (target.npc[0] + 0.5) * T, py - (target.npc[1] + 0.5) * T) < 1.6 * T) {

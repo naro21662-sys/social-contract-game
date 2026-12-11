@@ -196,21 +196,22 @@
   $('gauge').addEventListener('click', () => $('gauge-help').classList.toggle('hidden'));
 
   // 대화창처럼 글자가 한 자씩 나온다 (글자를 누르면 바로 다 보임)
-  let typer = null;
+  let typer = null, typing = false;
   function typeText(el, text) {
     clearInterval(typer);
     let i = 0;
-    el.textContent = '';
-    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i % 3 === 1 && text[i - 1] !== ' ') window.Sound.play('type'); if (i >= text.length) clearInterval(typer); }, 30);
-    el.onclick = () => { clearInterval(typer); el.textContent = text; };
+    el.textContent = ''; typing = true;
+    typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i % 3 === 1 && text[i - 1] !== ' ') window.Sound.play('type'); if (i >= text.length) { clearInterval(typer); typing = false; } }, 30);
+    el.onclick = () => {
+      if (typing) { clearInterval(typer); el.textContent = text; typing = false; }
+      else if (!$('btn-next').classList.contains('hidden')) nextPage();   // 다 나온 뒤 글자를 누르면 다음 장
+    };
   }
 
   function renderCard() {
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
-    $('result').classList.add('hidden');
-    $('screen-card').classList.remove('res');
     cardEl.classList.remove('hidden');
     updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
     if (view() === window.RPG) {
@@ -238,6 +239,7 @@
   }
 
   function showDialog(card) {
+    $('btn-next').classList.add('hidden'); $('card-chg').classList.add('hidden');
     $('dpad').classList.add('hidden');
     $('seek').classList.add('hidden');
     hideSay();
@@ -313,7 +315,6 @@
     if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
   });
 
-  let nextAction = null;
   var pickToken = 0;   // 동작 재생 중 지도로 나가면 늦게 끝난 동작은 무시
 
   function pick(side) {
@@ -332,60 +333,78 @@
     view().play(res.act, () => { if (token === pickToken) showResult(res); });
   }
 
+  // 선택 결과: 대화창에서 한 장씩 넘겨 본다 (① 결과 → ② 💡 왜 그럴까?). 원전 카드를 얻었으면 마지막에 '획득!' 알림
+  let pages = [], pageEnd = null;
   function showResult(res) {
     $('screen-card').classList.remove('acting');
-    if (view() === window.RPG) $('dpad').classList.remove('hidden');
-    $('screen-card').classList.add('res');   // 결과를 보는 동안에도 섬을 걸어 다닐 수 있다
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
 
     const data = E.island(state), g = data.gauge;
     const d = res.after - res.before;
-    $('result-choice').textContent = res.label;
-    $('result-text').textContent = res.result;
+    // 지킬 것(하트·자유)이 어떻게 바뀌었는지 한 줄로
+    let chg;
     if (data.stake) {
-      const n0 = heartsLeft(data, res.before), n1 = heartsLeft(data, res.after), dn = n1 - n0;
-      $('result-gauge').innerHTML = `${data.stake.name} ${heartsHTML(n1, data.stake.max)}<br><b>${fmtHearts(n0)} → ${fmtHearts(n1)}</b> `
-        + (dn < 0 ? `<span class="chg down">♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">♥ ${fmtHearts(dn)} 되찾았어요</span>` : '<span class="chg">그대로예요</span>');
+      const dn = heartsLeft(data, res.after) - heartsLeft(data, res.before);
+      chg = dn < 0 ? `<span class="chg down">${data.stake.name} ♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">${data.stake.name} ♥ ${fmtHearts(dn)} 되찾았어요</span>` : `<span class="chg">${data.stake.name} 그대로예요</span>`;
       const s2 = data.stake2;
       if (s2) {
-        const f0 = res.freeBefore, f1 = res.freeAfter, df = f1 - f0;
-        $('result-gauge').innerHTML += `<span class="stake2-line">${s2.name} ${freeHTML(f1, s2.max)}<br><b>${f0}칸 → ${f1}칸</b> `
-          + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : '<span class="chg">그대로예요</span>') + '</span>';
+        const df = res.freeAfter - res.freeBefore;
+        chg += ' ' + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : `<span class="chg">${s2.name} 그대로예요</span>`);
       }
-    } else $('result-gauge').innerHTML = `${g.name} <b>${res.before} → ${res.after}</b> `
+    } else chg = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
-    // 결과 효과음: 잃으면 '쿵', 되찾으면 '띠링', 원전 카드를 얻으면 반짝 소리
+    // 결과 효과음: 잃으면 '쿵', 되찾으면 '띠링'
     {
       const dn = data.stake ? heartsLeft(data, res.after) - heartsLeft(data, res.before) : -d;
       const df = data.stake2 ? res.freeAfter - res.freeBefore : 0;
       window.Sound.play(dn < 0 ? 'hurt' : df < 0 ? 'free' : (dn > 0 || df > 0) ? 'heal' : 'same');
-      if (res.quote) setTimeout(() => window.Sound.play('quote'), 450);
     }
-    $('result-why').textContent = res.gaugeWhy ? '왜? ' + res.gaugeWhy : '';
-    $('result-why').classList.toggle('hidden', !res.gaugeWhy);
-
-    if (res.quote) {
-      const q = window.QUOTES[res.quote];
-      $('result-quote').innerHTML = `<b>원전 카드 획득 · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
-      $('result-quote').classList.remove('hidden');
-    } else $('result-quote').classList.add('hidden');
 
     const done = !res.over && E.isIslandDone(state);
-    $('btn-next').textContent = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '다음 이야기 ▶';
-    nextAction = () => {
+    const finish = () => {
       if (res.over) return showGameOver();
       if (done) { E.finishIsland(state); save(); return showIslandEnd(); }
       renderCard();
     };
-
-    cardEl.classList.add('hidden');
-    $('result').classList.remove('hidden');
-    $('result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    pages = [{ who: res.label, text: res.result, chg }];
+    if (res.gaugeWhy) pages.push({ who: '💡 왜 그럴까?', text: res.gaugeWhy });
+    pages[pages.length - 1].last = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '▼ 닫기';
+    pageEnd = () => res.quote ? showQuotePop(res.quote, finish) : finish();
+    nextPage();
   }
-
-  $('btn-next').addEventListener('click', () => { if (nextAction) nextAction(); });
+  function nextPage() {
+    const pg = pages.shift();
+    if (!pg) { $('btn-next').classList.add('hidden'); const f = pageEnd; pageEnd = null; if (f) f(); return; }
+    cardEl.classList.remove('hidden');
+    cardEl.querySelector('.choices').classList.add('hidden');
+    $('card-speaker').textContent = pg.who;
+    typeText($('card-text'), pg.text);
+    $('card-chg').innerHTML = pg.chg || '';
+    $('card-chg').classList.toggle('hidden', !pg.chg);
+    $('btn-next').textContent = pg.last || '▼ 계속';
+    $('btn-next').classList.remove('hidden');
+    cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
+  }
+  $('btn-next').addEventListener('click', () => nextPage());
+  // 대화창을 넘기는 중이면 스페이스·엔터로도 넘긴다 (글자가 다 나오기 전이면 먼저 다 보여 줌)
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-next').classList.contains('hidden') && !$('screen-card').classList.contains('hidden')
+      && $('quote-pop').classList.contains('hidden') && !e.target.closest('button, input, textarea, select, a')) {
+      e.preventDefault();
+      $('card-text').onclick();
+    }
+  });
+  // 원전 카드 획득 알림 (사상가다운 선택을 했을 때만)
+  function showQuotePop(id, then) {
+    const q = window.QUOTES[id];
+    $('quote-pop-body').innerHTML = `<b>${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
+    $('quote-pop').classList.remove('hidden');
+    window.Sound.play('quote');
+    $('btn-quote-ok').focus();
+    $('btn-quote-ok').onclick = () => { $('quote-pop').classList.add('hidden'); then(); };
+  }
 
   // ---------- 섬 처음 안내 ----------
   function showIntro(data) {

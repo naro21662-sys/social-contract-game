@@ -88,15 +88,18 @@
           <button class="btn choice" id="btn-left"></button>
           <button class="btn choice" id="btn-right"></button>
         </div>
+        <!-- 선택 뒤: 결과 → 왜 그럴까? 를 한 장씩 넘겨 본다 -->
+        <p id="card-chg" class="card-chg hidden"></p>
+        <button class="btn page-next hidden" id="btn-next" type="button">▼ 계속</button>
       </div>
 
-      <!-- 선택 결과 (그림이 보이는 상태에서 카드 자리에 나타남) -->
-      <div id="result" class="card result rpg-box hidden" aria-live="polite">
-        <div class="step"><span class="step-label">나의 선택</span><p id="result-choice"></p></div>
-        <div class="step"><span class="step-label">결과</span><p id="result-text"></p></div>
-        <div class="step"><span class="step-label">섬의 변화</span><p id="result-gauge" class="gauge-change"></p><p id="result-why" class="gauge-why"></p></div>
-        <div id="result-quote" class="quote-get hidden"></div>
-        <button class="btn primary rpg-next" id="btn-next">다음 이야기 ▶</button>
+      <!-- 원전 카드 획득 알림 (사상가다운 선택을 했을 때만) -->
+      <div id="quote-pop" class="overlay hidden" role="dialog" aria-labelledby="quote-pop-title">
+        <div class="panel quote-pop">
+          <p class="quote-pop-title" id="quote-pop-title">📜 원전 카드 획득!</p>
+          <div id="quote-pop-body" class="quote-get"></div>
+          <button class="btn primary" id="btn-quote-ok">좋아요!</button>
+        </div>
       </div>
 
       <!-- 섬 처음 안내 -->
