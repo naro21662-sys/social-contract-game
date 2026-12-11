@@ -357,7 +357,7 @@
     } else $('result-quote').classList.add('hidden');
 
     const done = !res.over && E.isIslandDone(state);
-    $('btn-next').textContent = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '다음 카드 ▶';
+    $('btn-next').textContent = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '다음 이야기 ▶';
     nextAction = () => {
       if (res.over) return showGameOver();
       if (done) { E.finishIsland(state); save(); return showIslandEnd(); }
@@ -394,7 +394,7 @@
     $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
     $('btn-retry').classList.toggle('hidden', !state.snap);
     setTimeout(() => window.Sound.play('over'), 120);
-    $('retry-hint').textContent = state.snap && data.stake ? '이 카드부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
+    $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
     show('screen-over');
   }
 
