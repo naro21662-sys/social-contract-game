@@ -266,7 +266,7 @@
     // 행동 버튼(왼쪽 아래 둥근 버튼): ❗ 이야기 인물 옆이면 말풍선 그림(말 걸기), 아니면 창 그림(공격)
     const talkMode = !!n && n.kind === 'target';
     $('btn-fight').classList.toggle('talk', talkMode);
-    $('btn-fight').setAttribute('aria-label', talkMode ? '말 걸기 (키보드 X)' : '창 휘두르기 (키보드 X)');
+    $('btn-fight').setAttribute('aria-label', talkMode ? '말 걸기 (키보드 X)' : '칼 휘두르기 (키보드 X)');
     $('btn-talk').classList.toggle('hidden', !n);
     if (n) $('btn-talk').textContent = n.kind === 'target' ? '💬 말 걸기' : `💬 ${n.name}에게 말 걸기`;
   });
@@ -274,7 +274,7 @@
 
   // ⚔️ 사냥·싸움 (홉스 섬): 걸어 다니는 동안 늘 보이는 ⚔️ 버튼(키보드는 X)으로 바라보는 쪽에 창을 휘두른다
   // 누르는 순간 바로 휘두르도록 pointerdown 에서 처리 (click 은 손을 뗄 때라 늦다)
-  // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 창 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
+  // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
   function doAction() { return window.RPG.nearTarget() ? window.RPG.talk() : window.RPG.fight(); }
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
   let hunts = 0;   // 이번에 섬을 도는 동안 사냥한 횟수 (기기에 저장 안 함)
@@ -320,7 +320,7 @@
       && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {
       e.preventDefault(); window.RPG.talk();
     }
-    // X 키(한글 자판이면 ㅌ, 같은 자리 키): ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 창 휘두르기
+    // X 키(한글 자판이면 ㅌ, 같은 자리 키): ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기
     const xKey = e.code === 'KeyX' || ['x', 'X', 'ㅌ'].includes(e.key);
     if (xKey && !e.repeat && !(e.target.closest && e.target.closest('input, textarea, select'))) {
       if (window.RPG.nearTarget() || !$('btn-fight').classList.contains('hidden')) { e.preventDefault(); doAction(); }

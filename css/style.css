@@ -171,7 +171,7 @@ p { margin: 0; }
 }
 .talk-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #26233a; }
 .talk-btn.hidden, #screen-card.paging .talk-btn { display: none; }
-.fight-btn {   /* 창 휘두르기 (홉스 섬): 조이스틱과 같은 모양(어두운 반투명 원 + 하얀 손잡이), 왼손 엄지로 */
+.fight-btn {   /* 칼 휘두르기 (홉스 섬): 조이스틱과 같은 모양(어두운 반투명 원 + 하얀 손잡이), 왼손 엄지로 */
   position: relative; width: 104px; height: 104px; border-radius: 50%; padding: 0;   /* 조이스틱(.dpad)과 같은 크기 */
   background: rgba(20, 22, 40, .35); border: 2px solid rgba(255, 255, 255, .55);
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -181,7 +181,7 @@ p { margin: 0; }
   background: rgba(255, 255, 255, .5); border: 2px solid rgba(255, 255, 255, .8); box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
   pointer-events: none;
 }
-.fight-btn .ico-talk, .fight-btn.talk .ico-spear { display: none; }
+.fight-btn .ico-talk, .fight-btn.talk .ico-sword { display: none; }
 .fight-btn.talk .ico-talk { display: block; width: 56% !important; height: 56% !important; }
 .fight-knob svg { width: 66%; height: 66%; fill: rgba(255, 255, 255, .95); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
 .fight-btn:active { background: rgba(20, 22, 40, .45); }

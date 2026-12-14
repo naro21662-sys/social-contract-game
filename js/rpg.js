@@ -138,6 +138,9 @@ window.RPG = (function () {
     const side = base === 'side', fx = (x, w) => o.dir === 'left' ? px + 16 - x - w : px + x;
     if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
     if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
+    if (lk.bun) { R(px + 6, y - 3, 4, 3, OUT); R(px + 7, y - 2, 2, 2, hair); P(px + 6, y - 2, OUT); }   // 쪽진 머리
+    if (lk.skirt && !o.sit) { R(px + 3, y + 11, 10, 3, OUT); R(px + 4, y + 11, 8, 2, lk.skirt); R(px + 4, y + 13, 8, 1, shade(lk.skirt)); }   // 긴 치마
+    if (lk.cane && base !== 'up') { R(ax(14), y + 7, 1, 8, '#6b4226'); R(ax(13, 2), y + 7, 2, 1, '#6b4226'); }   // 지팡이
     if (lk.helmet && base !== 'up') { R(fx(side ? 9 : 4, side ? 4 : 8), y + 4, side ? 4 : 8, 1, '#6c7682'); P(px + 7, y, '#e03131'); P(px + 8, y, '#e03131'); }
     if (lk.beard && base !== 'up') { R(fx(side ? 8 : 4, side ? 5 : 8), y + 8, side ? 5 : 8, 2, lk.beard); R(fx(side ? 9 : 6, side ? 3 : 4), y + 10, side ? 3 : 4, 1, lk.beard); }
     if (lk.crown) { R(px + 4, y, 8, 2, '#f5c518'); P(px + 4, y - 1, '#f5c518'); P(px + 8, y - 1, '#f5c518'); P(px + 11, y - 1, '#f5c518'); }
@@ -421,7 +424,7 @@ window.RPG = (function () {
     hobbes: [
       { id: 'fisher', at: [-5, -2], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
       { id: 'woodcutter', at: [-2, -5], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
-      { id: 'grandma', at: [14, -2], roam: 2, dir: 'down', look: look('#d8d4cc', '#8064a2') },
+      { id: 'grandma', at: [14, -2], roam: 2, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1 }) },
       { id: 'child', at: [13, 4], roam: 2, dir: 'left', look: look('#2a2328', '#f79646') }
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
   };
@@ -438,7 +441,7 @@ window.RPG = (function () {
     return d || { name: '주민', before: '…', after: '…' };
   }
   // ---------- ⚔️ 사냥과 싸움 (홉스 섬. 문장과 수치는 data/cards.js 의 FIGHT) ----------
-  // 자연상태: 창으로 동물을 사냥하거나 주민의 먹을 것을 빼앗을 수 있다. 빼앗으면 주민이 나를 피하고, 얼마 뒤 보복이 온다.
+  // 자연상태: 칼로 동물을 사냥하거나 주민의 먹을 것을 빼앗을 수 있다. 빼앗으면 주민이 나를 피하고, 얼마 뒤 보복이 온다.
   // 리바이어던(주권자)이 생긴 뒤에는 주민을 공격하려 하면 병사가 막아선다.
   const fightData = () => window.FIGHT && window.FIGHT[scene.island];
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [] };
@@ -450,16 +453,24 @@ window.RPG = (function () {
   const lawful = () => has('leviathan');
   const raidDelay = () => ((fightData() && fightData().revenge.delay) || 15) * 1000;
   let onFight = null;
-  // 창이 닿는 상대: 내가 바라보는 쪽, 1.5칸 안에서 가장 가까운 동물·주민
-  function findFront() {
-    const [ux, uy] = DIRS[me.dir];
-    const hits = [...animals().filter(a => !a.gone), ...folk()].map(v => {
-      const dx = v.x * T - me.x, dy = v.y * T - me.y, d = Math.hypot(dx, dy);
-      return { v, d, front: d < 0.5 * T || (dx * ux + dy * uy) / d > 0.4 };
-    }).filter(h => h.d < 1.5 * T && h.front).sort((a, b) => a.d - b.d);
-    return hits.length ? hits[0].v : null;
+  // 히트박스: 내 몸 가운데에서 1.45칸 안, 바라보는 쪽 앞 부채꼴(좌우 80°씩)에 몸 가운데가 들어오면 맞는다. 가장 가까운 하나
+  function swingHit() {
+    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9;
+    const r = fx.raider, raiderOk = r && (r.phase === 'come' || r.phase === 'raise' || (r.phase === 'stab' && !r.done));
+    const list = [...animals().filter(a => !a.gone).map(v => ({ v, x: v.x * T, y: v.y * T })), ...folk().map(v => ({ v, x: v.x * T, y: v.y * T }))];
+    if (raiderOk) list.push({ raider: r, x: r.x, y: r.y });
+    let best = null, bd = 1e9;
+    list.forEach(o => {
+      const dx = o.x + 8 - cx, dy = o.y + 9 - cy, d = Math.hypot(dx, dy);
+      if (d > 1.45 * T) return;
+      if (d > 0.6 * T && (dx * ux + dy * uy) / d < 0.17) return;   // 등 뒤는 안 맞음
+      if (d < bd) { bd = d; best = o; }
+    });
+    return best;
   }
-  const STAB_LEN = 400, STAB_HIT = 170;
+
+
+  const STAB_LEN = 320, STAB_HIT = 130;   // 칼 한 번 베기 0.32초, 0.13초에 닿음
   // 뒤로 밀려나기 (갈 수 없는 칸이면 덜 밀림)
   function knock(v, [dx, dy], dist) {
     const d = Math.hypot(dx, dy) || 1;
@@ -476,34 +487,56 @@ window.RPG = (function () {
     if (q >= 1) v.kb = null;
     return true;
   }
-  // 창 그리기: (px,py) 인물이 dir 쪽으로 창을 든 모습. ext: 앞으로 내민 길이(점)
-  function spearAt(px, py, dir, ext) {
-    const [ux, uy] = DIRS[dir], hx = px + (dir === 'left' ? 4 : dir === 'up' ? 5 : 11), hy = py + (dir === 'up' ? 6 : 10);
+  // 칼 그리기. pose: 0~1 = 베는 중(진행), 'raise' = 머리 위로 치켜듦, 그 밖 = 앞으로 낮게 들고 있음
+  // 몸 가운데를 축으로, 바라보는 쪽 기준 뒤 위(-110°)에서 앞 아래(+80°)까지 반원을 그리며 벤다
+  function swordAt(px, py, dir, pose) {
+    const [ux, uy] = DIRS[dir], a0 = Math.atan2(uy, ux), flip = dir === 'left' || dir === 'down' ? -1 : 1, deg = Math.PI / 180;
+    let a, trail = null;
+    if (typeof pose === 'number') {
+      const q = pose, from = -110, to = 65;
+      // 0~0.2: 15° 더 뒤로 젖힘 → 0.2~0.5: 앞으로 휙 → 그 뒤 멈춤
+      const ang = q < 0.2 ? from - 15 * (q / 0.2) : q < 0.5 ? from - 15 + (to - from + 15) * ((q - 0.2) / 0.3) : to;
+      a = a0 + flip * ang * deg;
+      if (q > 0.22 && q < 0.75) trail = { a1: a0 + flip * from * deg, a2: a, fade: q < 0.5 ? 1 : 1 - (q - 0.5) / 0.25 };
+    } else a = a0 + flip * (pose === 'raise' ? -130 : 60) * deg;
+    const cx = px + 8, cy = py + 9, hx = cx + Math.cos(a) * 4, hy = cy + Math.sin(a) * 4;
     add(py + (dir === 'up' ? 13 : 17), () => {
-      for (let i = Math.min(-5 + ext, -1); i <= 9 + ext; i++) P(Math.round(hx + ux * i), Math.round(hy + uy * i), '#8b5a2b');   // 손에서 떨어지지 않게
-      const tx = Math.round(hx + ux * (10 + ext)), ty = Math.round(hy + uy * (10 + ext));
-      if (ux) { R(tx, ty - 1, 1, 3, '#e0e6ee'); R(tx + ux, ty, 1, 1, '#e0e6ee'); R(tx + ux * 2, ty, 1, 1, '#ffffff'); }
-      else { R(tx - 1, ty, 3, 1, '#e0e6ee'); R(tx, ty + uy, 1, 1, '#e0e6ee'); R(tx, ty + uy * 2, 1, 1, '#ffffff'); }
+      if (trail) {   // 벤 자리에 남는 하얀 궤적
+        const ga = ctx.globalAlpha, n = 36, da = (trail.a2 - trail.a1) / n;
+        for (let i = 0; i <= n; i++) {   // 끝쪽(칼이 지금 있는 곳)일수록 진하게
+          const b = trail.a1 + da * i; ctx.globalAlpha = ga * trail.fade * (0.25 + 0.6 * i / n);
+          for (let r = 10; r <= 14; r++) P(Math.round(cx + Math.cos(b) * r), Math.round(cy + Math.sin(b) * r), r === 14 ? '#ffffff' : '#e7f5ff');
+        }
+        ctx.globalAlpha = ga;
+      }
+      const c = Math.cos(a), sn = Math.sin(a);
+      for (let k = 2; k <= 10; k++) P(Math.round(hx + c * k - sn * 0.8), Math.round(hy + sn * k + c * 0.8), '#7d8796');   // 칼날 그림자(두께)
+      for (let k = 2; k <= 11; k++) P(Math.round(hx + c * k), Math.round(hy + sn * k), k >= 10 ? '#ffffff' : '#e3e9f0');   // 칼날
+      for (let k = -1; k <= 1; k++) P(Math.round(hx + c * 1.5 - sn * k * 1.5), Math.round(hy + sn * 1.5 + c * k * 1.5), '#c9a227');   // 손잡이 가드
+      P(Math.round(hx), Math.round(hy), '#6b4226'); P(Math.round(hx - c), Math.round(hy - sn), '#6b4226');                       // 손잡이
+      R(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2, '#f2c29b');                                                                  // 주먹
     });
   }
-  // 찌르기 진행(0~1) → 창을 내민 길이: 당기기 → 찌르기 → 잠깐 멈춤 → 거두기
-  const stabExt = q => q < 0.3 ? -3 * (q / 0.3) : q < 0.45 ? -3 + 13 * ((q - 0.3) / 0.15) : q < 0.7 ? 10 : 10 * (1 - (q - 0.7) / 0.3);
-  // ⚔️ 버튼·X 키: 바라보는 쪽으로 창을 휘두른다. 앞에 아무도 없으면 허공을 가른다
+  // 베는 동안 몸이 살짝 앞으로 (픽셀)
+  const swingLunge = q => q > 0.2 && q < 0.6 ? 2 : q >= 0.6 ? Math.round(2 * (1 - (q - 0.6) / 0.4)) : 0;
+  // ⚔️ 버튼·X 키: 바라보는 쪽으로 칼을 휘두른다. 앞에 아무도 없으면 허공을 가른다
   function fight() {
     if (!canMove() || !fightData() || fx.swing) return false;
     me.path = []; me.autoTalk = null;
-    const r = raiderFront(), v = r ? null : findFront();
     fx.swing = performance.now();
     if (window.Sound) window.Sound.play('swish');
-    // 찌르기: 뒤로 당겼다가(0~0.12초) 앞으로 쭉 찌르고(0.17초에 닿음) 다시 거둔다(0.4초)
-    if (r) setTimeout(() => { if (fx.swing && fx.raider === r) repel(r); }, STAB_HIT);
-    else if (v) setTimeout(() => { if (fx.swing) hitDone(v); }, STAB_HIT);
+        // 맞았는지는 칼이 닿는 순간(0.13초)에, 그때 내 앞 부채꼴 안에 있는지로 판단한다
+    setTimeout(() => {
+      if (!fx.swing) return;
+      const h = swingHit();
+      if (h && h.raider) repel(h.raider); else if (h) hitDone(h.v);
+    }, STAB_HIT);
     setTimeout(() => { fx.swing = 0; }, STAB_LEN);
     return true;
   }
   function hitDone(v) {
     const t0 = performance.now();
-    if (v.fight && t0 < v.fight.guard) {   // 방금 맞은 사람은 잠깐 창을 막아 낸다 (챙 소리)
+    if (v.fight && t0 < v.fight.guard) {   // 방금 맞은 사람은 잠깐 칼을 막아 낸다 (챙 소리)
       fx.spark = { t: t0, x: v.x * T + 8, y: v.y * T + 8, block: true };
       if (window.Sound) window.Sound.play('block');
       return;
@@ -537,7 +570,7 @@ window.RPG = (function () {
     show(onFight({ kind: 'rob', name: talkOf(v).name, plead: spec.plead }));
   }
   const folkSpec = v => (fightData() && fightData().folk && fightData().folk[v.id]) || { hp: 1 };
-  // 맞서 싸우는 주민: 다가와서 → 창을 치켜들고(0.45초) → 찌른다 → 잠깐 쉬고 다시. 내가 멀리(5칸) 달아나면 포기
+  // 맞서 싸우는 주민: 다가와서 → 칼을 치켜들고(0.45초) → 벤다 → 잠깐 쉬고 다시. 내가 멀리(5칸) 달아나면 포기
   function tickCounter(v, dt, now) {
     const f = v.fight, dx = me.x / T - v.x, dy = me.y / T - v.y, d = Math.hypot(dx, dy);
     v.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
@@ -563,13 +596,7 @@ window.RPG = (function () {
       }
     } else if (f.phase === 'stab' && now - f.t > STAB_LEN + 600) { f.phase = 'come'; f.t = now; }
   }
-  // 내 앞에 다가온 습격자 (다가오는 중·창을 든 중·찌르기 직전이면 먼저 찔러 쫓아낼 수 있다)
-  function raiderFront() {
-    const r = fx.raider;
-    if (!r || !(r.phase === 'come' || r.phase === 'raise' || (r.phase === 'stab' && !r.done))) return null;
-    const [ux, uy] = DIRS[me.dir], dx = r.x - me.x, dy = r.y - me.y, d = Math.hypot(dx, dy);
-    return d < 1.6 * T && (d < 0.5 * T || (dx * ux + dy * uy) / d > 0.4) ? r : null;
-  }
+
   function repel(r) {
     const now = performance.now();
     r.hit = now; r.repelled = true; r.done = true;
@@ -580,7 +607,7 @@ window.RPG = (function () {
     if (onFight) onFight({ kind: 'repel' });
   }
   // 보복: 빼앗은 횟수만큼, 얼마 뒤 누군가 나를 덮친다. ❗ 인물을 찾아 돌아다니는 동안에만 (대화·결과 중에는 시간이 멈춤)
-  // 경고(1.5초) → 천천히 다가옴 → 창을 치켜듦(0.7초) → 찌름 → 먹을 것을 빼앗아 달아남
+  // 경고(1.5초) → 천천히 다가옴 → 칼을 치켜듦(0.7초) → 벰 → 먹을 것을 빼앗아 달아남
   function tickRaid(dt) {
     if (lawful()) { fx.raids = 0; fx.raidAt = 0; fx.raider = null; return; }
     if (mode !== 'explore') { if (fx.raidAt) fx.raidAt += dt * 1000; if (fx.raider) fx.raider.t += dt * 1000; return; }
@@ -632,16 +659,16 @@ window.RPG = (function () {
     const now = performance.now(), r = fx.raider;
     if (r && mode === 'explore') {
       const stab = r.phase === 'stab' ? Math.min(1, (now - r.t) / STAB_LEN) : 0;
-      const [ux, uy] = DIRS[r.dir || 'left'], lunge = r.phase === 'stab' ? Math.round(stabExt(stab) / 3) : 0;
+      const [ux, uy] = DIRS[r.dir || 'left'], lunge = r.phase === 'stab' ? swingLunge(stab) : 0;
       const blink = (r.phase === 'warn' && !(tick(200) % 2)) || (now - (r.hit || 0) < 400 && tick(60) % 2);
       if (!blink) {   // 경고 중에는 깜빡이며 멀리서 노려본다
         chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
-        if (r.phase === 'stab') spearAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stabExt(stab));
-        else if (r.phase !== 'flee') spearAt(r.x, r.y, r.dir, r.phase === 'raise' ? -3 : 0);
+        if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab);
+        else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
       if (r.phase === 'warn' || r.phase === 'raise') emo(r.x, r.y, '!');
     }
-    if (fx.spark && now - fx.spark.t < 160) {   // 창이 닿은 곳에 번쩍
+    if (fx.spark && now - fx.spark.t < 160) {   // 칼이 닿은 곳에 번쩍
       const { x, y } = fx.spark, k = (now - fx.spark.t) < 80 ? 3 : 2;
       const c = fx.spark.block ? '#ffd43b' : '#fff';
       add(9999, () => { R(x - k, y, k * 2 + 1, 1, c); R(x, y - k, 1, k * 2 + 1, c); P(x - 1, y - 1, '#ffd43b'); P(x + 1, y + 1, '#ffd43b'); });
@@ -705,7 +732,7 @@ window.RPG = (function () {
       chara(px, py, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk, raise: f && f.phase === 'raise' });
       if (f) {
         const q = f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : 0;
-        spearAt(px, py, v.dir, f.phase === 'stab' ? stabExt(q) : f.phase === 'raise' ? -3 : 0);
+        swordAt(px, py, v.dir, f.phase === 'stab' ? q : f.phase === 'raise' ? 'raise' : 'hold');
         const max = folkSpec(v).hp || 1;   // 머리 위 체력 칸
         add(9998, () => { for (let i = 0; i < max; i++) R(px + 8 - max * 2 + i * 4, py - 4, 3, 2, i < v.hp ? '#e03131' : '#5c5346'); });
         if (f.phase === 'raise') emo(px, py, '!');
@@ -1092,7 +1119,7 @@ window.RPG = (function () {
     const wasWalking = me.walk;
     me.walk = false;
     if (!canMove() && mode !== 'approach') { setNear(null); return; }
-    if (fx.swing) return;   // 창을 휘두르는 동안은 멈춤
+    if (fx.swing) return;   // 칼을 휘두르는 동안은 멈춤
     const dist = SPEED * dt;
     if (canMove() && me.hold) {
       // 조이스틱·화살표: 어느 방향으로든 움직이고, 막히면 막히지 않은 쪽(가로 또는 세로)으로 미끄러진다
@@ -1126,10 +1153,10 @@ window.RPG = (function () {
     const sit = has('captured');
     const now = performance.now();
     if (fx.meHit && now - fx.meHit < 450 && tick(60) % 2) return;   // 습격당하면 깜빡
-    // 창 찌르기: 몸도 찌르는 쪽으로 살짝 나간다
+    // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / STAB_LEN) : 0, [ux, uy] = DIRS[me.dir];
-    const lunge = sw ? Math.round(stabExt(q) / 3) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
-    if (sw) spearAt(px, py, me.dir, stabExt(q));
+    const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
+    if (sw) swordAt(px, py, me.dir, q);
     chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
@@ -1347,7 +1374,7 @@ window.RPG = (function () {
     talk() { return talk(); },
     // ❗ 이야기 인물 바로 옆인지 (X 키로 말 걸기)
     nearTarget() { return near === 'target'; },
-    // ⚔️ 창 휘두르기 (가까이 있는 동물·주민에게). 휘둘렀으면 true
+    // ⚔️ 칼 휘두르기 (가까이 있는 동물·주민에게). 휘둘렀으면 true
     fight() { return fight(); },
     // 이 섬에서 ⚔️를 쓸 수 있는지 (data/cards.js 의 FIGHT 가 있는 섬)
     canFight(island) { return !!(window.FIGHT && window.FIGHT[island] && MAPS[island]); },
