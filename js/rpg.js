@@ -64,6 +64,97 @@ window.RPG = (function () {
     else ctx.drawImage(img, sx, sy, 16, sh, x, y, 16, sh);
   }
 
+  // ---------- LPC 그림 (그래픽 향상 시험판: 주인공과 땅) ----------
+  // Liberated Pixel Cup 공개 그림(CC-BY-SA·GPL·OGA-BY, 만든 사람은 assets/lpc/CREDITS.md). 한 칸 = 32점 그림 = 게임 16칸
+  // 그림이 다 오기 전에는 예전 그림으로 그린다
+  const LPC = {}, HERO = {};
+  ['terrain', 'trees', 'plants', 'flowers', 'rocks'].forEach(k => { const im = new Image(); im.onload = () => { groundCv = null; }; im.src = 'assets/lpc/' + k + '.png'; LPC[k] = im; });
+  const ready = im => im && im.complete && im.naturalWidth > 0;
+  const lpcReady = () => ['terrain', 'trees', 'plants', 'flowers', 'rocks'].every(k => ready(LPC[k]));
+  let onArt = null;   // 주인공 그림이 새로 오면 부를 함수 (모험가 만들기 화면 다시 그리기)
+  const SHIRT_NAME = { '#3f7cac': 'blue', '#2a9d8f': 'green', '#c0504d': 'red', '#8064a2': 'purple' };
+  function heroImg(lk) {
+    const key = (lk.style || 'short') + '-' + (SHIRT_NAME[String(lk.shirt).toLowerCase()] || 'blue');
+    if (!HERO[key]) { const im = new Image(); im.onload = () => onArt && onArt(); im.src = 'assets/lpc/hero-' + key + '.png'; HERO[key] = im; }
+    return ready(HERO[key]) ? HERO[key] : null;
+  }
+  // 주인공 그림판: 64점 칸. 걷기 0~3줄(위·왼쪽·아래·오른쪽, 9칸: 0은 서 있기), 베기 4~7줄(6칸), 다침 8줄(6칸)
+  const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
+  function heroFrame(o) {
+    const r = HERO_ROW[o.dir] ?? 2;
+    if (o.sit) return [2, 8];
+    if (o.slash != null) return [Math.min(5, Math.floor(o.slash * 6)), 4 + r];
+    return [o.walk ? 1 + tick(75) % 8 : 0, r];
+  }
+
+  // 땅: 섬 전체를 한 번 큰 그림(32점 칸)으로 미리 그려 두고, 매번 보이는 부분만 옮겨 그린다
+  // 경계 그림은 칸을 4조각(16점)으로 나눠 이웃 칸을 보고 고른다 (자동 타일).
+  // 틀 P: '안쪽 땅 2×2칸이 바깥 땅에 둘러싸인' 6×6조각 그림, 틀 Q: '바깥 땅 1칸이 안쪽 땅에 둘러싸인' 4×4조각 그림 (단위: 16점 조각)
+  const GRASS_SET = { P: [0, 0], Q: [0, 12] };                                               // 풀(투명 가장자리) ↔ 흙·모래
+  const WATER_SET = { g: { P: [0, 20], Q: [0, 26] }, p: { P: [12, 20], Q: [12, 26] }, s: { P: [0, 40], Q: [6, 40] } };   // 물 ↔ 풀·흙·모래
+  const GM = 8;   // 섬 바깥 바다 여백(칸)
+  let groundCv = null, groundMap = null;
+  const kindOf = ch => ch === 'w' || ch === 'k' ? 'w' : ch === 's' ? 's' : ch === 'p' || ch === 'c' ? 'p' : 'g';
+  // 오른쪽 아래 조각 기준 (h 옆, v 위아래, d 대각선이 '안쪽 땅'인가). 다른 조각은 좌우·상하를 뒤집어 쓴다
+  function piece(set, inner, h, v, d, qx, qy) {
+    let p;
+    if (inner) p = h && v ? (d ? ['P', 2, 2] : ['Q', 0, 0]) : !h && v ? ['P', 4, 2] : h && !v ? ['P', 2, 4] : ['P', 4, 4];
+    else p = h && v ? ['Q', 2, 2] : !h && v ? ['P', d ? 2 : 4, 0] : h && !v ? ['P', 0, d ? 2 : 4] : d ? ['P', 0, 0] : null;
+    if (!p) return null;
+    const [b, x, y] = p, n = b === 'P' ? 5 : 3, [ox, oy] = set[b];
+    return [ox + (qx ? x : n - x), oy + (qy ? y : n - y)];
+  }
+  function lpcGround(map) {
+    if (groundCv && groundMap === map) return groundCv;
+    if (!lpcReady()) return null;
+    const cols = map.rows[0].length + GM * 2, rows = map.rows.length + GM * 2, X0 = map.x0 - GM, Y0 = map.y0 - GM;
+    const c = document.createElement('canvas'); c.width = cols * 32; c.height = rows * 32;
+    const g = c.getContext('2d'), im = LPC.terrain;
+    const K = (tx, ty) => kindOf(cellAt(map, tx, ty));
+    const hash = (tx, ty) => ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+    const fill = (sx, sy, tx, ty) => g.drawImage(im, sx, sy, 32, 32, (tx - X0) * 32, (ty - Y0) * 32, 32, 32);
+    const quarter = (pq, tx, ty, qx, qy) => pq && g.drawImage(im, pq[0] * 16, pq[1] * 16, 16, 16, (tx - X0) * 32 + qx * 16, (ty - Y0) * 32 + qy * 16, 16, 16);
+    const near8 = (tx, ty, f) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && f(K(tx + i, ty + j))) return true; return false; };
+    const waterSet = (tx, ty) => near8(tx, ty, k => k === 's') ? 's' : 'g';   // 바닷가(모래)인지 연못(풀)인지
+    const FILL = { g: [[96, 64], [128, 64], [160, 64]], p: [[96, 96], [128, 96], [96, 128], [128, 128]], s: [[96, 192], [128, 192]], w: [[32, 352]] };
+    // 1) 바탕: 풀 칸 옆에 흙·모래가 있으면 풀 가장자리 밑에 그 땅을 깐다
+    for (let ty = Y0; ty < Y0 + rows; ty++) for (let tx = X0; tx < X0 + cols; tx++) {
+      let k = K(tx, ty);
+      if (k === 'g') { for (const n of ['p', 's']) if (near8(tx, ty, kk => kk === n)) { k = n; break; } }
+      const f = FILL[k], h = hash(tx, ty);
+      fill(...f[h % f.length], tx, ty);
+    }
+    // 2) 풀 가장자리 (물은 연못이면 풀처럼 본다: 물가는 3)에서 그림)
+    const isG = (tx, ty) => { const k = K(tx, ty); return k === 'g' || (k === 'w' && waterSet(tx, ty) === 'g'); };
+    for (let ty = Y0; ty < Y0 + rows; ty++) for (let tx = X0; tx < X0 + cols; tx++) {
+      const k = K(tx, ty); if (k === 'w') continue;
+      const inG = k === 'g';
+      let mixed = false;
+      for (let j = -1; j <= 1 && !mixed; j++) for (let i = -1; i <= 1; i++) if (isG(tx + i, ty + j) !== inG) { mixed = true; break; }
+      if (!mixed) continue;
+      for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
+        const sx = qx ? 1 : -1, sy = qy ? 1 : -1;
+        quarter(piece(GRASS_SET, inG, isG(tx + sx, ty), isG(tx, ty + sy), isG(tx + sx, ty + sy), qx, qy), tx, ty, qx, qy);
+      }
+    }
+    // 3) 물가: 물과 땅이 만나는 조각을 물가 그림(풀·흙·모래별)으로
+    const isW = (tx, ty) => K(tx, ty) === 'w';
+    for (let ty = Y0; ty < Y0 + rows; ty++) for (let tx = X0; tx < X0 + cols; tx++) {
+      const k = K(tx, ty), inW = k === 'w';
+      for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
+        const sx = qx ? 1 : -1, sy = qy ? 1 : -1;
+        const h = isW(tx + sx, ty), v = isW(tx, ty + sy), d = isW(tx + sx, ty + sy);
+        if (inW && h && v && d) continue;
+        if (!inW && !h && !v && !d) continue;
+        let land = inW ? [K(tx + sx, ty), K(tx, ty + sy), K(tx + sx, ty + sy)].find(n => n !== 'w') : k;
+        if (land === 'g' && inW && waterSet(tx, ty) === 's') land = 's';
+        quarter(piece(WATER_SET[land] || WATER_SET.g, inW, h, v, d, qx, qy), tx, ty, qx, qy);
+      }
+    }
+    groundCv = c; groundMap = map;
+    return c;
+  }
+
   // ---------- 그림 조각(스프라이트) ----------
   // 글자 하나가 점 하나. '.' 은 빈칸. 테두리(외곽선)는 자동으로 그린다.
   const cache = {};
@@ -125,7 +216,7 @@ window.RPG = (function () {
   // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
   function chara(px, py, o) {
     add(py + 15, () => drawChara(px, py, o));
-    if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) });
+    if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) - (heroImg(o.look) ? 4 : 0) });   // LPC 주인공은 키가 커서 표시를 더 위에
   }
   // ---------- 32점 캐릭터 (그래픽 향상 1단계: 주인공) ----------
   // 글자: H 머리 h 머리 밝은 곳 d 머리 그림자, S 피부 s 피부 그림자 r 볼, E 눈 W 눈 반짝, M 입,
@@ -400,6 +491,18 @@ window.RPG = (function () {
     const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
     const kid = lk.kid ? 'k' : '';
     const hi = lk.me && !kid;   // 32점 그림 (지금은 주인공만)
+    const lpc = hi && heroImg(lk);
+    if (lpc) {   // LPC 주인공: 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게
+      const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
+      const [f, r] = heroFrame(o);
+      ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
+      const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
+      if (o.rope) R(px + 3, py + 9, 10, 1, '#c8a060');
+      if (o.spear) { R(ax(14), py - 8, 1, 21, '#8b5a2b'); R(ax(14), py - 11, 1, 3, '#e0e6ee'); }
+      if (o.torch) { R(ax(14), py, 1, 8, '#6b4226'); light(() => flame(ax(13), py - 3, 1)); }
+      if (o.hurt) { R(px + 3, py - 2, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), py - 2, '#e03131'); }
+      return;
+    }
     const img = hi ? hiSprite(lk, base, frame, o.dir === 'left') : sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
     const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0) + (kid ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
@@ -544,7 +647,24 @@ window.RPG = (function () {
   const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + VH) / T) + 2];
   function drawGround(map) {
     const [a, b, c, d] = viewTiles();
-    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty);
+    const bg = lpcGround(map);
+    if (!bg) { for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty); return; }
+    // LPC 땅: 미리 그려 둔 큰 그림에서 보이는 부분만 (32점 = 16칸이라 그림판 2배와 딱 맞음)
+    const X0 = map.x0 - GM, Y0 = map.y0 - GM;
+    const sx = Math.max(0, (a - X0) * 32), sy = Math.max(0, (c - Y0) * 32);
+    const sw = Math.min(bg.width - sx, (b - a) * 32), sh = Math.min(bg.height - sy, (d - c) * 32);
+    if (sw > 0 && sh > 0) ctx.drawImage(bg, sx, sy, sw, sh, X0 * T + sx / 2, Y0 * T + sy / 2, sw / 2, sh / 2);
+    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) {   // 밭 작물, 부두 널빤지는 그 위에
+      const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
+      if (ch === 'c') for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) {
+        const px = x + 2 + i * 5, py = y + 3 + r * 7;
+        R(px, py + 2, 3, 1, '#5a3a1e'); R(px, py, 3, 2, '#3f7f35'); R(px + 1, py - 1, 1, 3, '#6fae45'); P(px + 1, py - 2, '#f2d14b');
+      }
+      if (ch === 'k') {
+        for (let i = 0; i < 4; i++) { R(x, y + 1 + i * 4, T, 3, i % 2 ? '#a0703c' : '#b07e46'); R(x, y + 3 + i * 4, T, 1, '#6b4226'); }
+        R(x + 1, y + 14, 2, 2, '#5a361f'); R(x + 13, y + 14, 2, 2, '#5a361f');
+      }
+    }
   }
   // 나무: 한 그루씩 서 있는 나무(직접 그린 도트)를 칸마다 심는다. 잎이 넓어 옆 나무와 맞닿고,
   // 아래 줄 나무가 위 줄 나무 밑동을 덮어 빽빽한 숲이 된다. G 잎, l 밝은 잎, d 그늘, T 줄기
@@ -560,8 +680,9 @@ window.RPG = (function () {
     { G: '#c98a2a', l: '#f0bf4a', d: '#8f5a1e', T: '#6b4226' }];
   function drawTrees(map) {
     const [a, b, c, d] = viewTiles();
-    for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) {
+    for (let ty = c; ty < d + 3; ty++) for (let tx = a - 1; tx < b + 1; tx++) {   // 큰 나무는 아래 칸에서 위로 솟으므로 조금 더 넓게
       const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
+      if (lpcReady() && lpcThing(map, ch, tx, ty, x, y)) continue;
       if (ch === 'r') { add(y + 12, () => ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1)); continue; }
       if (ch === 'b') {   // 열매 덤불: 딴 뒤에는 열매가 없다
         const ripe = !fx.picked[tx + ',' + ty];
@@ -577,6 +698,35 @@ window.RPG = (function () {
       const img = sprite(oak ? 'oak' : 'pine', oak ? OAK : PINE, pal, flip);
       add(y + 13, () => ctx.drawImage(img, x - 1, y - 6));
     }
+  }
+
+  // LPC 나무·덤불·바위·꽃 (그림 단위 32점 → 게임 16칸: 크기를 절반으로)
+  const TREES = [[128, 0], [224, 0], [128, 128], [224, 128], [128, 384], [224, 384]];   // 참나무 4, 전나무 2 (96×128점, 밑동이 아래에서 12점 위)
+  function lpcThing(map, ch, tx, ty, x, y) {
+    const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+    const pic = (im, sx, sy, w, hh, dx, dy) => ctx.drawImage(LPC[im], sx, sy, w, hh, dx, dy, w / 2, hh / 2);
+    if (ch === 'r') { add(y + 12, () => pic('rocks', 128, 64, 32, 32, x, y)); return true; }
+    if (ch === 'o') { add(y + 2, () => pic('flowers', (h % 9) * 32, 96 + (h >>> 5) % 2 * 32, 32, 32, x, y)); return true; }
+    if (ch === 'b') {   // 열매 덤불: 딴 뒤에는 열매가 없다
+      const ripe = !fx.picked[tx + ',' + ty];
+      add(y + 12, () => {
+        pic('plants', 0, 0, 32, 32, x, y);
+        if (ripe) [[4, 5], [9, 4], [6, 9], [11, 8], [3, 10]].forEach(([bx, by]) => { R(x + bx, y + by, 2, 2, '#c92a4a'); P(x + bx, y + by, '#ff8fab'); });
+      });
+      return true;
+    }
+    if (ch !== 'T') return false;
+    // 숲: 큰 나무는 띄엄띄엄(3칸에 1그루 꼴), 사이는 덤불로 메운다. 홀로 선 나무 칸은 늘 큰 나무
+    const isT = (i, j) => cellAt(map, tx + i, ty + j) === 'T';
+    const alone = !isT(-1, 0) && !isT(1, 0) && !isT(0, -1) && !isT(0, 1);
+    if (alone || ((tx + ty * 2) % 3 + 3) % 3 === 0) {
+      const [sx, sy] = TREES[h % 7 === 0 ? 4 + (h >>> 3) % 2 : (h >>> 3) % 4];
+      add(y + 13, () => {   // 내가 나무 뒤(위쪽)에 있으면 나무를 반투명하게 해서 내 모습이 보이게
+        if (me.y < y && me.y + 16 > y - 40 && Math.abs(me.x - x) < 26) ctx.globalAlpha *= 0.5;
+        pic('trees', sx, sy, 96, 128, x - 16, y - 42);
+      });
+    } else add(y + 10, () => pic('plants', (h >>> 4) % 2 ? 32 : 192, 0, 32, 32, x, y));
+    return true;
   }
 
   // ---------- 물건 ----------
@@ -631,7 +781,10 @@ window.RPG = (function () {
   function field() {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
     add(-1e4, () => {   // 밭은 땅바닥이라 언제나 인물 밑에 그린다
-      [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
+      if (lpcReady()) {   // LPC 흙 위에 갈아 놓은 밭
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T);
+        R(x, y, 3 * T, 1, '#4b2e17'); R(x, y + 2 * T - 1, 3 * T, 1, '#4b2e17'); R(x, y, 1, 2 * T, '#4b2e17'); R(x + 3 * T - 1, y, 1, 2 * T, '#4b2e17');
+      } else [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
       for (let r = 0; r < 3; r++) {
         const ry = y + 6 + r * 9;
         R(x + 4, ry + 4, 3 * T - 8, 1, '#b5763f');          // 고랑
@@ -1677,7 +1830,7 @@ window.RPG = (function () {
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / STAB_LEN) : 0, [ux, uy] = DIRS[me.dir];
     const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
     if (sw) swordAt(px, py, me.dir, q);
-    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit,
+    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit, slash: sw ? q : null,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
   // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
@@ -1942,7 +2095,12 @@ window.RPG = (function () {
       t.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === '.') continue; g.fillStyle = ch === 'O' ? OUT : t.pal[ch]; g.fillRect(x * Y, y * Y, Y, Y); } });
       return true;
     }
-    if (lk.me) { g.drawImage(hiSprite(lk, 'down', '0', false), 0, 0, 34, 28, 2, 0, 68, 56); return true; }   // 주인공: 32점 얼굴
+    if (lk.me) {   // 주인공: LPC 그림이 있으면 그 얼굴(앞모습 머리·어깨), 없으면 32점 얼굴
+      const im = heroImg(lk);
+      if (im) g.drawImage(im, 14, 128 + 23, 36, 28, 0, 0, 72, 56);
+      else g.drawImage(hiSprite(lk, 'down', '0', false), 0, 0, 34, 28, 2, 0, 68, 56);
+      return true;
+    }
     if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
     const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
@@ -2115,14 +2273,23 @@ window.RPG = (function () {
     portrait, faceURL,
     // 내 캐릭터 모습 바꾸기: style(short/long/bob/tail), shirt(옷 색)
     setMe(o) { if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
+    set onArt(f) { onArt = f; },   // 주인공 그림(LPC)이 새로 도착하면 부를 함수
     // 고르기 화면 미리보기: 서 있는 내 캐릭터를 cvs에 크게 그림
     preview(cvs, o = {}) {
       const keep = { style: ME.style, shirt: ME.shirt }; this.setMe(o);
-      const g = cvs.getContext('2d'), Z = cvs.width / 18; cvs.height = Math.round(Z * 25);
+      const g = cvs.getContext('2d'), im = heroImg(ME);
+      if (im) {   // LPC 주인공(귀여운 2등신): 64점 칸에서 몸이 있는 36×40점만 (가로 36점 기준 배율)
+        const Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
+        g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
+        g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
+        Object.assign(ME, keep); return;
+      }
+      const Z = cvs.width / 18; cvs.height = Math.round(Z * 25);
       const saved = ctx; ctx = g; g.imageSmoothingEnabled = false; g.setTransform(Z, 0, 0, Z, 0, 0); g.clearRect(0, 0, 18, 25);
       drawChara(1, 4, { look: ME, dir: o.dir || 'down' }); g.setTransform(1, 0, 0, 1, 0, 0); ctx = saved;
       Object.assign(ME, keep);
     },
+    debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; setNear(null); }

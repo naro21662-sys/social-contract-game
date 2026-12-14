@@ -35,6 +35,8 @@
   let me = { style: 'short', shirt: ME_COLORS[0][0] }, meSaved = false, meThen = null;
   try { const m = JSON.parse(localStorage.getItem(ME_KEY)); if (m) { Object.assign(me, m); meSaved = true; } } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
   window.RPG.setMe(me);
+  // 주인공 그림(LPC)은 고른 모습만 그때그때 받아 오므로, 도착하면 고르기 화면을 다시 그린다
+  window.RPG.onArt = () => { if (!$('screen-me').classList.contains('hidden')) { paintMe(); meFrames(); } };
   function paintMe() {
     window.RPG.setMe(me);
     $('me-styles').innerHTML = ME_STYLES.map(([k, n]) =>
@@ -66,8 +68,8 @@
       const sx = 0.5 + 0.5 * Math.abs(Math.cos(q * 2)) ** 0.6;   // 정면·옆·뒤에서 가장 넓고, 그 사이(45°)에서 반쯤 좁아진다
       const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
       g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
-      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 236, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
-      g.save(); g.translate(90, 0); g.scale(sx, 1); g.drawImage(img, -90, 1 + bob); g.restore();
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 226, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
+      g.save(); g.translate(90, 0); g.scale(sx, 1); g.drawImage(img, -90, 260 - 30 - img.height + bob); g.restore();
       S.raf = requestAnimationFrame(step);
     };
     S.raf = requestAnimationFrame(step);
