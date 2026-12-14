@@ -635,3 +635,12 @@ body.on-night { background: #141a33; }
 .me-opt.on { border-color: #26233a; background: #ffe680; box-shadow: inset 0 -2px 0 #e0b800; }
 .me-color { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fffdf5; box-shadow: 0 0 0 2px #c9c3ad; cursor: pointer; }
 .me-color.on { box-shadow: 0 0 0 3px #26233a; }
+
+/* 나의 자연상태 기록 (섬 결과) */
+.log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.log-item { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #f5f2e6; border: 2px solid #e1dbc4; font-size: .9rem; }
+.log-ico { font-size: 1.1rem; }
+.log-name { flex: 1; min-width: 0; }
+.log-n { font-size: 1.05rem; color: #c0392b; white-space: nowrap; }
+.log-read { margin: 6px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; line-height: 1.55; }
+@media (max-width: 420px) { .log-grid { grid-template-columns: 1fr; } }

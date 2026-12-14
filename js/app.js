@@ -162,7 +162,7 @@
 
   // ---------- 카드 ----------
   function enterCards() {
-    if (state.index === 0) { hunts = 0; gathers = 0; }
+    if (state.index === 0) { hunts = 0; gathers = 0; state.natlog = null; }
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -329,6 +329,13 @@
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
+    // 나의 자연상태 기록 (섬 결과 화면에서 되짚어 봄): 빼앗기, 먹을 것 구하기, 공격당하기, 쫓아내기, 굶주림
+    const L = state.natlog || (state.natlog = { rob: 0, food: 0, hit: 0, repel: 0, hunger: 0 });
+    if (e.kind === 'rob') L.rob += 1;
+    else if ((e.kind === 'hunt' || e.kind === 'gather') && ok) L.food += 1;
+    else if (['counter', 'strike', 'revenge', 'home'].includes(e.kind)) L.hit += 1;
+    else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
+    else if (e.kind === 'hunger') L.hunger += 1;
     const r = E.adjust(state, hearts, free);
     save(); renderGauge();
     // 바뀐 만큼 한 줄 덧붙이기
@@ -583,7 +590,21 @@
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
     setTimeout(() => window.Sound.play('clear'), 120);
 
-    // 1. 계약 정리
+    // 나의 자연상태 기록: 걸어 다니며 한 일을 세어 보여 주고, 사상가의 눈으로 한 줄씩 풀어 준다 (FIGHT[섬].log 가 있는 섬만)
+    const LG = window.FIGHT && window.FIGHT[state.islandId] && window.FIGHT[state.islandId].log;
+    $('end-log-panel').classList.toggle('hidden', !LG);
+    if (LG) {
+      const L = state.natlog || { rob: 0, food: 0, hit: 0, repel: 0, hunger: 0 };
+      const row = k => `<div class="log-item"><span class="log-ico">${LG.items[k][0]}</span><span class="log-name">${LG.items[k][1]}</span><b class="log-n">${L[k]}번</b></div>`;
+      const say = Object.keys(LG.read).filter(k => k === 'end' || (k.endsWith('0') ? !L[k.slice(0, -1)] : L[k]) ).map(k => `<li>${LG.read[k].replace('{n}', L[k.replace(/0$/, '')])}</li>`);
+      $('end-log').innerHTML = `<div class="log-grid">${Object.keys(LG.items).map(row).join('')}</div>
+        <div class="speech"><span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span><ul class="log-read">${say.join('')}</ul></div>`;
+    }
+    // 화면에 보이는 칸만 차례로 번호를 붙인다
+    let pn = 0;
+    document.querySelectorAll('#screen-island-end .panel').forEach(p => { if (!p.classList.contains('hidden')) { const h = p.querySelector('h3'); h.textContent = `${++pn}. ${h.dataset.t || (h.dataset.t = h.textContent.replace(/^\d+\.\s*/, ''))}`; } });
+
+    // 계약 정리
     const c = data.contract;
     $('end-contract').innerHTML = `
       <p class="speech"><span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${c.speech}</p>
