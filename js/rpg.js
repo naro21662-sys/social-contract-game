@@ -503,16 +503,21 @@ window.RPG = (function () {
   // at: 사는 곳(칸). 그 근처 roam 칸 안에서 천천히 걸어 다닌다
   const FOLK = {
     hobbes: [
-      { id: 'fisher', at: [24, 4], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },          // 동쪽 부두
-      { id: 'woodcutter', at: [4, -8], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },      // 북쪽 벌목터
-      { id: 'grandma', at: [-11, 2], roam: 1, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1 }) },   // 서쪽 이웃
-      { id: 'child', at: [-10, 6], roam: 2, dir: 'left', look: look('#2a2328', '#f79646', { kid: 1 }) },
-      { id: 'mother', at: [-11, 5], roam: 2, dir: 'right', look: look('#8a4a2a', '#c0504d', { skirt: '#7a3030' }) },
-      { id: 'farmer', at: [5, 13], roam: 2, dir: 'down', look: look('#a0522d', '#9bbb59', { hat: '#d9b45a' }) },             // 남쪽 밭
-      { id: 'gatherer', at: [-5, 9], roam: 2, dir: 'left', look: look('#3a2a1a', '#d4a017', { skirt: '#6b5a2a' }) },         // 열매 덤불
-      { id: 'hunter', at: [15, -1], roam: 2, dir: 'left', look: look('#2a2328', '#5a6a3a', { band: '#8b5a2b', pants: '#3a3020' }) },   // 북동쪽 숲 가
-      { id: 'wanderer', at: [12, 7], roam: 3, dir: 'down', look: look('#8a8580', '#7f6a5a', { beard: '#bdb6ad' }) },          // 길을 떠돎
-      { id: 'youth', at: [17, 9], roam: 2, dir: 'left', look: look('#d9a441', '#4f81bd') }                                    // 남동쪽 언덕
+      // 주민 14명: 여성 7명(여자아이 포함)·남성 7명. 맞서 싸우는 사람과 사정하는 사람도 남녀가 고루 섞이게 했다
+      { id: 'fisher', at: [24, 4], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },          // 동쪽 부두 (남)
+      { id: 'woodcutter', at: [4, -8], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { style: 'tail', pants: '#4a3a2a' }) },   // 북쪽 벌목터 (여)
+      { id: 'grandma', at: [-11, 2], roam: 1, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1 }) },   // 서쪽 이웃 (여)
+      { id: 'child', at: [-10, 6], roam: 2, dir: 'left', look: look('#2a2328', '#f79646', { kid: 1, style: 'tail' }) },          // (여자아이)
+      { id: 'mother', at: [-11, 5], roam: 2, dir: 'right', look: look('#8a4a2a', '#c0504d', { style: 'long', skirt: '#7a3030' }) },   // (여)
+      { id: 'farmer', at: [5, 13], roam: 2, dir: 'down', look: look('#a0522d', '#9bbb59', { hat: '#d9b45a' }) },             // 남쪽 밭 (남)
+      { id: 'gatherer', at: [-5, 9], roam: 2, dir: 'left', look: look('#3a2a1a', '#d4a017', { pants: '#6b5a2a' }) },         // 열매 덤불 (남)
+      { id: 'hunter', at: [15, -1], roam: 2, dir: 'left', look: look('#7a4a2a', '#5a6a3a', { style: 'long', band: '#8b5a2b', pants: '#3a3020' }) },   // 북동쪽 숲 가 (여)
+      { id: 'wanderer', at: [12, 7], roam: 3, dir: 'down', look: look('#8a8580', '#7f6a5a', { beard: '#bdb6ad' }) },          // 길을 떠돎 (남)
+      { id: 'youth', at: [17, 9], roam: 2, dir: 'left', look: look('#d9a441', '#4f81bd') },                                   // 남동쪽 언덕 (남)
+      { id: 'smith', at: [9, -3], roam: 1, dir: 'down', look: look('#8a5a2a', '#6c7682', { style: 'bob', belt: '#5a3a20', pants: '#3a3a44' }) },   // 마을 북동쪽 (여)
+      { id: 'carpenter', at: [11, -5], roam: 2, dir: 'left', look: look('#6b3e22', '#c9a227', { beard: '#6b3e22', pants: '#5c5346' }) },          // 숲 가 (남)
+      { id: 'herbalist', at: [-12, -5], roam: 2, dir: 'right', look: look('#b0a8a0', '#2a9d8f', { pants: '#4a5a3a' }) },     // 연못가 (남)
+      { id: 'potter', at: [-2, 14], roam: 2, dir: 'up', look: look('#5a3418', '#c06a4a', { style: 'tail', skirt: '#8a4a3a' }) }   // 남쪽 들판 (여)
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
   };
   const ANIMALS = {
