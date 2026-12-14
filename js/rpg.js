@@ -1492,21 +1492,111 @@ window.RPG = (function () {
     });
   }
   // 얼굴 그림(초상화): 말하는 사람의 머리와 어깨를 크게 (4배). 대화창·결과·말풍선·사상가 설명에 쓴다
+  // 사상가 얼굴: 가장 잘 알려진 초상화의 특징을 36×28 도트로 옮긴 것 (O 테두리, H/h/G 머리, S/s/d 피부, R 볼, E 눈, B 눈썹, M 수염, L 입, C/c 옷, W/w 깃)
+  const THINKER_FACES = {
+    // 존 마이클 라이트의 초상(1669년경): 넓은 이마, 어깨까지 오는 흰 머리, 가는 콧수염과 아랫입술 밑 작은 수염, 검은 옷에 넓은 흰 깃
+    '홉스': { pal: {"H": "#e9e4da", "h": "#bdb4a8", "G": "#8f877c", "S": "#e4b28e", "s": "#c68c69", "d": "#9c6649", "R": "#d99478", "E": "#231c2b", "B": "#cfc8bc", "M": "#f6f2ea", "L": "#a65a48", "C": "#1e1b23", "c": "#38343f", "W": "#f8f9fa", "w": "#c4cad3"},
+      rows: ['..............OOOOOOOO..............',
+        '............OOSSSSSSSSOO............',
+        '...........OSSSSSSSSSSSSO...........',
+        '..........OhSSSSSSSSSSSShO..........',
+        '.........OHhSSSSSSSSSSSShHO.........',
+        '........OHHhSSSSSSSSSSSShHHO........',
+        '........OHHhsSSSSSSSSSSshHHO........',
+        '.......OHHHhSBBBSSSSBBBShHHHO.......',
+        '.......OHHHhSsEESSSSEEsShHHHO.......',
+        '.......OHHHhSSSSSssSSSSShHHHO.......',
+        '.......OHHHhsSRSSssSSRSshHHHO.......',
+        '......OHHHHhsSSSSssSSSSshHHHHO......',
+        '......OHHHHhsSSSddddSSSshHHHHO......',
+        '......OHHHHhHsSSMMMMSSsHhHHHHO......',
+        '......OHHHHhHsSMSLLSMSsHhHHHHO......',
+        '......OHHHHhHHsSSSSSSsHHhHHHHO......',
+        '......OHHHhhHHsSSMMSSsHHhhHHHO......',
+        '.....OHHHHhhHHOsSMMSsOHHhhHHHHO.....',
+        '.....OHHHHhhHHHOsSSsOHHHhhHHHHO.....',
+        '.....OHHHhhGHHHOssssOHHHGhhHHHO.....',
+        '....OCHHHhhGHHOWWssWWOHHGhhHHHCO....',
+        '...OCCCHHhhGHOWWWWWWWWOHGhhHHCCCO...',
+        '..OCCCCCHhGHOWWWWWWWWWWOHGhHCCCCCO..',
+        '.OCCcCCCCHGOwWWWWWWWWWWwOGHCCCCcCCO.',
+        '.OCCcCCCCCOwWWWWWWWWWWWWwOCCCCCcCCO.',
+        'OCCCcCCCCCOOwWWWWWWWWWWwOOCCCCCcCCCO',
+        'OCCCcCCCCCCCOwwWWWWWWwwOCCCCCCCcCCCO',
+        'OCCCcCCCCCCCCOOOOOOOOOOCCCCCCCCcCCCO'] },
+    // 고드프리 넬러의 초상(1697): 길고 마른 얼굴, 긴 코, 무거운 눈꺼풀, 가운데 가르마의 긴 회갈색 머리, 수염 없음
+    '로크': { pal: {"H": "#9a8a76", "h": "#776858", "G": "#564a3e", "S": "#e3ad89", "s": "#c28462", "d": "#9a6247", "R": "#cf8c72", "E": "#231c2b", "B": "#5e4c3c", "L": "#a35d4b", "C": "#2b2522", "c": "#463e39", "W": "#f4f2ee", "w": "#c4c6c9"},
+      rows: ['..............OOOOOOOO..............',
+        '............OOHHHHHHHHOO............',
+        '...........OHHHHHhhHHHHHO...........',
+        '..........OHHHHHhSShHHHHHO..........',
+        '.........OHHHHHhSSSShHHHHHO.........',
+        '.........OHHHHhSSSSSShHHHHO.........',
+        '........OHHHHhSSSSSSSShHHHHO........',
+        '........OHHHhSSSSSSSSSShHHHO........',
+        '........OHHHhSBBBSSBBBShHHHO........',
+        '........OHHHhSdEESSEEdShHHHO........',
+        '........OHHHhSSSSssSSSShHHHO........',
+        '........OHHHhsSSSssSSSshHHHO........',
+        '........OHHHhdSSSssSSSdhHHHO........',
+        '........OHHHhdsSSsssSsdhHHHO........',
+        '........OHHHhHdSddddSdHhHHHO........',
+        '........OHHHhHsSSSSSSsHhHHHO........',
+        '........OHHHhHsSLLLLSsHhHHHO........',
+        '........OHHHhHHsSSSSsHHhHHHO........',
+        '........OHHHhGHOsSSsOHGhHHHO........',
+        '.......OHHHHhGHHOssOHHGhHHHHO.......',
+        '......OCHHHhGHHHOWWOHHHGhHHHCO......',
+        '.....OCCHHHhGHHOWWWWOHHGhHHHCCO.....',
+        '....OCCCCHHhGHOWWWWWWOHGhHHCCCCO....',
+        '...OCCCCCCHhGOwWWWWWWwOGhHCCCCCCO...',
+        '..OCCcCCCCCHhOwWWWWWWwOhHCCCCCcCCO..',
+        '.OCCCcCCCCCCOOwWWWWWWwOOCCCCCCcCCCO.',
+        'OCCCCcCCCCCCCCOwWWWWwOCCCCCCCCcCCCCO',
+        'OCCCCcCCCCCCCCCOOOOOOCCCCCCCCCcCCCCO'] },
+    // 모리스 캉탱 드 라 투르의 초상(1753): 분 바른 회색 가발과 옆머리 말이, 엷은 미소, 갈색 웃옷과 흰 주름 장식 목깃
+    '루소': { pal: {"H": "#dcd8d2", "h": "#ada79e", "G": "#857f77", "S": "#f0c6a2", "s": "#d09774", "d": "#ad7357", "R": "#e59a84", "E": "#2a1d24", "B": "#6c5444", "L": "#b8504a", "C": "#7a4a2c", "c": "#5c3620", "W": "#fafafa", "w": "#cfd3d8"},
+      rows: ['..............OOOOOOOO..............',
+        '............OOHHHHHHHHOO............',
+        '...........OHHhHHHHHHhHHO...........',
+        '..........OHHhHHHHHHHHhHHO..........',
+        '..........OHHSSSSSSSSSSHHO..........',
+        '.........OHHSSSSSSSSSSSSHHO.........',
+        '.........OHSSSSSSSSSSSSSSHO.........',
+        '........OHHSSBBBSSSSBBBSSHHO........',
+        '.......OHHHSsEESSSSSSEEsSHHHO.......',
+        '......OhhhhSSSSSSSSSSSSSShhhhO......',
+        '......OHHHHSSSSSSssSSSSSSHHHHO......',
+        '......OhhhhSRSSSSssSSSSRShhhhO......',
+        '......OHHHHSRSSSsddsSSSRSHHHHO......',
+        '.......OhhhSSSSSSSSSSSSSShhhO.......',
+        '.......OHHHSSSLSSSSSSLSSSHHHO.......',
+        '........OGOsSSSLLLLLLSSSsOGO........',
+        '........OGGOsSSSSSSSSSSsOGGO........',
+        '.........OGGOsSSSSSSSSsOGGO.........',
+        '.........OGOOOssSSSSssOOOGO.........',
+        '..........OOWWOOssssOOWWOO..........',
+        '........OOCOwWWWWWWWWWWwOCOO........',
+        '.....OOCCCCOwWWwWWWWwWWwOCCCCOO.....',
+        '...OOCCcCCCOWWWWWwwWWWWWOCCCcCCOO...',
+        '..OCCCcCCCCCOwWWWWWWWWwOCCCCCcCCCO..',
+        '.OCCCCcCCCCCOWWwWWWWwWWOCCCCCcCCCCO.',
+        '.OCCCCcCCCCCOwWWWWWWWWwOCCCCCcCCCCO.',
+        'OCCCCCcCCCCCCOWWWWWWWWOCCCCCCcCCCCCO',
+        'OCCCCCcCCCCCCOWWWWWWWWOCCCCCCcCCCCCO'] }
+  };
   // 이름 → 모습. 없는 이름도 이름에 따라 정해진 마을 사람 얼굴이 나온다 (모든 말에 얼굴이 있게)
   const FACES = {
     '나': ME, '상황': ME, '낯선 사람': STR, '이웃': NB, '친구': VILL[1], '마을 사람들': VILL[0], '주권자의 관리': TAX, '주권자의 병사': SOL, '병사': SOL,
     '광장의 선동가': AGI, '누군가의 습격': THIEF, '오두막 도둑': THIEF,
     '재판관': look('#d8d4cc', '#24212b', { beard: '#d8d4cc', collar: '#f8f9fa' }),
     '국민의 대표': look('#3a2a1a', '#2f3e66', { belt: '#d4a017', collar: '#e8f3ff' }),
-    '울타리 친 사람': look('#6b3e22', '#8a5a2a', { hat: '#5a3a20' }),
-    // 사상가 (실제 초상을 본뜬 것이 아니라, 그 시대 학자 느낌의 도트 그림)
-    '홉스': look('#c9c4bc', '#24212b', { beard: '#c9c4bc', long: 1, collar: '#f8f9fa' }),
-    '로크': look('#d8d4cc', '#3a3430', { long: 1, collar: '#f8f9fa' }),
-    '루소': look('#8a6a4a', '#7a4a2a', { long: 1, collar: '#f1efea' })
+    '울타리 친 사람': look('#6b3e22', '#8a5a2a', { hat: '#5a3a20' })
   };
   function faceLook(name) {
     name = (name || '나').replace(/^[^\w가-힣]+\s*/, '');   // 앞의 💡·❗ 같은 표시는 빼고
-    if (name.startsWith('왜 그럴까')) return FACES[(window.CARDS && window.CARDS[scene.island] || {}).thinker] || FACES['나'];
+    if (name.startsWith('왜 그럴까')) name = (window.CARDS && window.CARDS[scene.island] || {}).thinker || '나';
+    if (THINKER_FACES[name]) return { thinker: THINKER_FACES[name] };
     if (name.startsWith('조심') || name.startsWith('내 오두막')) return THIEF;
     if (FACES[name]) return FACES[name];
     const f = folk().find(v => talkOf(v).name === name);
@@ -1519,6 +1609,11 @@ window.RPG = (function () {
     const lk = faceLook(name), g = cvs.getContext('2d'), Z = 4;
     cvs.width = 18 * Z; cvs.height = 14 * Z;
     g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
+    if (lk.thinker) {   // 사상가: 전용 36×28 초상 (2배로 그려 72×56에 딱 맞음)
+      const t = lk.thinker, Y = 2;
+      t.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === '.') continue; g.fillStyle = ch === 'O' ? OUT : t.pal[ch]; g.fillRect(x * Y, y * Y, Y, Y); } });
+      return true;
+    }
     if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
     const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
