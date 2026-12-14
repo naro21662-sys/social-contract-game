@@ -1306,7 +1306,7 @@ window.RPG = (function () {
     const line = talkOf(n), p = [me.x / T, me.y / T];
     n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
     if (window.Sound) window.Sound.play('talk');
-    const said = fx.wary && !lawful() && fightData() ? fightData().wary : has('leviathan') ? line.after : line.before;
+    const said = fx.wary && !lawful() && fightData() ? fightData().shun : has('leviathan') ? line.after : line.before;
     if (onSay) onSay(line.name, said);
     return true;
   }
