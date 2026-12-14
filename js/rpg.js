@@ -73,10 +73,19 @@ window.RPG = (function () {
   const lpcReady = () => ['terrain', 'trees', 'plants', 'flowers', 'rocks'].every(k => ready(LPC[k]));
   let onArt = null;   // 주인공 그림이 새로 오면 부를 함수 (모험가 만들기 화면 다시 그리기)
   const SHIRT_NAME = { '#3f7cac': 'blue', '#2a9d8f': 'green', '#c0504d': 'red', '#8064a2': 'purple' };
-  function heroImg(lk) {
-    const key = (lk.style || 'short') + '-' + (SHIRT_NAME[String(lk.shirt).toLowerCase()] || 'blue');
+  // 그림판 이름: hero-성별(m 남, f 여)-머리-옷색.png. 성별을 고르기 전 저장 기록은 머리 모양으로 정한다
+  const heroSex = lk => lk.sex || (lk.style && lk.style !== 'short' ? 'f' : 'm');
+  function loadHero(key) {
     if (!HERO[key]) { const im = new Image(); im.onload = () => onArt && onArt(); im.src = 'assets/lpc/hero-' + key + '.png'; HERO[key] = im; }
-    return ready(HERO[key]) ? HERO[key] : null;
+    return HERO[key];
+  }
+  function heroImg(lk) {
+    const im = loadHero(heroSex(lk) + '-' + (lk.style || 'short') + '-' + (SHIRT_NAME[String(lk.shirt).toLowerCase()] || 'blue'));
+    return ready(im) ? im : null;
+  }
+  // 고르기 화면에서 고를 수 있는 그림을 미리 받아 둔다 (옷 색을 바꿀 때 바로 보이게)
+  function preloadHero(sex) {
+    ['short', 'bob', 'long', 'tail'].forEach(st => Object.values(SHIRT_NAME).forEach(c => loadHero(sex + '-' + st + '-' + c)));
   }
   // 주인공 그림판: 64점 칸. 걷기 0~3줄(위·왼쪽·아래·오른쪽, 9칸: 0은 서 있기), 베기 4~7줄(6칸), 다침 8줄(6칸)
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
@@ -196,9 +205,6 @@ window.RPG = (function () {
     '....B.B.B.......', '...BBBBBBBBB....', '..BBBBBBBBBBBB..', '.BBBBBBBBBBBBEB.',
     '.BBBBBBBBBBBBBBS', '.BBBBBBBBBBBBBWS', '..BBBBBBBBBBBB..', '..K.K.....K.K...'];
   const RABBIT = ['..A.A...', '..A.A...', '.WWWW...', 'WWWEWW..', 'WWWWWW..', '.W..W...'];
-  const ROCK = ['................', '................', '................', '................',
-    '................', '................', '.....GGGGG......', '....GLLLLGG.....',
-    '...GLLLLLLGG....', '...GLLLLGGGG....', '...GGGGGGGGG....', '....GGGGGGG.....'];
 
   // ---------- 사람 ----------
   // 사람 모습: 머리색(hair), 옷(shirt), 바지(pants), 장식(hat 모자, band 두건, helmet 투구, beard 수염)
@@ -218,253 +224,7 @@ window.RPG = (function () {
     add(py + 15, () => drawChara(px, py, o));
     if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) - (heroImg(o.look) ? 4 : 0) });   // LPC 주인공은 키가 커서 표시를 더 위에
   }
-  // ---------- 32점 캐릭터 (그래픽 향상 1단계: 주인공) ----------
-  // 글자: H 머리 h 머리 밝은 곳 d 머리 그림자, S 피부 s 피부 그림자 r 볼, E 눈 W 눈 반짝, M 입,
-  //       C 옷 c 옷 그림자 L 옷 밝은 곳 K 허리띠, P 바지 p 바지 그림자, o 신발 b 신발 그림자
-  // 머리 18줄 + 몸 14줄 = 32×32. 화면에는 절반 크기(16점 칸)로, 그림판이 2배 촘촘해서 점 하나하나가 그대로 보인다
-  const HI_HEAD = {
-    down: [
-      '..........dHHHHHHHHHHd..........',
-      '........dHHHHHHHHHHHHHHd........',
-      '......dHHHhhhhHHHHHHHHHHHd......',
-      '.....dHHhhhhhhhHHHHHHHHHHHd.....',
-      '....dHHHHhhhhHHHHHHHHHHHHHHd....',
-      '....HHHHHHHHHHHHHHHHHHHHHHHH....',
-      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
-      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
-      '...HHHHdHHHHdHHHHHHdHHHHdHHHH...',
-      '...HHHdSHHHdSSHHHHSSdHHHSdHHH...',
-      '..sHHdSSSHdSSSSHHSSSSdHSSSdHHs..',
-      '..sHdSSSSSSSSSSSSSSSSSSSSSSdHs..',
-      '..sHSSSSSSSSSSSSSSSSSSSSSSSSHs..',
-      '...HSSSWESSSSSSSSSSSSSSWESSSH...',
-      '...HSSSEESSSSSSSSSSSSSSEESSSH...',
-      '...dSSrEESrSSSSSSSSSSrSEErSSd...',
-      '....sSSSSSSSSSMMMSSSSSSSSSSs....',
-      '.....ssSSSSSSSSSSSSSSSSSSss.....'],
-    up: [
-      '..........dHHHHHHHHHHd..........',
-      '........dHHHHHHHHHHHHHHd........',
-      '......dHHHhhhhHHHHHHHHHHHd......',
-      '.....dHHhhhhhhhHHHHHHHHHHHd.....',
-      '....dHHHHhhhhHHHHHHHHHHHHHHd....',
-      '....HHHHHHHHHHHHHHHHHHHHHHHH....',
-      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
-      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
-      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
-      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
-      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
-      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
-      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
-      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
-      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
-      '....dHHHHHHHHHHHHHHHHHHHHHHd....',
-      '.....ddHHHHHHHHHHHHHHHHHHdd.....',
-      '......ssddddddddddddddddss......'],
-    side: [
-      '...........dHHHHHHHHd...........',
-      '.........dHHHHHHHHHHHHd.........',
-      '.......dHHHHHHHhhhhHHHHd........',
-      '......dHHHHHHHhhhhhhHHHHd.......',
-      '.....dHHHHHHHHHhhhHHHHHHHd......',
-      '.....HHHHHHHHHHHHHHHHHHHHHH.....',
-      '....dHHHHHHHHHHHHHHHHHHHHHHd....',
-      '....HHHHHHHHHHHHHHHHHHHHHHHHd...',
-      '....HHHHHHHHHHHHHHHHdHHHdHHHH...',
-      '....HHHHHHHHHHHHHHHdSHHdSSHHS...',
-      '....HHHHHHHHHHHHHHdSSSdSSSSSS...',
-      '....HHHHHHHHHHHHHdSSSSSSSSSSS...',
-      '....HHHHHHHHHssHSSSSSSSSSSSSS...',
-      '....HHHHHHHHsSsHSSSSSWESSSSSSS..',
-      '....dHHHHHHHHssHSSSSSEESSSSSSS..',
-      '.....HHHHHHHHHHSSSSSrEESSSSSS...',
-      '.....dHHHHHHHHHsSSSSSSSSSSMSS...',
-      '......ddHHHHHHHssSSSSSSSSSSS....']
-  };
-  const HI_BODY = {
-    down: {
-      '0': [
-        '............ssssssss............',
-        '........cCCCCCLLLLCCCCCc........',
-        '.......cCCCCCCCLLCCCCCCCc.......',
-        '......SCCCCCCCCCCCCCCCCccS......',
-        '......SCcCCCCCCCCCCCCCCccS......',
-        '......SScCCCCCCCCCCCCCccSS......',
-        '.......SKKKKKKKKKKKKKKKKS.......',
-        '........PPPPPPPPPPPPPPPp........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPp..pPPPPPp........',
-        '.......boooooob..boooooob.......',
-        '.......bbbbbbbb..bbbbbbbb.......'],
-      'A': [
-        '............ssssssss............',
-        '........cCCCCCLLLLCCCCCc........',
-        '.......cCCCCCCCLLCCCCCCCc.......',
-        '......SCCCCCCCCCCCCCCCCccS......',
-        '......SCcCCCCCCCCCCCCCCccS......',
-        '......SScCCCCCCCCCCCCCccS.......',
-        '.......SKKKKKKKKKKKKKKKKSS......',
-        '........PPPPPPPPPPPPPPPp........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPP..pPPPPPp........',
-        '........pPPPPPp..boooooob.......',
-        '.......boooooob..bbbbbbbb.......',
-        '.......bbbbbbbb.................'],
-      'B': [
-        '............ssssssss............',
-        '........cCCCCCLLLLCCCCCc........',
-        '.......cCCCCCCCLLCCCCCCCc.......',
-        '......SccCCCCCCCCCCCCCCCCS......',
-        '......SccCCCCCCCCCCCCCCcCS......',
-        '.......SccCCCCCCCCCCCCCcSS......',
-        '......SSKKKKKKKKKKKKKKKKS.......',
-        '........pPPPPPPPPPPPPPPP........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPp..PPPPPPp........',
-        '.......boooooob..pPPPPPp........',
-        '.......bbbbbbbb..boooooob.......',
-        '.................bbbbbbbb.......']
-    },
-    up: {
-      '0': [
-        '............ssssssss............',
-        '........cCCCCCCCCCCCCCCc........',
-        '.......cCCCCCCCCCCCCCCCCc.......',
-        '......SCCCCCCCCCCCCCCCCccS......',
-        '......SCcCCCCCCCCCCCCCCccS......',
-        '......SScCCCCCCCCCCCCCccSS......',
-        '.......SKKKKKKKKKKKKKKKKS.......',
-        '........PPPPPPPPPPPPPPPp........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPp..pPPPPPp........',
-        '.......boooooob..boooooob.......',
-        '.......bbbbbbbb..bbbbbbbb.......'],
-      'A': [
-        '............ssssssss............',
-        '........cCCCCCCCCCCCCCCc........',
-        '.......cCCCCCCCCCCCCCCCCc.......',
-        '......SCCCCCCCCCCCCCCCCccS......',
-        '......SCcCCCCCCCCCCCCCCccS......',
-        '......SScCCCCCCCCCCCCCccS.......',
-        '.......SKKKKKKKKKKKKKKKKSS......',
-        '........PPPPPPPPPPPPPPPp........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPP..pPPPPPp........',
-        '........pPPPPPp..boooooob.......',
-        '.......boooooob..bbbbbbbb.......',
-        '.......bbbbbbbb.................'],
-      'B': [
-        '............ssssssss............',
-        '........cCCCCCCCCCCCCCCc........',
-        '.......cCCCCCCCCCCCCCCCCc.......',
-        '......SccCCCCCCCCCCCCCCCCS......',
-        '......SccCCCCCCCCCCCCCCcCS......',
-        '.......SccCCCCCCCCCCCCCcSS......',
-        '......SSKKKKKKKKKKKKKKKKS.......',
-        '........pPPPPPPPPPPPPPPP........',
-        '........pPPPPPPPPPPPPPPp........',
-        '........pPPPPPP..PPPPPPp........',
-        '........pPPPPPp..PPPPPPp........',
-        '.......boooooob..pPPPPPp........',
-        '.......bbbbbbbb..boooooob.......',
-        '.................bbbbbbbb.......']
-    },
-    side: {
-      '0': [
-        '..............ssss..............',
-        '...........cCCCCCCCC............',
-        '..........cCCCCCCLLCC...........',
-        '..........cCCCCCCCCCC...........',
-        '..........ccCCccCCCCC...........',
-        '..........ccCCccCCCCC...........',
-        '..........KKKKSSKKKKK...........',
-        '..........pPPPPPPPPPP...........',
-        '..........pPPPPPPPPPP...........',
-        '...........pPPPPPPPP............',
-        '...........pPPPPPPPP............',
-        '...........pPPPPPPPP............',
-        '...........booooooooo...........',
-        '...........bbbbbbbbbb...........'],
-      'A': [
-        '..............ssss..............',
-        '...........cCCCCCCCC............',
-        '..........cCCCCCCLLCCS..........',
-        '..........cCCCCCCCCCCS..........',
-        '..........ccCCCCCCCCC...........',
-        '..........ccCCCCCCCCC...........',
-        '..........KKKKKKKKKKK...........',
-        '.........pPPPPPPPPPPPP..........',
-        '........pPPPP...pPPPPPP.........',
-        '.......pPPPP.....pPPPPP.........',
-        '......pPPPP.......pPPPPP........',
-        '.....boooo.........pPPPP........',
-        '.....bbbb..........booooo.......',
-        '...................bbbbbb.......'],
-      'B': [
-        '..............ssss..............',
-        '...........cCCCCCCCC............',
-        '........SccCCCCCCLLCC...........',
-        '........SccCCCCCCCCCC...........',
-        '..........ccCCCCCCCCC...........',
-        '..........ccCCCCCCCCC...........',
-        '..........KKKKKKKKKKK...........',
-        '..........pPPPPPPPPPP...........',
-        '.........pPPPPP.pPPPPP..........',
-        '........pPPPP....pPPPPP.........',
-        '........pPPP......pPPPP.........',
-        '.......boooo.......pPPPP........',
-        '.......bbbb........booooo.......',
-        '...................bbbbbb.......']
-    }
-  };
-  // 머리 모양(내 캐릭터 고르기)을 32점 그림에 덧그린다: [줄, 칸 시작, 칸 끝(포함)] 칸을 머리색으로
-  const HI_STYLE = {
-    down: { long: [[9, 25, 2, 6], [9, 25, 25, 29]], bob: [[9, 19, 2, 6], [9, 19, 25, 29]], tail: [[3, 15, 27, 31]] },
-    up: { long: [[16, 24, 6, 25]], bob: [[16, 20, 5, 26]], tail: [[16, 26, 14, 17]] },
-    side: { long: [[7, 25, 3, 9]], bob: [[7, 20, 3, 9]], tail: [[5, 10, 0, 4], [10, 17, 1, 5]] }
-  };
-  function hiRows(base, frame, style) {
-    const rows = HI_HEAD[base].concat(HI_BODY[base][frame]).map(r => r.split(''));
-    (HI_STYLE[base][style] || []).forEach(([y0, y1, x0, x1]) => {
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const edge = x === x0 || x === x1 || y === y1;
-        const ch = rows[y][x];
-        if (base === 'down' && 'SsWEMr'.includes(ch) && y < 18) continue;   // 얼굴은 가리지 않음
-        rows[y][x] = edge ? 'd' : (x - x0) % 4 === 2 && y > y0 + 1 ? 'd' : y === y0 + 1 && (x - x0) % 4 === 1 ? 'h' : 'H';   // 세로 머리카락 결
-      }
-    });
-    return shadeHi(rows.map(r => r.join('')));
-  }
-  // 자동 명암: 빛이 왼쪽 위에서 온다. 오른쪽·아래가 바깥이면 어둡게, 왼쪽이 바깥이면 밝게
-  function shadeHi(rows) {
-    const DK = { C: 'c', P: 'p', H: 'd', S: 's', o: 'b' }, LT = { C: 'L', H: 'h' }, h = rows.length, w = rows[0].length;
-    const g = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? '.' : rows[y][x];
-    return rows.map((r, y) => r.split('').map((ch, x) => {
-      if (DK[ch] && (g(x + 1, y) === '.' || (g(x + 1, y + 1) === '.' && g(x, y + 1) === '.'))) return DK[ch];
-      if (LT[ch] && g(x - 1, y) === '.' && g(x, y - 1) !== '.') return LT[ch];
-      return ch;
-    }).join(''));
-  }
-  function hiPal(lk) {
-    const hair = lk.hair;
-    return { H: hair, h: shade(hair, 1.35), d: shade(hair, 0.7), S: '#f2c29b', s: '#d99c74', r: '#f0a08a', E: '#2b1f33', W: '#ffffff', M: '#c0604a',
-      C: lk.shirt, c: shade(lk.shirt), L: shade(lk.shirt, 1.22), K: lk.belt || shade(lk.shirt, 0.55), P: lk.pants || '#3b3f5c', p: shade(lk.pants || '#3b3f5c', 0.75), o: '#4a3020', b: '#33200f' };
-  }
-  const hiCache = {};
-  function hiSprite(lk, base, frame, flip) {
-    const key = [base, frame, lk.style || '', flip ? 1 : 0].join('-');
-    const rows = hiCache[key] || (hiCache[key] = hiRows(base, frame, lk.style));
-    return sprite('hi' + key, rows, hiPal(lk), flip);
-  }
-
-  // 머리 모양 덧그리기 (내 캐릭터 고르기): long 긴 머리, bob 단발, tail 묶은 머리. 좌표는 16칸 캐릭터 그림 기준
+  // 머리 모양 덧그리기 (주민): long 긴 머리, bob 단발, tail 묶은 머리. 좌표는 16칸 캐릭터 그림 기준
   // Rf(x, y, w, h, 색)은 그리는 곳(걷는 캐릭터 / 대화창 얼굴)에 맞춰 바깥에서 넘겨준다
   function hairStyle(Rf, lk, base, hair) {
     const st = lk.style; if (!st || st === 'short') return;
@@ -490,9 +250,8 @@ window.RPG = (function () {
     const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
     const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
     const kid = lk.kid ? 'k' : '';
-    const hi = lk.me && !kid;   // 32점 그림 (지금은 주인공만)
-    const lpc = hi && heroImg(lk);
-    if (lpc) {   // LPC 주인공: 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게
+    if (lk.me) {   // 주인공(LPC 그림): 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게. 그림이 오기 전에는 그리지 않음
+      const lpc = heroImg(lk); if (!lpc) return;
       const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
       const [f, r] = heroFrame(o);
       ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
@@ -503,15 +262,11 @@ window.RPG = (function () {
       if (o.hurt) { R(px + 3, py - 2, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), py - 2, '#e03131'); }
       return;
     }
-    const img = hi ? hiSprite(lk, base, frame, o.dir === 'left') : sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
+    const img = sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
     const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0) + (kid ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
-    if (hi && o.sit) {
-      ctx.drawImage(img, 0, 0, 34, 28, px - 1, y - 1, 17, 14);
-      R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
-    } else if (hi) ctx.drawImage(img, px - 0.5, y - 0.5, 17, 17);
-    else if (o.sit) {
+    if (o.sit) {
       ctx.drawImage(img, 0, 0, 18, 14, px - 1, y - 1, 18, 14);
       R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
     } else ctx.drawImage(img, px - 1, y - 1);
@@ -519,10 +274,9 @@ window.RPG = (function () {
     // 가만히 서 있으면 가끔 눈을 깜빡인다 (사람마다 때가 다르게)
     if (!o.walk && base !== 'up' && !lk.helmet && (t + ((px * 37 + py * 13) & 2047) * 3) % 3400 < 120) {
       const ey = y + (kid ? 5 : 6), sk = '#f2c29b';
-      if (hi) { ctx.fillStyle = sk; if (side) ctx.fillRect(o.dir === 'left' ? px + 4.5 : px + 10.5, y + 6.5, 1, 1.5); else { ctx.fillRect(px + 3.5, y + 6.5, 1, 1.5); ctx.fillRect(px + 11.5, y + 6.5, 1, 1.5); } }
-      else if (side) R(fx(10, 1), ey, 1, 2, sk); else { R(px + 5, ey, 1, 2, sk); R(px + 10, ey, 1, 2, sk); }
+      if (side) R(fx(10, 1), ey, 1, 2, sk); else { R(px + 5, ey, 1, 2, sk); R(px + 10, ey, 1, 2, sk); }
     }
-    if (lk.style && !hi) hairStyle((x, yy, w, h, c) => R(fx(x, w), y + yy, w, h, c), lk, base, hair);
+    if (lk.style) hairStyle((x, yy, w, h, c) => R(fx(x, w), y + yy, w, h, c), lk, base, hair);
     if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
     if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
     if (lk.bun) { R(px + 6, y - 3, 4, 3, OUT); R(px + 7, y - 2, 2, 2, hair); P(px + 6, y - 2, OUT); }   // 쪽진 머리
@@ -609,46 +363,12 @@ window.RPG = (function () {
     const row = map.rows[ty - map.y0];
     return row && row[tx - map.x0] || 'w';   // 지도 밖은 바다
   }
-  const isLand = ch => ch !== 'w';
-  function ground(map, ch, tx, ty) {
-    const x = tx * T, y = ty * T;
-    const n = ((tx * 7 + ty * 13) % 6 + 6) % 6;
-    if (ch === 'w') {
-      R(x, y, T, T, '#3d7fd6');
-      const o = tick(500) % 2;
-      R(x + 2 + o * 2, y + 5, 5, 1, '#7fb6f0'); R(x + 9 - o * 2, y + 11, 5, 1, '#7fb6f0');
-      // 땅과 닿은 쪽에 하얀 물거품
-      const f = '#e8f4ff';
-      if (isLand(cellAt(map, tx, ty - 1))) R(x, y, T, 2, f);
-      if (isLand(cellAt(map, tx, ty + 1))) R(x, y + 14, T, 2, f);
-      if (isLand(cellAt(map, tx - 1, ty))) R(x, y, 2, T, f);
-      if (isLand(cellAt(map, tx + 1, ty))) R(x + 14, y, 2, T, f);
-      return;
-    }
-    if (ch === 's') { tile('dun', n % 2 ? 48 : 49, x, y); return; }
-    if (ch === 'k') {   // 나무다리: 물 위에 널빤지
-      R(x, y, T, T, '#3d7fd6');
-      for (let i = 0; i < 4; i++) { R(x, y + 1 + i * 4, T, 3, i % 2 ? '#a0703c' : '#b07e46'); R(x, y + 3 + i * 4, T, 1, '#6b4226'); }
-      R(x + 1, y + 14, 2, 2, '#5a361f'); R(x + 13, y + 14, 2, 2, '#5a361f');
-      return;
-    }
-    if (ch === 'c') {   // 밭: 흙 위에 작물 두 줄
-      tile('town', 25, x, y);
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) {
-        const px = x + 2 + i * 5, py = y + 3 + r * 7;
-        R(px, py, 3, 3, '#1f4a2a'); R(px + 1, py, 1, 3, '#4f9a3a'); P(px + 1, py - 1, '#f2d14b');
-      }
-      return;
-    }
-    if (ch === 'p') { tile('town', n === 0 ? 40 : n === 3 ? 41 : 25, x, y); return; }
-    tile('town', ch === 'o' ? 2 : n === 1 ? 1 : 0, x, y);   // 풀 (덤불·바위·나무 칸 밑에도 풀)
-  }
   // 화면에 보이는 칸 범위
   const viewTiles = () => [Math.floor(camX / T) - 1, Math.ceil((camX + CW) / T) + 1, Math.floor(camY / T) - 1, Math.ceil((camY + VH) / T) + 2];
   function drawGround(map) {
     const [a, b, c, d] = viewTiles();
     const bg = lpcGround(map);
-    if (!bg) { for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) ground(map, cellAt(map, tx, ty), tx, ty); return; }
+    if (!bg) return;   // 그림이 오는 중 (바다색 바탕만)
     // LPC 땅: 미리 그려 둔 큰 그림에서 보이는 부분만 (32점 = 16칸이라 그림판 2배와 딱 맞음)
     const X0 = map.x0 - GM, Y0 = map.y0 - GM;
     const sx = Math.max(0, (a - X0) * 32), sy = Math.max(0, (c - Y0) * 32);
@@ -666,37 +386,13 @@ window.RPG = (function () {
       }
     }
   }
-  // 나무: 한 그루씩 서 있는 나무(직접 그린 도트)를 칸마다 심는다. 잎이 넓어 옆 나무와 맞닿고,
-  // 아래 줄 나무가 위 줄 나무 밑동을 덮어 빽빽한 숲이 된다. G 잎, l 밝은 잎, d 그늘, T 줄기
-  const PINE = [
-    '.......G........', '......GlG.......', '.....GGlGG......', '....GGllGGG.....', '.....GGlGG......',
-    '....GGllGGGG....', '...GGlllGGGGG...', '..GGGllGGGGGd...', '....GGlGGGGd....', '...GGllGGGGGdd..',
-    '..GGlllGGGGGGdd.', '.GGGllGGGGGGGddd', '..ddGGGGGGGGddd.', '....ddddddddd...', '.......TT.......', '.......TT.......'];
-  const OAK = [
-    '................', '.....GGGGGG.....', '...GGlllGGGGG...', '..GGllllGGGGGd..', '.GGlllGGGGGGGdd.',
-    '.GGllGGGGGGGGdd.', 'GGGlGGGGGGGGGddd', 'GGGGGGGGGGGGdddd', 'GGGGGGGGGGGddddd', '.GGGGGGGGGdddddd.'.slice(0, 16),
-    '..dGGGGGGddddd..', '...ddddddddddd..', '.......TT.......', '.......TT.......', '......TTTT......', '................'];
-  const TREE_PAL = [{ G: '#2f7a3e', l: '#5fae4e', d: '#1f5130', T: '#6b4226' }, { G: '#3a8a3a', l: '#7cc25a', d: '#245e2c', T: '#6b4226' },
-    { G: '#c98a2a', l: '#f0bf4a', d: '#8f5a1e', T: '#6b4226' }];
+  // 나무·덤불·바위·꽃 (LPC 그림)
   function drawTrees(map) {
+    if (!lpcReady()) return;
     const [a, b, c, d] = viewTiles();
     for (let ty = c; ty < d + 3; ty++) for (let tx = a - 1; tx < b + 1; tx++) {   // 큰 나무는 아래 칸에서 위로 솟으므로 조금 더 넓게
       const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
-      if (lpcReady() && lpcThing(map, ch, tx, ty, x, y)) continue;
-      if (ch === 'r') { add(y + 12, () => ctx.drawImage(sprite('rock', ROCK, { G: '#6c7682', L: '#9aa5b1' }), x - 1, y - 1)); continue; }
-      if (ch === 'b') {   // 열매 덤불: 딴 뒤에는 열매가 없다
-        const ripe = !fx.picked[tx + ',' + ty];
-        add(y + 12, () => {
-          tile('town', 5, x, y);
-          if (ripe) [[4, 5], [9, 4], [6, 9], [11, 8], [3, 10]].forEach(([bx, by]) => { R(x + bx, y + by, 2, 2, '#d6336c'); P(x + bx, y + by, '#ff8fab'); });
-        });
-        continue;
-      }
-      if (ch !== 'T') continue;
-      const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
-      const oak = h % 5 === 0, pal = TREE_PAL[h % 11 === 0 ? 2 : (h >>> 4) % 2], flip = (h >>> 8) % 2 === 1;
-      const img = sprite(oak ? 'oak' : 'pine', oak ? OAK : PINE, pal, flip);
-      add(y + 13, () => ctx.drawImage(img, x - 1, y - 6));
+      lpcThing(map, ch, tx, ty, x, y);
     }
   }
 
@@ -781,10 +477,9 @@ window.RPG = (function () {
   function field() {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
     add(-1e4, () => {   // 밭은 땅바닥이라 언제나 인물 밑에 그린다
-      if (lpcReady()) {   // LPC 흙 위에 갈아 놓은 밭
-        for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T);
-        R(x, y, 3 * T, 1, '#4b2e17'); R(x, y + 2 * T - 1, 3 * T, 1, '#4b2e17'); R(x, y, 1, 2 * T, '#4b2e17'); R(x + 3 * T - 1, y, 1, 2 * T, '#4b2e17');
-      } else [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
+      if (!lpcReady()) return;   // LPC 흙 위에 갈아 놓은 밭
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T);
+      R(x, y, 3 * T, 1, '#4b2e17'); R(x, y + 2 * T - 1, 3 * T, 1, '#4b2e17'); R(x, y, 1, 2 * T, '#4b2e17'); R(x + 3 * T - 1, y, 1, 2 * T, '#4b2e17');
       for (let r = 0; r < 3; r++) {
         const ry = y + 6 + r * 9;
         R(x + 4, ry + 4, 3 * T - 8, 1, '#b5763f');          // 고랑
@@ -2095,12 +1790,7 @@ window.RPG = (function () {
       t.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === '.') continue; g.fillStyle = ch === 'O' ? OUT : t.pal[ch]; g.fillRect(x * Y, y * Y, Y, Y); } });
       return true;
     }
-    if (lk.me) {   // 주인공: LPC 그림이 있으면 그 얼굴(앞모습 머리·어깨), 없으면 32점 얼굴
-      const im = heroImg(lk);
-      if (im) g.drawImage(im, 14, 128 + 23, 36, 28, 0, 0, 72, 56);
-      else g.drawImage(hiSprite(lk, 'down', '0', false), 0, 0, 34, 28, 2, 0, 68, 56);
-      return true;
-    }
+    if (lk.me && heroImg(lk)) { g.drawImage(heroImg(lk), 14, 128 + 23, 36, 28, 0, 0, 72, 56); return true; }   // 주인공: 앞모습 머리·어깨
     if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
     const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
@@ -2271,23 +1961,19 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     portrait, faceURL,
-    // 내 캐릭터 모습 바꾸기: style(short/long/bob/tail), shirt(옷 색)
-    setMe(o) { if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
+    // 내 캐릭터 모습 바꾸기: sex(m 남/f 여), style(short/long/bob/tail), shirt(옷 색)
+    setMe(o) { if (o.sex) ME.sex = o.sex; if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
+    preloadHero,
     set onArt(f) { onArt = f; },   // 주인공 그림(LPC)이 새로 도착하면 부를 함수
     // 고르기 화면 미리보기: 서 있는 내 캐릭터를 cvs에 크게 그림
     preview(cvs, o = {}) {
-      const keep = { style: ME.style, shirt: ME.shirt }; this.setMe(o);
-      const g = cvs.getContext('2d'), im = heroImg(ME);
-      if (im) {   // LPC 주인공(귀여운 2등신): 64점 칸에서 몸이 있는 36×40점만 (가로 36점 기준 배율)
-        const Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
-        g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
-        g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
-        Object.assign(ME, keep); return;
-      }
-      const Z = cvs.width / 18; cvs.height = Math.round(Z * 25);
-      const saved = ctx; ctx = g; g.imageSmoothingEnabled = false; g.setTransform(Z, 0, 0, Z, 0, 0); g.clearRect(0, 0, 18, 25);
-      drawChara(1, 4, { look: ME, dir: o.dir || 'down' }); g.setTransform(1, 0, 0, 1, 0, 0); ctx = saved;
-      Object.assign(ME, keep);
+      // 귀여운 2등신 주인공: 64점 칸에서 몸이 있는 36×40점만 (가로 36점 기준 배율). 그림이 아직 없으면 false (도착하면 onArt로 다시 그림)
+      const im = heroImg({ me: 1, sex: o.sex || ME.sex, style: o.style || ME.style, shirt: o.shirt || ME.shirt });
+      if (!im) return false;
+      const g = cvs.getContext('2d'), Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
+      g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
+      g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
+      return true;
     },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },

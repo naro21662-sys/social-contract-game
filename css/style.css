@@ -636,7 +636,7 @@ body.on-night { background: #141a33; }
 .me-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .me-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px 5px; min-width: 0; flex: 1;
   background: #fffdf5; border: 2px solid #c9c3ad; border-radius: 6px; font-family: 'Galmuri11', sans-serif; font-size: .75rem; white-space: nowrap; color: #26233a; cursor: pointer; }
-.me-opt canvas { width: 36px; height: 50px; image-rendering: pixelated; }
+.me-opt canvas { width: 72px; height: 80px; image-rendering: pixelated; }   /* 36×40점 그림을 정확히 2배로 */
 .me-opt.on { border-color: #26233a; background: #ffe680; box-shadow: inset 0 -3px 0 #e0b800; }
 .me-color { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fffdf5; box-shadow: 0 0 0 2px #c9c3ad; cursor: pointer; }
 .me-color.on { box-shadow: 0 0 0 3px #26233a; }

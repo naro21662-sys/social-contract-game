@@ -30,18 +30,23 @@
   // 학번·이름을 넣은 뒤 따로 한 화면에서 고른다. 지도 화면의 '🧑 내 모습'으로 다시 바꿀 수 있다.
   // 개인정보가 아니라 게임 캐릭터 모습이라 기기에 저장한다 (학번·이름은 저장하지 않음)
   const ME_KEY = 'scg-me';
+  const ME_SEXES = [['m', '남자'], ['f', '여자']];
   const ME_STYLES = [['short', '짧은 머리'], ['bob', '단발'], ['long', '긴 머리'], ['tail', '묶은 머리']];
   const ME_COLORS = [['#3f7cac', '파랑'], ['#2a9d8f', '초록'], ['#c0504d', '빨강'], ['#8064a2', '보라']];
   let me = { style: 'short', shirt: ME_COLORS[0][0] }, meSaved = false, meThen = null;
   try { const m = JSON.parse(localStorage.getItem(ME_KEY)); if (m) { Object.assign(me, m); meSaved = true; } } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
+  if (!me.sex) me.sex = me.style === 'short' ? 'm' : 'f';   // 성별 고르기가 생기기 전 기록
   window.RPG.setMe(me);
   // 주인공 그림(LPC)은 고른 모습만 그때그때 받아 오므로, 도착하면 고르기 화면을 다시 그린다
   window.RPG.onArt = () => { if (!$('screen-me').classList.contains('hidden')) { paintMe(); meFrames(); } };
   function paintMe() {
     window.RPG.setMe(me);
+    $('me-sexes').innerHTML = ME_SEXES.map(([k, n]) =>
+      `<button type="button" class="me-opt${me.sex === k ? ' on' : ''}" role="radio" aria-checked="${me.sex === k}" data-sex="${k}"><canvas width="36" data-sex="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
+    $('me-sexes').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: c.dataset.sex, style: me.style, shirt: me.shirt }));
     $('me-styles').innerHTML = ME_STYLES.map(([k, n]) =>
       `<button type="button" class="me-opt${me.style === k ? ' on' : ''}" role="radio" aria-checked="${me.style === k}" data-style="${k}"><canvas width="36" data-prev="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
-    $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { style: c.dataset.prev, shirt: me.shirt }));
+    $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: me.sex, style: c.dataset.prev, shirt: me.shirt }));
     $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>
       `<button type="button" class="me-color${me.shirt === c ? ' on' : ''}" role="radio" aria-checked="${me.shirt === c}" aria-label="옷 색 ${n}" data-shirt="${c}" style="background:${c}"></button>`).join('');
   }
@@ -49,9 +54,9 @@
   // 손가락·마우스로 좌우로 끌면 직접 돌릴 수 있고, 놓으면 다시 천천히 돈다
   const meSpinState = { a: 0, v: 1.6, drag: null, raf: 0, last: 0, frames: {} };
   function meFrames() {
-    ['down', 'right', 'up', 'left'].forEach(d => {
-      const c = meSpinState.frames[d] || (meSpinState.frames[d] = document.createElement('canvas'));
-      c.width = 180; window.RPG.preview(c, Object.assign({}, me, { dir: d }));   // 점 하나가 정확히 5배가 되게
+    ['down', 'right', 'up', 'left'].forEach(d => {   // 그림이 아직 안 왔으면 그 방향은 그대로 두고, 도착하면(onArt) 다시 만든다
+      const c = document.createElement('canvas'); c.width = 180;   // 점 하나가 정확히 5배가 되게
+      if (window.RPG.preview(c, Object.assign({}, me, { dir: d }))) meSpinState.frames[d] = c;
     });
   }
   function spinMe() {
@@ -68,6 +73,7 @@
       const sx = 0.5 + 0.5 * Math.abs(Math.cos(q * 2)) ** 0.6;   // 정면·옆·뒤에서 가장 넓고, 그 사이(45°)에서 반쯤 좁아진다
       const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
       g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
+      if (!img) { S.raf = requestAnimationFrame(step); return; }   // 그림이 오는 중
       g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 226, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
       g.save(); g.translate(90, 0); g.scale(sx, 1); g.drawImage(img, -90, 260 - 30 - img.height + bob); g.restore();
       S.raf = requestAnimationFrame(step);
@@ -89,12 +95,14 @@
   function showMe(then) {
     meThen = then;
     $('me-hello').textContent = player && player.name ? `${player.name} 모험가, 어떤 모습으로 떠날까요?` : '어떤 모습으로 떠날까요?';
+    window.RPG.preloadHero(me.sex);   // 고를 수 있는 그림을 미리 받아 둔다
     paintMe(); spinMe();
     show('screen-me');
   }
   $('screen-me').addEventListener('click', e => {
     const b = e.target.closest('.me-opt, .me-color'); if (!b) return;
-    if (b.dataset.style) me.style = b.dataset.style; else me.shirt = b.dataset.shirt;
+    if (b.dataset.sex) { me.sex = b.dataset.sex; window.RPG.preloadHero(me.sex); }
+    else if (b.dataset.style) me.style = b.dataset.style; else me.shirt = b.dataset.shirt;
     paintMe(); spinMe();
   });
   $('btn-me-ok').addEventListener('click', () => {
