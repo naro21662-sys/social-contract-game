@@ -92,6 +92,8 @@ window.RPG = (function () {
   const TPL = {};
   ['down', 'up', 'side'].forEach(d => ['0', 'A', 'B'].forEach(f => {
     TPL[d + f] = HEAD[d].concat(BODYS[d === 'side' ? 'side' : 'down'][f]);
+    // 아이: 머리는 그대로 크고, 머리 한 줄·몸통 두 줄을 빼서 키가 3칸 작다 (머리가 큰 아이 체형)
+    TPL['k' + d + f] = HEAD[d].filter((r, i) => i !== 4).concat(BODYS[d === 'side' ? 'side' : 'down'][f].filter((r, i) => i !== 1 && i !== 3));
   }));
   const DEER = [
     '...........A.A..', '...........AAA..', '..........DDD...', '..........DDED..',
@@ -127,8 +129,9 @@ window.RPG = (function () {
       C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: lk.pants || '#3b3f5c', B: '#4a3020' };
     const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
     const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
-    const img = sprite('p' + base + frame, TPL[base + frame], pal, o.dir === 'left');
-    const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0);
+    const kid = lk.kid ? 'k' : '';
+    const img = sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
+    const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0) + (kid ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
     if (o.sit) {
@@ -425,7 +428,7 @@ window.RPG = (function () {
       { id: 'fisher', at: [-5, -2], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },
       { id: 'woodcutter', at: [-2, -5], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { beard: '#5a3418' }) },
       { id: 'grandma', at: [14, -2], roam: 2, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1 }) },
-      { id: 'child', at: [13, 4], roam: 2, dir: 'left', look: look('#2a2328', '#f79646') }
+      { id: 'child', at: [13, 4], roam: 2, dir: 'left', look: look('#2a2328', '#f79646', { kid: 1 }) }
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
   };
   const ANIMALS = {
@@ -491,15 +494,18 @@ window.RPG = (function () {
   // 몸 가운데를 축으로, 바라보는 쪽 기준 뒤 위(-110°)에서 앞 아래(+80°)까지 반원을 그리며 벤다
   function swordAt(px, py, dir, pose) {
     const [ux, uy] = DIRS[dir], a0 = Math.atan2(uy, ux), flip = dir === 'left' || dir === 'down' ? -1 : 1, deg = Math.PI / 180;
+    // 옆으로 볼 때: 머리 위에서 앞 아래로 내리친다. 위·아래로 볼 때: 몸 앞쪽에서 좌우로 가로질러 벤다(얼굴·발을 지나지 않게)
+    const vert = !!uy;
     let a, trail = null;
     if (typeof pose === 'number') {
-      const q = pose, from = -110, to = 65;
+      const q = pose, from = vert ? -80 : -110, to = vert ? 80 : 65;
       // 0~0.2: 15° 더 뒤로 젖힘 → 0.2~0.5: 앞으로 휙 → 그 뒤 멈춤
       const ang = q < 0.2 ? from - 15 * (q / 0.2) : q < 0.5 ? from - 15 + (to - from + 15) * ((q - 0.2) / 0.3) : to;
       a = a0 + flip * ang * deg;
       if (q > 0.22 && q < 0.75) trail = { a1: a0 + flip * from * deg, a2: a, fade: q < 0.5 ? 1 : 1 - (q - 0.5) / 0.25 };
-    } else a = a0 + flip * (pose === 'raise' ? -130 : 60) * deg;
-    const cx = px + 8, cy = py + 9, hx = cx + Math.cos(a) * 4, hy = cy + Math.sin(a) * 4;
+    } else if (pose === 'raise') a = (-90 - (ux || (dir === 'up' ? -1 : 1)) * 35) * deg;   // 머리 위로 치켜듦
+    else a = a0 + flip * (vert ? 50 : 60) * deg;
+    const cx = px + 8, cy = py + 9 + uy * 3, hx = cx + Math.cos(a) * 4, hy = cy + Math.sin(a) * 4;
     add(py + (dir === 'up' ? 13 : 17), () => {
       if (trail) {   // 벤 자리에 남는 하얀 궤적
         const ga = ctx.globalAlpha, n = 36, da = (trail.a2 - trail.a1) / n;

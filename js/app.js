@@ -258,6 +258,7 @@
       btn.classList.remove('picked');
     });
     cardEl.querySelector('.choices').classList.remove('hidden');
+    setCursor(0);
     cardEl.classList.remove('enter'); void cardEl.offsetWidth; cardEl.classList.add('enter');
   }
 
@@ -315,6 +316,30 @@
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
     clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, Math.max(4000, text.length * 90));
   }
+  // 컴퓨터: 선택지에 커서(▶)를 두고 ↑↓로 옮기고, 엔터·스페이스·X 로 고른다 (마우스·터치로 누르는 것도 그대로)
+  const CHOICES = ['left', 'right'];   // 위·아래 순서
+  let cursor = 0;
+  function setCursor(i) {
+    cursor = (i + CHOICES.length) % CHOICES.length;
+    CHOICES.forEach((side, k) => $('btn-' + side).classList.toggle('cur', k === cursor));
+  }
+  const choosing = () => !$('screen-card').classList.contains('hidden') && !cardEl.querySelector('.choices').classList.contains('hidden')
+    && !$('btn-left').disabled && $('quote-pop').classList.contains('hidden') && !window.Dex.isOpen();
+  CHOICES.forEach((side, k) => $('btn-' + side).addEventListener('pointerenter', () => setCursor(k)));
+  // 키보드를 쓰면 커서를 보여 주고, 화면을 만지면 숨긴다 (아이패드에서는 커서가 한쪽을 권하는 것처럼 보이지 않게)
+  document.addEventListener('keydown', () => document.body.classList.add('kbd'), true);
+  document.addEventListener('pointerdown', () => document.body.classList.remove('kbd'), true);
+  document.addEventListener('keydown', e => {
+    if (!choosing() || e.target.closest('input, textarea, select')) return;
+    const k = e.key, x = e.code === 'KeyX' || ['x', 'X', 'ㅌ'].includes(k);
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'w' || k === 's') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      setCursor(cursor + (k === 'ArrowUp' || k === 'w' ? -1 : 1)); window.Sound.play('type');
+    } else if ((k === 'Enter' || k === ' ' || x) && !e.repeat) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      pick(CHOICES[cursor]);
+    }
+  }, true);
   document.addEventListener('keydown', e => {
     if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && $('btn-next').classList.contains('hidden')
       && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {

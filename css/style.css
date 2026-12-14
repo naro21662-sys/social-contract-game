@@ -403,6 +403,10 @@ p { margin: 0; }
 .rpg-box .btn.choice:hover:not(:disabled) { background: #f2f6fb; border-color: #c9d3e0; }
 .rpg-box .btn.choice.picked:disabled { background: #e8f3ff; border-color: var(--accent); color: var(--accent-ink); }
 .rpg-box .btn.choice.picked::before { color: var(--accent); }
+/* 키보드 커서: 키보드를 쓸 때만 보인다 */
+body.kbd .rpg-box .btn.choice.cur:not(:disabled) { background: #f2f6fb; border-color: #c9d3e0; }
+body.kbd .rpg-box .btn.choice.cur:not(:disabled)::before { color: var(--accent); animation: cur-blink .8s steps(1) infinite; }
+@keyframes cur-blink { 50% { opacity: 0; } }
 .rpg-box .btn.choice:disabled:not(.picked) { color: #b0b8c1; background: transparent; }
 .rpg-box .chg { font-family: inherit; }
 .rpg-box .quote-get { font-family: 'Noto Sans KR', sans-serif; }
