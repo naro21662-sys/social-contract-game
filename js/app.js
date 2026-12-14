@@ -410,11 +410,16 @@
   function showIntro(data) {
     $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
     $('intro-text').textContent = data.intro;
-    $('intro-label').textContent = data.stake ? '이 섬에서 지킬 것' : '이 섬의 문제';
-    $('intro-gauge').textContent = data.stake ? `${data.stake.name} ♥` + (data.stake2 ? ` 와 ${data.stake2.name} 🕊` : '') : data.gauge.name;
-    $('intro-how2').innerHTML = data.stake ? `선택에 따라 <b>섬의 모습과 ${data.stake.name}(♥)</b>이 바뀌어요.` : '선택에 따라 <b>섬의 모습과 게이지</b>가 바뀌어요.';
-    $('intro-how3').innerHTML = data.stake2 ? `<b>♥ 목숨과 ${data.stake2.name} 중 하나라도 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.` : data.stake ? '<b>하트가 모두 사라지면</b> 실패! 사상가가 이유를 알려 줘요.' : '게이지가 <b>100</b>이 되면 실패! 사상가가 이유를 알려 줘요.';
-    $('intro-desc').textContent = data.stake ? data.stake.desc + (data.stake2 ? ' ' + data.stake2.desc : ' 하트가 모두 사라지면 실패해요.') : data.gauge.desc;
+    // 1) 지킬 것: 한 줄에 하나씩 (이름 + 뜻풀이)
+    const st = data.stake, s2 = st && data.stake2;
+    $('intro-label').textContent = st ? '이 섬에서 지킬 것' : '이 섬의 문제';
+    const row = (name, desc) => `<dt>${name}</dt><dd>${desc}</dd>`;
+    $('intro-stakes').innerHTML = st ? row(`♥ ${st.name}`, st.desc) + (s2 ? row(`🕊 ${s2.name}`, s2.desc) : '') : row(data.gauge.name, data.gauge.desc);
+    // 2) 이렇게 해요: 하는 순서대로 세 줄
+    const rpg = window.RPG.has(state.islandId);
+    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
+    $('intro-how2').innerHTML = (rpg ? '두 선택 중 하나를 고르면 ' : '선택에 따라 ') + (st ? `<b>섬의 모습과 ♥${s2 ? '·🕊' : ''}</b>가 바뀌어요.` : '<b>섬의 모습과 게이지</b>가 바뀌어요.');
+    $('intro-how3').innerHTML = (s2 ? '<b>♥나 🕊 중 하나라도 0칸이 되면</b>' : st ? '<b>♥가 모두 사라지면</b>' : '게이지가 <b>100</b>이 되면') + ` 실패! ${data.thinker}가 이유를 알려 줘요.`;
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
   }
