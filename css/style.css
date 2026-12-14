@@ -590,8 +590,6 @@ body.on-night { background: #141a33; }
   #screen-card .rpg-menu { padding-top: 6px; }
   /* 결과창은 두 칸: 왼쪽 나의 선택·결과, 오른쪽 섬의 변화 */
   #screen-card #btn-next { grid-column: 1 / -1; }
-  #screen-card .choices { flex-direction: row; }
-  #screen-card .choices .btn.choice { flex: 1; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card .dpad { width: 150px; height: 150px; right: 18px; bottom: 18px; }
