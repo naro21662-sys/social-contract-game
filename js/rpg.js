@@ -16,6 +16,7 @@ window.RPG = (function () {
   let curA = 1;
   // 넓은 화면(가로)에서는 그림판을 옆으로 늘리고 양옆을 숲·바다 풍경으로 채운다
   let CW = 160;            // 그림판 너비(점)
+  const SS = 2;            // 그림판을 2배 촘촘하게: 16점 칸 안에 32점 캐릭터를 그릴 수 있다 (게임 좌표는 그대로)
   let camX = 0, camY = 0, camSnap = true;   // 화면(카메라)의 왼쪽 위 (점). 마을 왼쪽 위가 (0, 0)
 
   // ---------- 기본 도구 ----------
@@ -126,6 +127,252 @@ window.RPG = (function () {
     add(py + 15, () => drawChara(px, py, o));
     if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) });
   }
+  // ---------- 32점 캐릭터 (그래픽 향상 1단계: 주인공) ----------
+  // 글자: H 머리 h 머리 밝은 곳 d 머리 그림자, S 피부 s 피부 그림자 r 볼, E 눈 W 눈 반짝, M 입,
+  //       C 옷 c 옷 그림자 L 옷 밝은 곳 K 허리띠, P 바지 p 바지 그림자, o 신발 b 신발 그림자
+  // 머리 18줄 + 몸 14줄 = 32×32. 화면에는 절반 크기(16점 칸)로, 그림판이 2배 촘촘해서 점 하나하나가 그대로 보인다
+  const HI_HEAD = {
+    down: [
+      '..........dHHHHHHHHHHd..........',
+      '........dHHHHHHHHHHHHHHd........',
+      '......dHHHhhhhHHHHHHHHHHHd......',
+      '.....dHHhhhhhhhHHHHHHHHHHHd.....',
+      '....dHHHHhhhhHHHHHHHHHHHHHHd....',
+      '....HHHHHHHHHHHHHHHHHHHHHHHH....',
+      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
+      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
+      '...HHHHdHHHHdHHHHHHdHHHHdHHHH...',
+      '...HHHdSHHHdSSHHHHSSdHHHSdHHH...',
+      '..sHHdSSSHdSSSSHHSSSSdHSSSdHHs..',
+      '..sHdSSSSSSSSSSSSSSSSSSSSSSdHs..',
+      '..sHSSSSSSSSSSSSSSSSSSSSSSSSHs..',
+      '...HSSSWESSSSSSSSSSSSSSWESSSH...',
+      '...HSSSEESSSSSSSSSSSSSSEESSSH...',
+      '...dSSrEESrSSSSSSSSSSrSEErSSd...',
+      '....sSSSSSSSSSMMMSSSSSSSSSSs....',
+      '.....ssSSSSSSSSSSSSSSSSSSss.....'],
+    up: [
+      '..........dHHHHHHHHHHd..........',
+      '........dHHHHHHHHHHHHHHd........',
+      '......dHHHhhhhHHHHHHHHHHHd......',
+      '.....dHHhhhhhhhHHHHHHHHHHHd.....',
+      '....dHHHHhhhhHHHHHHHHHHHHHHd....',
+      '....HHHHHHHHHHHHHHHHHHHHHHHH....',
+      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
+      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
+      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
+      '...HHHHHHHHHHHHHHHHHHHHHHHHHH...',
+      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
+      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
+      '..sHHHHHHHHHHHHHHHHHHHHHHHHHHs..',
+      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
+      '...dHHHHHHHHHHHHHHHHHHHHHHHHd...',
+      '....dHHHHHHHHHHHHHHHHHHHHHHd....',
+      '.....ddHHHHHHHHHHHHHHHHHHdd.....',
+      '......ssddddddddddddddddss......'],
+    side: [
+      '...........dHHHHHHHHd...........',
+      '.........dHHHHHHHHHHHHd.........',
+      '.......dHHHHHHHhhhhHHHHd........',
+      '......dHHHHHHHhhhhhhHHHHd.......',
+      '.....dHHHHHHHHHhhhHHHHHHHd......',
+      '.....HHHHHHHHHHHHHHHHHHHHHH.....',
+      '....dHHHHHHHHHHHHHHHHHHHHHHd....',
+      '....HHHHHHHHHHHHHHHHHHHHHHHHd...',
+      '....HHHHHHHHHHHHHHHHdHHHdHHHH...',
+      '....HHHHHHHHHHHHHHHdSHHdSSHHS...',
+      '....HHHHHHHHHHHHHHdSSSdSSSSSS...',
+      '....HHHHHHHHHHHHHdSSSSSSSSSSS...',
+      '....HHHHHHHHHssHSSSSSSSSSSSSS...',
+      '....HHHHHHHHsSsHSSSSSWESSSSSSS..',
+      '....dHHHHHHHHssHSSSSSEESSSSSSS..',
+      '.....HHHHHHHHHHSSSSSrEESSSSSS...',
+      '.....dHHHHHHHHHsSSSSSSSSSSMSS...',
+      '......ddHHHHHHHssSSSSSSSSSSS....']
+  };
+  const HI_BODY = {
+    down: {
+      '0': [
+        '............ssssssss............',
+        '........cCCCCCLLLLCCCCCc........',
+        '.......cCCCCCCCLLCCCCCCCc.......',
+        '......SCCCCCCCCCCCCCCCCccS......',
+        '......SCcCCCCCCCCCCCCCCccS......',
+        '......SScCCCCCCCCCCCCCccSS......',
+        '.......SKKKKKKKKKKKKKKKKS.......',
+        '........PPPPPPPPPPPPPPPp........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPp..pPPPPPp........',
+        '.......boooooob..boooooob.......',
+        '.......bbbbbbbb..bbbbbbbb.......'],
+      'A': [
+        '............ssssssss............',
+        '........cCCCCCLLLLCCCCCc........',
+        '.......cCCCCCCCLLCCCCCCCc.......',
+        '......SCCCCCCCCCCCCCCCCccS......',
+        '......SCcCCCCCCCCCCCCCCccS......',
+        '......SScCCCCCCCCCCCCCccS.......',
+        '.......SKKKKKKKKKKKKKKKKSS......',
+        '........PPPPPPPPPPPPPPPp........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPP..pPPPPPp........',
+        '........pPPPPPp..boooooob.......',
+        '.......boooooob..bbbbbbbb.......',
+        '.......bbbbbbbb.................'],
+      'B': [
+        '............ssssssss............',
+        '........cCCCCCLLLLCCCCCc........',
+        '.......cCCCCCCCLLCCCCCCCc.......',
+        '......SccCCCCCCCCCCCCCCCCS......',
+        '......SccCCCCCCCCCCCCCCcCS......',
+        '.......SccCCCCCCCCCCCCCcSS......',
+        '......SSKKKKKKKKKKKKKKKKS.......',
+        '........pPPPPPPPPPPPPPPP........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPp..PPPPPPp........',
+        '.......boooooob..pPPPPPp........',
+        '.......bbbbbbbb..boooooob.......',
+        '.................bbbbbbbb.......']
+    },
+    up: {
+      '0': [
+        '............ssssssss............',
+        '........cCCCCCCCCCCCCCCc........',
+        '.......cCCCCCCCCCCCCCCCCc.......',
+        '......SCCCCCCCCCCCCCCCCccS......',
+        '......SCcCCCCCCCCCCCCCCccS......',
+        '......SScCCCCCCCCCCCCCccSS......',
+        '.......SKKKKKKKKKKKKKKKKS.......',
+        '........PPPPPPPPPPPPPPPp........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPp..pPPPPPp........',
+        '.......boooooob..boooooob.......',
+        '.......bbbbbbbb..bbbbbbbb.......'],
+      'A': [
+        '............ssssssss............',
+        '........cCCCCCCCCCCCCCCc........',
+        '.......cCCCCCCCCCCCCCCCCc.......',
+        '......SCCCCCCCCCCCCCCCCccS......',
+        '......SCcCCCCCCCCCCCCCCccS......',
+        '......SScCCCCCCCCCCCCCccS.......',
+        '.......SKKKKKKKKKKKKKKKKSS......',
+        '........PPPPPPPPPPPPPPPp........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPP..pPPPPPp........',
+        '........pPPPPPp..boooooob.......',
+        '.......boooooob..bbbbbbbb.......',
+        '.......bbbbbbbb.................'],
+      'B': [
+        '............ssssssss............',
+        '........cCCCCCCCCCCCCCCc........',
+        '.......cCCCCCCCCCCCCCCCCc.......',
+        '......SccCCCCCCCCCCCCCCCCS......',
+        '......SccCCCCCCCCCCCCCCcCS......',
+        '.......SccCCCCCCCCCCCCCcSS......',
+        '......SSKKKKKKKKKKKKKKKKS.......',
+        '........pPPPPPPPPPPPPPPP........',
+        '........pPPPPPPPPPPPPPPp........',
+        '........pPPPPPP..PPPPPPp........',
+        '........pPPPPPp..PPPPPPp........',
+        '.......boooooob..pPPPPPp........',
+        '.......bbbbbbbb..boooooob.......',
+        '.................bbbbbbbb.......']
+    },
+    side: {
+      '0': [
+        '..............ssss..............',
+        '...........cCCCCCCCC............',
+        '..........cCCCCCCLLCC...........',
+        '..........cCCCCCCCCCC...........',
+        '..........ccCCccCCCCC...........',
+        '..........ccCCccCCCCC...........',
+        '..........KKKKSSKKKKK...........',
+        '..........pPPPPPPPPPP...........',
+        '..........pPPPPPPPPPP...........',
+        '...........pPPPPPPPP............',
+        '...........pPPPPPPPP............',
+        '...........pPPPPPPPP............',
+        '...........booooooooo...........',
+        '...........bbbbbbbbbb...........'],
+      'A': [
+        '..............ssss..............',
+        '...........cCCCCCCCC............',
+        '..........cCCCCCCLLCCS..........',
+        '..........cCCCCCCCCCCS..........',
+        '..........ccCCCCCCCCC...........',
+        '..........ccCCCCCCCCC...........',
+        '..........KKKKKKKKKKK...........',
+        '.........pPPPPPPPPPPPP..........',
+        '........pPPPP...pPPPPPP.........',
+        '.......pPPPP.....pPPPPP.........',
+        '......pPPPP.......pPPPPP........',
+        '.....boooo.........pPPPP........',
+        '.....bbbb..........booooo.......',
+        '...................bbbbbb.......'],
+      'B': [
+        '..............ssss..............',
+        '...........cCCCCCCCC............',
+        '........SccCCCCCCLLCC...........',
+        '........SccCCCCCCCCCC...........',
+        '..........ccCCCCCCCCC...........',
+        '..........ccCCCCCCCCC...........',
+        '..........KKKKKKKKKKK...........',
+        '..........pPPPPPPPPPP...........',
+        '.........pPPPPP.pPPPPP..........',
+        '........pPPPP....pPPPPP.........',
+        '........pPPP......pPPPP.........',
+        '.......boooo.......pPPPP........',
+        '.......bbbb........booooo.......',
+        '...................bbbbbb.......']
+    }
+  };
+  // 머리 모양(내 캐릭터 고르기)을 32점 그림에 덧그린다: [줄, 칸 시작, 칸 끝(포함)] 칸을 머리색으로
+  const HI_STYLE = {
+    down: { long: [[9, 25, 2, 6], [9, 25, 25, 29]], bob: [[9, 19, 2, 6], [9, 19, 25, 29]], tail: [[3, 15, 27, 31]] },
+    up: { long: [[16, 24, 6, 25]], bob: [[16, 20, 5, 26]], tail: [[16, 26, 14, 17]] },
+    side: { long: [[7, 25, 3, 9]], bob: [[7, 20, 3, 9]], tail: [[5, 10, 0, 4], [10, 17, 1, 5]] }
+  };
+  function hiRows(base, frame, style) {
+    const rows = HI_HEAD[base].concat(HI_BODY[base][frame]).map(r => r.split(''));
+    (HI_STYLE[base][style] || []).forEach(([y0, y1, x0, x1]) => {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const edge = x === x0 || x === x1 || y === y1;
+        const ch = rows[y][x];
+        if (base === 'down' && 'SsWEMr'.includes(ch) && y < 18) continue;   // 얼굴은 가리지 않음
+        rows[y][x] = edge ? 'd' : (x - x0) % 4 === 2 && y > y0 + 1 ? 'd' : y === y0 + 1 && (x - x0) % 4 === 1 ? 'h' : 'H';   // 세로 머리카락 결
+      }
+    });
+    return shadeHi(rows.map(r => r.join('')));
+  }
+  // 자동 명암: 빛이 왼쪽 위에서 온다. 오른쪽·아래가 바깥이면 어둡게, 왼쪽이 바깥이면 밝게
+  function shadeHi(rows) {
+    const DK = { C: 'c', P: 'p', H: 'd', S: 's', o: 'b' }, LT = { C: 'L', H: 'h' }, h = rows.length, w = rows[0].length;
+    const g = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? '.' : rows[y][x];
+    return rows.map((r, y) => r.split('').map((ch, x) => {
+      if (DK[ch] && (g(x + 1, y) === '.' || (g(x + 1, y + 1) === '.' && g(x, y + 1) === '.'))) return DK[ch];
+      if (LT[ch] && g(x - 1, y) === '.' && g(x, y - 1) !== '.') return LT[ch];
+      return ch;
+    }).join(''));
+  }
+  function hiPal(lk) {
+    const hair = lk.hair;
+    return { H: hair, h: shade(hair, 1.35), d: shade(hair, 0.7), S: '#f2c29b', s: '#d99c74', r: '#f0a08a', E: '#2b1f33', W: '#ffffff', M: '#c0604a',
+      C: lk.shirt, c: shade(lk.shirt), L: shade(lk.shirt, 1.22), K: lk.belt || shade(lk.shirt, 0.55), P: lk.pants || '#3b3f5c', p: shade(lk.pants || '#3b3f5c', 0.75), o: '#4a3020', b: '#33200f' };
+  }
+  const hiCache = {};
+  function hiSprite(lk, base, frame, flip) {
+    const key = [base, frame, lk.style || '', flip ? 1 : 0].join('-');
+    const rows = hiCache[key] || (hiCache[key] = hiRows(base, frame, lk.style));
+    return sprite('hi' + key, rows, hiPal(lk), flip);
+  }
+
   // 머리 모양 덧그리기 (내 캐릭터 고르기): long 긴 머리, bob 단발, tail 묶은 머리. 좌표는 16칸 캐릭터 그림 기준
   // Rf(x, y, w, h, 색)은 그리는 곳(걷는 캐릭터 / 대화창 얼굴)에 맞춰 바깥에서 넘겨준다
   function hairStyle(Rf, lk, base, hair) {
@@ -152,11 +399,16 @@ window.RPG = (function () {
     const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
     const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
     const kid = lk.kid ? 'k' : '';
-    const img = sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
+    const hi = lk.me && !kid;   // 32점 그림 (지금은 주인공만)
+    const img = hi ? hiSprite(lk, base, frame, o.dir === 'left') : sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
     const y = py - (o.walk && frame === 'A' ? 1 : 0) + (o.sit ? 3 : 0) + (kid ? 3 : 0);
     const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 3, py + 14, 10, 2, '#000'); ctx.globalAlpha = ga;
-    if (o.sit) {
+    if (hi && o.sit) {
+      ctx.drawImage(img, 0, 0, 34, 28, px - 1, y - 1, 17, 14);
+      R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
+    } else if (hi) ctx.drawImage(img, px - 0.5, y - 0.5, 17, 17);
+    else if (o.sit) {
       ctx.drawImage(img, 0, 0, 18, 14, px - 1, y - 1, 18, 14);
       R(px + 3, y + 12, 10, 2, pal.P); R(px + 2, y + 12, 1, 2, OUT); R(px + 13, y + 12, 1, 2, OUT); R(px + 3, y + 14, 10, 1, OUT);
     } else ctx.drawImage(img, px - 1, y - 1);
@@ -164,9 +416,10 @@ window.RPG = (function () {
     // 가만히 서 있으면 가끔 눈을 깜빡인다 (사람마다 때가 다르게)
     if (!o.walk && base !== 'up' && !lk.helmet && (t + ((px * 37 + py * 13) & 2047) * 3) % 3400 < 120) {
       const ey = y + (kid ? 5 : 6), sk = '#f2c29b';
-      if (side) R(fx(10, 1), ey, 1, 2, sk); else { R(px + 5, ey, 1, 2, sk); R(px + 10, ey, 1, 2, sk); }
+      if (hi) { ctx.fillStyle = sk; if (side) ctx.fillRect(o.dir === 'left' ? px + 4.5 : px + 10.5, y + 6.5, 1, 1.5); else { ctx.fillRect(px + 3.5, y + 6.5, 1, 1.5); ctx.fillRect(px + 11.5, y + 6.5, 1, 1.5); } }
+      else if (side) R(fx(10, 1), ey, 1, 2, sk); else { R(px + 5, ey, 1, 2, sk); R(px + 10, ey, 1, 2, sk); }
     }
-    if (lk.style) hairStyle((x, yy, w, h, c) => R(fx(x, w), y + yy, w, h, c), lk, base, hair);
+    if (lk.style && !hi) hairStyle((x, yy, w, h, c) => R(fx(x, w), y + yy, w, h, c), lk, base, hair);
     if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
     if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
     if (lk.bun) { R(px + 6, y - 3, 4, 3, OUT); R(px + 7, y - 2, 2, 2, hair); P(px + 6, y - 2, OUT); }   // 쪽진 머리
@@ -1689,6 +1942,7 @@ window.RPG = (function () {
       t.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === '.') continue; g.fillStyle = ch === 'O' ? OUT : t.pal[ch]; g.fillRect(x * Y, y * Y, Y, Y); } });
       return true;
     }
+    if (lk.me) { g.drawImage(hiSprite(lk, 'down', '0', false), 0, 0, 34, 28, 2, 0, 68, 56); return true; }   // 주인공: 32점 얼굴
     if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
     const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
@@ -1709,6 +1963,7 @@ window.RPG = (function () {
   const faceURL = name => { const c = document.createElement('canvas'); portrait(name, c); return c.toDataURL(); };
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
+    ctx.setTransform(SS, 0, 0, SS, 0, 0);
     const map = MAPS[scene.island] || MAPS.hobbes;
     const sh = fx.shake && performance.now() - fx.shake < 180 ? (tick(40) % 2 ? 2 : -2) : 0;   // 맞으면 화면이 흔들림
     const ox = -Math.round(camX) + sh, oy = -Math.round(camY);
@@ -1772,7 +2027,7 @@ window.RPG = (function () {
     // 이 방식으로 그린 섬인지
     has(island) { return !!MAPS[island]; },
     mount(canvas) {
-      canvas.width = W; canvas.height = VH;
+      canvas.width = W * SS; canvas.height = VH * SS;
       ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       // 화면에 보이는 모양이 그림보다 옆으로 넓으면 그림판을 늘린다 (가로 화면 전체 화면 게임)
@@ -1780,8 +2035,8 @@ window.RPG = (function () {
         const r = canvas.getBoundingClientRect();
         if (!r.width || !r.height) return;
         const want = Math.max(W, Math.min(W * 4, Math.round(VH * r.width / r.height)));
-        if (want === canvas.width) return;
-        canvas.width = CW = want; camSnap = true;
+        if (want * SS === canvas.width) return;
+        CW = want; canvas.width = want * SS; camSnap = true;
         ctx.imageSmoothingEnabled = false;
       };
       if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);

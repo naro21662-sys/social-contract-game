@@ -49,7 +49,7 @@
   function meFrames() {
     ['down', 'right', 'up', 'left'].forEach(d => {
       const c = meSpinState.frames[d] || (meSpinState.frames[d] = document.createElement('canvas'));
-      c.width = 90; window.RPG.preview(c, Object.assign({}, me, { dir: d }));
+      c.width = 180; window.RPG.preview(c, Object.assign({}, me, { dir: d }));   // 점 하나가 정확히 5배가 되게
     });
   }
   function spinMe() {
@@ -67,7 +67,7 @@
       const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
       g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
       g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 236, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
-      g.save(); g.translate(90, 0); g.scale(sx * 2, 2); g.drawImage(img, -45, 1 + bob / 2); g.restore();
+      g.save(); g.translate(90, 0); g.scale(sx, 1); g.drawImage(img, -90, 1 + bob); g.restore();
       S.raf = requestAnimationFrame(step);
     };
     S.raf = requestAnimationFrame(step);
