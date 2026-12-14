@@ -298,7 +298,7 @@ window.RPG = (function () {
   }
   function field() {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
-    add(y + 4, () => {
+    add(-1e4, () => {   // 밭은 땅바닥이라 언제나 인물 밑에 그린다
       [[12, 13, 14], [36, 37, 38]].forEach((row, r) => row.forEach((i, c) => tile('town', i, x + c * T, y + r * T)));
       for (let r = 0; r < 3; r++) {
         const ry = y + 6 + r * 9;
