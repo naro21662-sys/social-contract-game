@@ -1199,6 +1199,8 @@ window.RPG = (function () {
     exploring() { return canMove(); },
     // 💬 말 걸기 (가까이 있는 사람에게). 말을 걸었으면 true
     talk() { return talk(); },
+    // ❗ 이야기 인물 바로 옆인지 (X 키로 말 걸기)
+    nearTarget() { return near === 'target'; },
     // ⚔️ 창 휘두르기 (가까이 있는 동물·주민에게). 휘둘렀으면 true
     fight() { return fight(); },
     // 이 섬에서 ⚔️를 쓸 수 있는지 (data/cards.js 의 FIGHT 가 있는 섬)

@@ -306,7 +306,12 @@
       && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {
       e.preventDefault(); window.RPG.talk();
     }
-    if ((e.key === 'x' || e.key === 'X') && !e.repeat && !$('btn-fight').classList.contains('hidden') && !e.target.closest('input, textarea, select')) window.RPG.fight();
+    // X 키(한글 자판이면 ㅌ, 같은 자리 키): ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 창 휘두르기
+    const xKey = e.code === 'KeyX' || ['x', 'X', 'ㅌ'].includes(e.key);
+    if (xKey && !e.repeat && !(e.target.closest && e.target.closest('input, textarea, select'))) {
+      if (window.RPG.nearTarget()) { e.preventDefault(); window.RPG.talk(); }
+      else if (!$('btn-fight').classList.contains('hidden')) { e.preventDefault(); window.RPG.fight(); }
+    }
   });
 
   // 방향키 (화면 버튼, 키보드 화살표)
