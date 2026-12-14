@@ -392,6 +392,10 @@ p { margin: 0; }
 .rpg-box .card-stage { font-size: .75rem; border-radius: 6px; padding: 3px 8px; background: #e8f3ff; border: 2px solid #26233a; }
 .rpg-box .card-text { font-size: 1.05rem; font-weight: 400; line-height: 1.75; min-height: 3.5em; margin-top: 4px; cursor: pointer; }
 .rpg-menu { border-top: 2px dashed #c9d3e0; padding-top: 10px; gap: 4px; }
+/* 말하는 사람 얼굴 그림(초상화): 글 왼쪽에, 도트가 번지지 않게 */
+.rpg-box .card-face { position: absolute; left: 16px; top: 20px; width: 72px; height: 56px; image-rendering: pixelated;
+  background: linear-gradient(#e8f3ff, #cfe3f7); border: 2px solid #26233a; border-radius: 8px; }
+.rpg-box.has-face .card-text { padding-left: 86px; min-height: 72px; }
 .rpg-box .btn.choice {
   font-family: inherit; font-weight: 400; font-size: 1rem;
   background: transparent; border: 2px solid transparent; border-radius: 8px;
@@ -591,6 +595,7 @@ body.on-night { background: #141a33; }
   }
   #screen-card #card { padding: 14px 18px 10px; gap: 6px; overflow: visible; }   /* 말하는 사람 이름표가 위로 튀어나와 있어 잘리지 않게 */
   #screen-card .rpg-box .card-text { min-height: 0; }
+  #screen-card .rpg-box.has-face .card-text { min-height: 66px; }
   #screen-card .rpg-menu { padding-top: 6px; }
   /* 결과창은 두 칸: 왼쪽 나의 선택·결과, 오른쪽 섬의 변화 */
   #screen-card #btn-next { grid-column: 1 / -1; }

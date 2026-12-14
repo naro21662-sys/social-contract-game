@@ -138,7 +138,7 @@
 
   // ---------- 카드 ----------
   function enterCards() {
-    if (state.index === 0) hunts = 0;
+    if (state.index === 0) { hunts = 0; gathers = 0; }
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -248,6 +248,10 @@
     cardEl.classList.remove('hidden');
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
+    // 말하는 사람 얼굴 그림 (걸어 다니는 섬에서, 그림이 있는 사람만)
+    const face = view() === window.RPG && window.RPG.portrait && window.RPG.portrait(card.speaker, $('card-face'));
+    $('card-face').classList.toggle('hidden', !face);
+    cardEl.classList.toggle('has-face', !!face);
     typeText($('card-text'), card.text);
     ['left', 'right'].forEach(side => {
       const c = card[side];
@@ -278,7 +282,7 @@
   // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
   function doAction() { return window.RPG.nearTarget() ? window.RPG.talk() : window.RPG.fight(); }
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
-  let hunts = 0;   // 이번에 섬을 도는 동안 사냥한 횟수 (기기에 저장 안 함)
+  let hunts = 0, gathers = 0;   // 이번에 섬을 도는 동안 사냥·채집한 횟수 (기기에 저장 안 함)
   window.RPG.onFight(e => {
     const F = window.FIGHT && window.FIGHT[state.islandId];
     if (!F || !state.islandId) return null;
@@ -290,8 +294,15 @@
       hearts = F.rob.gain; text = F.rob.text.replace('{name}', e.name);
       if (e.plead) { who = e.name; text = `"${e.plead}" ` + text; }   // 할머니·아이는 빌다가 내준다
     }
+    else if (e.kind === 'counter' && e.what) { const B = F.beast[e.what]; hearts = -B.loss; who = B.name; text = B.text; }
     else if (e.kind === 'counter') { hearts = -F.counter.loss; who = e.name; text = F.counter.text.replace('{name}', e.name); }
+    else if (e.kind === 'gather') {
+      if (gathers >= F.gather.max) { ok = false; text = F.gather.full; }
+      else { gathers += 1; hearts = F.gather.gain[e.what] || 0; text = F.gather.text[e.what]; }
+    }
     else if (e.kind === 'repel') { who = F.repel.who; text = F.repel.text; }
+    else if (e.kind === 'home') { hearts = -F.home.loss; who = F.home.who; text = F.home.text; }
+    else if (e.kind === 'homeRepel') { who = '나'; text = F.home.repel; }
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
@@ -302,7 +313,7 @@
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : ''));
-    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : e.kind === 'repel' ? 'good' : 'same');
+    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same');
     return { ok, d: -r.hearts * 10 };
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
@@ -409,7 +420,7 @@
   // 선택 결과: 대화창에서 한 장씩 넘겨 본다 (① 결과 → ② 💡 왜 그럴까?). 원전 카드를 얻었으면 마지막에 '획득!' 알림
   let pages = [], pageEnd = null;
   function showResult(res) {
-    $('screen-card').classList.remove('acting');
+    $('screen-card').classList.remove('acting'); $('card-face').classList.add('hidden'); cardEl.classList.remove('has-face');
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
@@ -491,7 +502,7 @@
     $('intro-stakes').innerHTML = st ? row(`♥ ${st.name}`, st.desc) + (s2 ? row(`🕊 ${s2.name}`, s2.desc) : '') : row(data.gauge.name, data.gauge.desc);
     // 2) 이렇게 해요: 하는 순서대로 세 줄
     const rpg = window.RPG.has(state.islandId);
-    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' 동물·주민을 바라보고 <b>⚔️(키보드 X)</b>를 누르면 창을 휘둘러요.' : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
+    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' ' + window.FIGHT[state.islandId].intro : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
     $('intro-how2').innerHTML = (rpg ? '두 선택 중 하나를 고르면 ' : '선택에 따라 ') + (st ? `<b>섬의 모습과 ♥${s2 ? '·🕊' : ''}</b>가 바뀌어요.` : '<b>섬의 모습과 게이지</b>가 바뀌어요.');
     $('intro-how3').innerHTML = (s2 ? '<b>♥나 🕊 중 하나라도 0칸이 되면</b>' : st ? '<b>♥가 모두 사라지면</b>' : '게이지가 <b>100</b>이 되면') + ` 실패! ${data.thinker}가 이유를 알려 줘요.`;
     $('intro').classList.remove('hidden');
