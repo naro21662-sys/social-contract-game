@@ -622,3 +622,16 @@ body.on-night { background: #141a33; }
   #screen-start .title-logo { grid-column: 1; grid-row: 2; }
   #screen-start .start-form { grid-column: 2; grid-row: 1 / 3; align-self: center; margin-top: 0; }
 }
+
+/* 내 모습 고르기 (시작 화면) */
+.me-pick { display: flex; gap: 12px; align-items: center; }
+#me-preview { width: 54px; height: 75px; image-rendering: pixelated; background: #e8f0d8; border: 2px solid #26233a; border-radius: 6px; flex: none; }
+.me-opts { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.me-label { font-family: 'Galmuri11', sans-serif; font-weight: 700; font-size: .9rem; color: #26233a; }
+.me-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 3px; min-width: 0; flex: 1;
+  background: #fffdf5; border: 2px solid #c9c3ad; border-radius: 6px; font-family: 'Galmuri11', sans-serif; font-size: .7rem; white-space: nowrap; color: #26233a; cursor: pointer; }
+.me-opt canvas { width: 26px; height: 36px; image-rendering: pixelated; }
+.me-opt.on { border-color: #26233a; background: #ffe680; box-shadow: inset 0 -2px 0 #e0b800; }
+.me-color { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fffdf5; box-shadow: 0 0 0 2px #c9c3ad; cursor: pointer; }
+.me-color.on { box-shadow: 0 0 0 3px #26233a; }

@@ -26,6 +26,30 @@
     $('btn-reset').classList.remove('hidden');
   }
 
+  // ---------- 내 모습 고르기 (머리 모양·옷 색) ----------
+  // 개인정보가 아니라 게임 캐릭터 모습이라 기기에 저장한다 (학번·이름은 저장하지 않음)
+  const ME_KEY = 'scg-me';
+  const ME_STYLES = [['short', '짧은 머리'], ['bob', '단발'], ['long', '긴 머리'], ['tail', '묶은 머리']];
+  const ME_COLORS = [['#3f7cac', '파랑'], ['#2a9d8f', '초록'], ['#c0504d', '빨강'], ['#8064a2', '보라']];
+  let me = { style: 'short', shirt: ME_COLORS[0][0] };
+  try { Object.assign(me, JSON.parse(localStorage.getItem(ME_KEY)) || {}); } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
+  function paintMe() {
+    window.RPG.setMe(me);
+    window.RPG.preview($('me-preview'), me);
+    $('me-styles').innerHTML = ME_STYLES.map(([k, n]) =>
+      `<button type="button" class="me-opt${me.style === k ? ' on' : ''}" role="radio" aria-checked="${me.style === k}" data-style="${k}"><canvas width="36" data-prev="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
+    $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { style: c.dataset.prev, shirt: me.shirt }));
+    $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>
+      `<button type="button" class="me-color${me.shirt === c ? ' on' : ''}" role="radio" aria-checked="${me.shirt === c}" aria-label="옷 색 ${n}" data-shirt="${c}" style="background:${c}"></button>`).join('');
+  }
+  $('start-form').addEventListener('click', e => {
+    const b = e.target.closest('.me-opt, .me-color'); if (!b) return;
+    if (b.dataset.style) me.style = b.dataset.style; else me.shirt = b.dataset.shirt;
+    try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch (err) { /* 저장 못 해도 이번 판에는 적용 */ }
+    paintMe();
+  });
+  paintMe();
+
   // 처음부터 다시 하기: 확인 창에서 한 번 더 확인한 뒤 모든 기록을 지운다
   // 소리 켜기/끄기 버튼 (모든 화면 오른쪽 위)
   function paintSound() {

@@ -126,6 +126,24 @@ window.RPG = (function () {
     add(py + 15, () => drawChara(px, py, o));
     if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) });
   }
+  // 머리 모양 덧그리기 (내 캐릭터 고르기): long 긴 머리, bob 단발, tail 묶은 머리. 좌표는 16칸 캐릭터 그림 기준
+  // Rf(x, y, w, h, 색)은 그리는 곳(걷는 캐릭터 / 대화창 얼굴)에 맞춰 바깥에서 넘겨준다
+  function hairStyle(Rf, lk, base, hair) {
+    const st = lk.style; if (!st || st === 'short') return;
+    const dk = shade(hair), box = (x, y, w, h) => { Rf(x - 1, y, w + 2, h + 1, OUT); Rf(x, y, w, h, hair); };
+    if (base === 'down') {
+      if (st === 'long' || st === 'bob') { const h = st === 'long' ? 9 : 5; box(2, 4, 2, h); box(12, 4, 2, h); Rf(3, 5, 1, h - 1, dk); Rf(12, 5, 1, h - 1, dk); }
+      if (st === 'tail') { box(13, 2, 2, 6); Rf(13, 3, 1, 4, dk); }
+    } else if (base === 'up') {
+      if (st === 'long') { box(3, 8, 10, 5); Rf(7, 9, 2, 3, dk); }
+      if (st === 'bob') { box(3, 8, 10, 2); }
+      if (st === 'tail') { box(7, 8, 2, 5); Rf(7, 9, 1, 3, dk); }
+    } else {   // 옆모습: 뒤통수 쪽(그림의 왼쪽)
+      if (st === 'long') { box(2, 3, 3, 10); Rf(4, 5, 1, 7, dk); }
+      if (st === 'bob') { box(2, 3, 3, 6); Rf(4, 5, 1, 3, dk); }
+      if (st === 'tail') { box(0, 3, 3, 3); box(1, 5, 2, 4); }
+    }
+  }
   function drawChara(px, py, o) {
     const lk = o.look;
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
@@ -148,6 +166,7 @@ window.RPG = (function () {
       const ey = y + (kid ? 5 : 6), sk = '#f2c29b';
       if (side) R(fx(10, 1), ey, 1, 2, sk); else { R(px + 5, ey, 1, 2, sk); R(px + 10, ey, 1, 2, sk); }
     }
+    if (lk.style) hairStyle((x, yy, w, h, c) => R(fx(x, w), y + yy, w, h, c), lk, base, hair);
     if (lk.hat) { R(px + 2, y + 2, 12, 2, lk.hat); R(px + 4, y - 1, 8, 3, lk.hat); R(px + 4, y + 1, 8, 1, '#c9a227'); }
     if (lk.band) R(px + 3, y + 3, 10, 1, lk.band);
     if (lk.bun) { R(px + 6, y - 3, 4, 3, OUT); R(px + 7, y - 2, 2, 2, hair); P(px + 6, y - 2, OUT); }   // 쪽진 머리
@@ -1621,6 +1640,7 @@ window.RPG = (function () {
     if (lk.long) { px(2, 3, 2, 9, OUT); px(12, 3, 2, 9, OUT); px(2.5, 3, 1.5, 8, hair); px(12, 3, 1.5, 8, hair); }   // 어깨까지 오는 긴 머리
     g.drawImage(sprite('face', HEAD.down.concat(BODYS.down['0'].slice(0, 3)), pal), 0, 0, 18, 14, 0, 0, 18 * Z, 14 * Z);
     if (lk.long) { px(3, 4, 1, 5, hair); px(12, 4, 1, 5, hair); }
+    if (lk.style) hairStyle(px, lk, 'down', hair);
     if (lk.collar) { px(5, 9, 6, 1, lk.collar); px(6, 10, 4, 1, lk.collar); }
     if (lk.beard) { px(4, 8, 8, 1, lk.beard); px(5, 9, 6, 1, lk.beard); px(6, 10, 4, 1, lk.beard); px(5, 7, 1, 1, lk.beard); px(10, 7, 1, 1, lk.beard); }
     if (lk.hat) { px(2, 2, 12, 2, lk.hat); px(4, -1, 8, 3, lk.hat); px(4, 1, 8, 1, '#c9a227'); }
@@ -1782,6 +1802,16 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     portrait, faceURL,
+    // 내 캐릭터 모습 바꾸기: style(short/long/bob/tail), shirt(옷 색)
+    setMe(o) { if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
+    // 고르기 화면 미리보기: 서 있는 내 캐릭터를 cvs에 크게 그림
+    preview(cvs, o = {}) {
+      const keep = { style: ME.style, shirt: ME.shirt }; this.setMe(o);
+      const g = cvs.getContext('2d'), Z = cvs.width / 18; cvs.height = Math.round(Z * 25);
+      const saved = ctx; ctx = g; g.imageSmoothingEnabled = false; g.setTransform(Z, 0, 0, Z, 0, 0); g.clearRect(0, 0, 18, 25);
+      drawChara(1, 4, { look: ME, dir: o.dir || 'down' }); g.setTransform(1, 0, 0, 1, 0, 0); ctx = saved;
+      Object.assign(ME, keep);
+    },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; setNear(null); }
