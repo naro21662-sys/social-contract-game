@@ -181,6 +181,8 @@ p { margin: 0; }
   background: rgba(255, 255, 255, .5); border: 2px solid rgba(255, 255, 255, .8); box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
   pointer-events: none;
 }
+.fight-btn .ico-talk, .fight-btn.talk .ico-spear { display: none; }
+.fight-btn.talk .ico-talk { display: block; width: 56% !important; height: 56% !important; }
 .fight-knob svg { width: 66%; height: 66%; fill: rgba(255, 255, 255, .95); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
 .fight-btn:active { background: rgba(20, 22, 40, .45); }
 .fight-btn:active .fight-knob { background: rgba(255, 212, 59, .7); transform: scale(.94); }
