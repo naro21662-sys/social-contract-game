@@ -34,6 +34,26 @@ window.Sound = (function () {
   }
   // 여러 음을 차례로 (멜로디)
   function notes(type, list, len, vol) { list.forEach((f, i) => tone(type, f, f, len * 1.1, vol, i * len)); }
+  // 잡음(쉬익·바스락·첨벙): 하얀 잡음을 거름망(filter)에 통과시켜 만든다. kind: lowpass/highpass/bandpass, f1→f2 거름 높이
+  let noiseBuf = null;
+  function noise(dur, vol, kind, f1, f2, delay, q) {
+    if (!on || !wake()) return;
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t = ctx.currentTime + (delay || 0), src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf;
+    flt.type = kind || 'lowpass'; flt.Q.value = q || 1;
+    flt.frequency.setValueAtTime(f1, t);
+    if (f2 && f2 !== f1) flt.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(master);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+  }
 
   const SFX = {
     tap()    { tone('square', 660, 880, 0.05, 0.12); },
@@ -52,7 +72,39 @@ window.Sound = (function () {
     over()   { notes('square', [392, 330, 262, 196], 0.18, 0.13); },
     clear()  { notes('square', [523, 523, 523, 698, 880, 1047], 0.09, 0.12); },
     good()   { notes('triangle', [784, 988, 1175, 1568], 0.08, 0.16); },
+    // ---- 홉스 섬 상호작용 ----
+    pick()   { noise(0.12, 0.25, 'bandpass', 2500, 1800, 0, 2); noise(0.1, 0.2, 'bandpass', 3000, 2000, 0.09, 2); tone('sine', 900, 1400, 0.06, 0.12, 0.2); },   // 바스락 + 톡
+    eat()    { [0, 0.13, 0.26].forEach(d => noise(0.07, 0.3, 'bandpass', 1200, 700, d, 3)); },                                                           // 와삭와삭
+    drink()  { noise(0.25, 0.2, 'lowpass', 1500, 400, 0); [0.15, 0.42, 0.69].forEach(d => tone('sine', 300, 130, 0.14, 0.22, d)); },                     // 찰방 + 꿀꺽꿀꺽
+    cast()   { noise(0.18, 0.12, 'highpass', 3000, 1500, 0); noise(0.3, 0.25, 'lowpass', 900, 300, 0.25); },                                             // 휙 + 퐁당
+    splash() { noise(0.35, 0.3, 'lowpass', 1400, 250, 0); },
+    herb()   { noise(0.2, 0.25, 'bandpass', 1800, 900, 0, 1.5); [0.2, 0.36].forEach(d => noise(0.07, 0.22, 'bandpass', 900, 600, d, 3)); },               // 풀 뜯는 소리 + 질겅질겅
+    growl()  { tone('sawtooth', 90, 70, 0.6, 0.06); noise(0.6, 0.08, 'lowpass', 300, 200, 0); },                                                          // 낮게 으르렁
+    scream() { tone('sawtooth', 900, 1300, 0.18, 0.05); tone('sawtooth', 1300, 500, 0.45, 0.05, 0.18); noise(0.5, 0.04, 'bandpass', 1500, 900, 0.05, 2); },   // 멀리서 비명
+    toll()   { [0, 1.1].forEach(d => { tone('sine', 196, 194, 1.4, 0.18, d); tone('sine', 392, 390, 1, 0.06, d); }); },                                      // 종소리 (누군가 쓰러짐)
+    dusk()   { notes('triangle', [523, 440, 349, 294], 0.22, 0.08); },                                                                                   // 해 지는 소리
+    howl()   { tone('sine', 380, 620, 0.5, 0.06); tone('sine', 620, 430, 1.2, 0.06, 0.5); },                                                              // 멀리서 짐승 울음
+    dawn()   { [0, 0.25, 0.42, 0.9, 1.1].forEach((d, i) => tone('sine', 2600 + i * 180, 3300, 0.07, 0.05, d)); notes('triangle', [392, 523, 659, 784], 0.12, 0.07); },   // 새소리 + 밝은 음
+    sleep()  { notes('triangle', [659, 523, 440, 392, 330], 0.28, 0.08); },                                                                             // 자장가
+    stamp()  { noise(0.12, 0.5, 'lowpass', 600, 150, 0); tone('square', 120, 60, 0.15, 0.2); notes('triangle', [880, 1109], 0.1, 0.1); },            // 쾅 + 띵
+    chain()  { tone('square', 660, 990, 0.08, 0.1); },
+    wrong()  { tone('square', 200, 150, 0.15, 0.1); }
   };
+
+  // ---------- 주변 소리: 낮에는 가끔 새, 밤에는 귀뚜라미와 부엉이 ----------
+  let amb = null, ambTimer = null;
+  function ambTick() {
+    if (!on || !ctx || ctx.state !== 'running' || document.hidden) return;
+    if (amb === 'night') {
+      if (Math.random() < 0.55) { const f = 4200 + Math.random() * 600; for (let i = 0; i < 3; i++) tone('sine', f, f, 0.035, 0.018, i * 0.07); }   // 귀뚜라미
+      if (Math.random() < 0.04) { tone('sine', 420, 380, 0.3, 0.05); tone('sine', 400, 360, 0.5, 0.05, 0.4); }                                      // 부엉이
+    } else if (amb === 'day') {
+      if (Math.random() < 0.12) { const f = 2400 + Math.random() * 1200; tone('sine', f, f * 1.3, 0.06, 0.03); tone('sine', f * 1.2, f, 0.08, 0.03, 0.09); }   // 새
+    }
+  }
+  // ---------- 심장 소리: 목숨이 얼마 안 남으면 쿵-쿵 ----------
+  let beatTimer = null;
+  function beat() { if (on && ctx && ctx.state === 'running' && !document.hidden) { tone('sine', 70, 45, 0.12, 0.25); tone('sine', 65, 40, 0.12, 0.18, 0.18); } }
 
   // ---------- 배경음악: 8비트 칩튠 (악보를 브라우저가 직접 연주) ----------
   // 악보 한 칸 = 8분음표. 'A4' 같은 음 이름, '-' 앞 음을 늘임, '.' 쉼
@@ -132,6 +184,17 @@ window.Sound = (function () {
       if (track) startMusic();
     },
     play(name) { if (SFX[name]) try { SFX[name](); } catch (e) {} },
+    // 주변 소리: 'day' · 'night' · null(끔)
+    ambient(name) {
+      amb = name || null;
+      if (amb && !ambTimer) ambTimer = setInterval(ambTick, 400);
+      if (!amb) { clearInterval(ambTimer); ambTimer = null; }
+    },
+    // 심장 소리 켜기/끄기
+    heartbeat(onOff) {
+      if (onOff && !beatTimer) beatTimer = setInterval(beat, 1100);
+      if (!onOff && beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+    },
     isOn() { return on; },
     toggle() {
       on = !on;

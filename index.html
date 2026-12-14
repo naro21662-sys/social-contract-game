@@ -88,9 +88,11 @@
           <canvas id="scene-rpg" class="hidden" aria-label="섬 지도"></canvas>
           <p id="seek" class="seek hidden" role="status"></p>
           <p id="say" class="say hidden" role="status"></p>
+          <p id="daybanner" class="daybanner hidden" role="status"></p>
+          <div id="stamp-pop" class="stamp-pop hidden" role="status"></div>
           <div class="map-acts">
             <button type="button" id="btn-talk" class="talk-btn hidden">💬 말 걸기</button>
-            <button type="button" id="btn-fight" class="fight-btn hidden" aria-label="칼 휘두르기 (키보드 X)"><span class="fight-knob"><svg class="ico-talk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg><svg class="ico-sword" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 2.5 21 6.2 11.6 15.6 8.4 12.4 17.8 3z M6.3 12.2l5.5 5.5-1.3 1.3-1.6-1.6-3.3 3.3-1.6-1.6 3.3-3.3-1.6-1.6z"/></svg></span></button>
+            <button type="button" id="btn-fight" class="fight-btn hidden" aria-label="칼 휘두르기 (키보드 X)"><span class="fight-knob"><svg class="ico-talk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg><svg class="ico-sword" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 2.5 21 6.2 11.6 15.6 8.4 12.4 17.8 3z M6.3 12.2l5.5 5.5-1.3 1.3-1.6-1.6-3.3 3.3-1.6-1.6 3.3-3.3-1.6-1.6z"/></svg><span class="ico-emo" aria-hidden="true"></span></span><span class="act-label" id="act-label"></span></button>
           </div>
           <div id="dpad" class="dpad hidden" aria-label="이동 조이스틱 (끌어서 움직여요)"><span class="stick-knob"></span></div>
         </div>
@@ -100,6 +102,7 @@
           <span class="gauge-num" id="gauge-num"></span>
           <span class="gauge-hearts" id="gauge-hearts"></span>
           <span class="gauge-row2" id="gauge-row2"><span class="gauge-name" id="gauge-name2"></span><span id="gauge-free"></span></span>
+          <span class="gauge-row3 hidden" id="gauge-stamps" aria-label="자연상태의 삶 도장"></span>
           <span class="gauge-q" aria-hidden="true">?</span>
         </button>
       </div>
@@ -129,6 +132,17 @@
       </div>
 
       <!-- 섬 처음 안내 -->
+      <!-- 🧩 생각 잇기 (홉스 섬: 자연상태 → 국가) -->
+      <div id="chain" class="overlay hidden">
+        <div class="panel chain-panel">
+          <p class="eyebrow" id="chain-title"></p>
+          <p class="speech" id="chain-intro"></p>
+          <ol id="chain-done" class="chain-done"></ol>
+          <div id="chain-opts" class="chain-opts"></div>
+          <button class="btn primary hidden" id="btn-chain"></button>
+        </div>
+      </div>
+
       <div id="intro" class="overlay hidden">
         <div class="panel">
           <p class="eyebrow" id="intro-island"></p>

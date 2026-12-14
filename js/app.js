@@ -231,7 +231,7 @@
 
   // ---------- 카드 ----------
   function enterCards() {
-    if (state.index === 0) { hunts = 0; gathers = 0; state.natlog = null; }
+    if (state.index === 0) { hunts = 0; gathers = 0; state.natlog = null; stampQ = []; }
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -282,12 +282,22 @@
         $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
         if (state.free <= 3) $('gauge').classList.add('danger');
       }
+      // 📜 다섯 도장 (홉스 섬): 찍힌 것은 빨갛게
+      const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
+      $('gauge-stamps').classList.toggle('hidden', !M);
+      if (M) {
+        const got = (state.natlog && state.natlog.stamps) || {};
+        $('gauge-stamps').innerHTML = `<span class="st-head">📜</span>` + ['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${got[k] ? 'got' : ''}">${M[k].word}</span>`).join('');
+      }
+      // 목숨이 얼마 안 남으면 심장 소리 (지도를 걷는 동안)
+      window.Sound.heartbeat(n <= 2.5 && !$('screen-card').classList.contains('hidden'));
       return;
     }
     $('gauge-name').textContent = g.name;
     $('gauge-num').textContent = state.gauge;
     $('gauge-fill').style.width = state.gauge + '%';
     $('gauge').classList.toggle('danger', state.gauge >= 70);
+    $('gauge-stamps').classList.add('hidden');
     $('gauge-help').textContent = `${g.name} 게이지: ${g.desc} 100이 되면 실패해요.`;
   }
 
@@ -370,7 +380,18 @@
   // ⚔️ 사냥·싸움 (홉스 섬): 걸어 다니는 동안 늘 보이는 ⚔️ 버튼(키보드는 X)으로 바라보는 쪽에 창을 휘두른다
   // 누르는 순간 바로 휘두르도록 pointerdown 에서 처리 (click 은 손을 뗄 때라 늦다)
   // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
-  function doAction() { return window.RPG.nearTarget() ? window.RPG.talk() : window.RPG.fight(); }
+  function doAction() { return window.RPG.action(); }
+  // 행동 버튼 모양: 앞에 무엇이 있느냐에 따라 (말 걸기 💬 · 공격 ⚔️ · 열매 따기 · 풀 뜯기 · 물 마시기 · 낚시 · 잠자기)
+  const ACT_EMO = { pick: '🫐', herb: '🌿', drink: '💧', fish: '🎣', sleep: '🌙', wait: '⏳' };
+  window.RPG.onAct(k => {
+    const F = state && window.FIGHT && window.FIGHT[state.islandId], names = (F && F.acts) || {};
+    const b = $('btn-fight');
+    b.classList.toggle('talk', k === 'talk');
+    b.classList.toggle('emo', !!ACT_EMO[k]);
+    b.querySelector('.ico-emo').textContent = ACT_EMO[k] || '';
+    $('act-label').textContent = k && names[k] ? names[k] : '';
+    b.setAttribute('aria-label', `${(k && names[k]) || '칼 휘두르기'} (키보드 X)`);
+  });
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
   let hunts = 0, gathers = 0;   // 이번에 섬을 도는 동안 사냥·채집한 횟수 (기기에 저장 안 함)
   window.RPG.onFight(e => {
@@ -398,22 +419,85 @@
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
+    else if (e.kind === 'thirst') { hearts = -F.thirst.loss; who = '나'; text = F.thirst.text; }
+    else if (e.kind === 'drink') { text = F.thirst.drink; }
+    else if (e.kind === 'herb') { text = F.gather.herbText; }
+    else if (e.kind === 'nightRaid') { hearts = -F.day.raid.loss; who = F.day.raid.who; text = F.day.raid.text; }
+    else if (e.kind === 'sleep') { hearts = F.day.sleep.gain; text = F.day.sleep.text; }
+    else if (e.kind === 'sleepRobbed') { hearts = -F.day.sleep.loss; who = F.day.raid.who; text = F.day.sleep.robbed; }
+    else if (e.kind === 'sleepSafe') { hearts = F.day.sleep.lawGain; text = F.day.sleep.safe; }
+    else if (e.kind === 'brawl' || e.kind === 'death') { who = '❗ ' + (e.kind === 'death' ? '🪦' : '소문'); text = josa((e.kind === 'death' ? F.brawl.death : F.brawl.text).replace(/\{a\}/g, e.a).replace(/\{v\}/g, e.name)); }
+    else if (e.kind === 'lonely') { stampOf('lonely'); return { ok: true, d: 0 }; }
     // 나의 자연상태 기록 (섬 결과 화면에서 되짚어 봄): 빼앗기, 먹을 것 구하기, 공격당하기, 쫓아내기, 굶주림
-    const L = state.natlog || (state.natlog = { rob: 0, food: 0, hit: 0, repel: 0, hunger: 0 });
+    const L = natlog();
     if (e.kind === 'rob') L.rob += 1;
-    else if ((e.kind === 'hunt' || e.kind === 'gather') && ok) L.food += 1;
-    else if (['counter', 'strike', 'revenge', 'home'].includes(e.kind)) L.hit += 1;
+    else if ((e.kind === 'hunt' || e.kind === 'gather' || e.kind === 'herb') && ok) L.food += 1;
+    else if (['counter', 'strike', 'revenge', 'home', 'nightRaid', 'sleepRobbed'].includes(e.kind)) L.hit += 1;
     else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
-    else if (e.kind === 'hunger') L.hunger += 1;
+    else if (e.kind === 'hunger' || e.kind === 'thirst') L.hunger += 1;
+    else if (e.kind === 'death') L.dead += 1;
     const r = E.adjust(state, hearts, free);
     save(); renderGauge();
+    // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
+    const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
+      counter: 'nasty', strike: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', death: 'short' };
+    if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind]), 2600);
+    if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && F.misery) setTimeout(() => stampOf('short'), 2600);
     // 바뀐 만큼 한 줄 덧붙이기
     const data = E.island(state), parts = [];
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : ''));
-    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same');
+    const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null }[e.kind];
+    if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     return { ok, d: -r.hearts * 10 };
+  });
+  // 받침에 따라 이(가)·을(를) 고르기
+  function josa(t) {
+    const has = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0;
+    return t.replace(/([가-힣]+)이\(가\)/g, (m, w) => w + (has(w) ? '이' : '가')).replace(/([가-힣]+)을\(를\)/g, (m, w) => w + (has(w) ? '을' : '를'));
+  }
+  function natlog() {
+    const L = state.natlog || (state.natlog = {});
+    ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
+    if (!L.stamps) L.stamps = {};
+    return L;
+  }
+  // 도장 찍기: 처음 겪었을 때만, 지도 가운데에 쾅 (누르면 닫힘)
+  let stampQ = [], stampOn = false;
+  function stampOf(key) {
+    const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
+    if (!M || !M[key] || !window.RPG.exploring()) return;
+    const L = natlog();
+    if (L.stamps[key]) return;
+    L.stamps[key] = 1; save(); renderGauge();
+    stampQ.push(key);
+    if (!stampOn) nextStamp();
+  }
+  function nextStamp() {
+    const key = stampQ.shift(), F = window.FIGHT[state.islandId], M = F.misery;
+    if (!key) { stampOn = false; return; }
+    stampOn = true;
+    const n = Object.keys(natlog().stamps).length, el = $('stamp-pop');
+    el.innerHTML = `<span class="stamp-head">📜 ${M.title}</span><span class="stamp-word">${M[key].word}</span><br>${M[key].why}<span class="stamp-n">${n === 5 ? M.all : `도장 ${n} / 5`}</span>`;
+    el.classList.remove('hidden');
+    window.Sound.play('stamp');
+    const close = () => { clearTimeout(el._t); el.classList.add('hidden'); el.onclick = null; setTimeout(nextStamp, 300); };
+    el.onclick = close; el._t = setTimeout(close, 4200);
+  }
+  // 🌗 낮·밤이 바뀌면 지도 가운데에 크게 알림
+  window.RPG.onClock(ev => {
+    const F = state && window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
+    if (!D) return;
+    if (ev.kind === 'dusk') { if (!ev.lawful) showSay('나', D.dusk); return; }
+    if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
+    const head = (ev.lawful ? (ev.kind === 'night' ? D.lawNight : D.lawDawn) : ev.kind === 'night' ? D.nightHead : D.dawnHead).replace('{n}', ev.n);
+    const tip = ev.lawful ? '' : ev.kind === 'night' ? D.nightTip : D.dawnTip;
+    const b = $('daybanner');
+    b.innerHTML = `${head}${tip ? `<small>${tip}</small>` : ''}`;
+    b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');
+    clearTimeout(b._t); b._t = setTimeout(() => b.classList.add('hidden'), 3300);
+    if (ev.claim && F.claim) setTimeout(() => showSay('❗ 소문', josa(F.claim.news.replace('{name}', ev.claim))), 3400);
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
   let sayTimer = null;
@@ -550,6 +634,8 @@
     const finish = () => {
       if (res.over) return showGameOver();
       if (done) return showIslandEnd();
+      // 🧩 생각 잇기: 정한 카드(chain.after) 뒤에 한 번
+      if (data.chain && res.card && res.card.id === data.chain.after) return showChain(data, renderCard);
       renderCard();
     };
     pages = [{ who: res.label, text: res.result, chg, face: '나' }];
@@ -596,6 +682,46 @@
     window.Sound.play('quote');
     $('btn-quote-ok').focus();
     $('btn-quote-ok').onclick = () => { $('quote-pop').classList.add('hidden'); then(); };
+  }
+
+  // ---------- 🧩 생각 잇기: 섞인 생각을 바른 순서대로 눌러 잇는다 ----------
+  function showChain(data, then) {
+    const C = data.chain, order = C.steps.map((_, i) => i);
+    let next = 0;
+    $('chain-title').textContent = C.title;
+    $('chain-intro').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${esc(C.intro)}`;
+    $('chain-done').innerHTML = '';
+    $('btn-chain').classList.add('hidden');
+    const opts = $('chain-opts');
+    opts.innerHTML = '';
+    const mixed = order.slice().sort(() => Math.random() - 0.5);
+    if (mixed[0] === 0 && mixed.length > 1) mixed.push(mixed.shift());   // 첫 칸에 정답이 오지 않게
+    mixed.forEach(i => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = C.steps[i]; b.dataset.i = i;
+      b.addEventListener('click', () => {
+        if (+b.dataset.i !== next) {
+          b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+          window.Sound.play('wrong');
+          $('chain-intro').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${esc(C.hint)}`;
+          return;
+        }
+        next += 1;
+        window.Sound.play('chain');
+        const li = document.createElement('li'); li.textContent = C.steps[i]; $('chain-done').appendChild(li);
+        b.remove();
+        if (next === C.steps.length) {
+          window.Sound.play('good');
+          $('chain-intro').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${esc(C.done)}`;
+          $('btn-chain').textContent = C.button;
+          $('btn-chain').classList.remove('hidden');
+          $('btn-chain').focus();
+        }
+      });
+      opts.appendChild(b);
+    });
+    $('btn-chain').onclick = () => { $('chain').classList.add('hidden'); then(); };
+    $('chain').classList.remove('hidden');
   }
 
   // ---------- 섬 처음 안내 ----------
@@ -663,10 +789,14 @@
     const LG = window.FIGHT && window.FIGHT[state.islandId] && window.FIGHT[state.islandId].log;
     $('end-log-panel').classList.toggle('hidden', !LG);
     if (LG) {
-      const L = state.natlog || { rob: 0, food: 0, hit: 0, repel: 0, hunger: 0 };
-      const row = k => `<div class="log-item"><span class="log-ico">${LG.items[k][0]}</span><span class="log-name">${LG.items[k][1]}</span><b class="log-n">${L[k]}번</b></div>`;
+      const L = natlog(), M = window.FIGHT[state.islandId].misery;
+      const row = k => `<div class="log-item"><span class="log-ico">${LG.items[k][0]}</span><span class="log-name">${LG.items[k][1]}</span><b class="log-n">${L[k]}${k === 'dead' ? '명' : '번'}</b></div>`;
+      // 📜 다섯 도장과 원전 문장 (data/quotes.js 의 hobbes-1 보충 문장)
+      const q = window.QUOTES['hobbes-1'];
+      const stamps = M ? `<p><b>📜 ${M.title}: 도장 ${Object.keys(L.stamps).length} / 5</b></p><div class="end-stamps">${['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${L.stamps[k] ? 'got' : ''}">${M[k].word}</span>`).join('')}</div>`
+        + (q && q.extra ? `<p class="hint">“${esc(q.extra)}” — ${q.source}</p>` : '') : '';
       const say = Object.keys(LG.read).filter(k => k === 'end' || (k.endsWith('0') ? !L[k.slice(0, -1)] : L[k]) ).map(k => `<li>${LG.read[k].replace('{n}', L[k.replace(/0$/, '')])}</li>`);
-      $('end-log').innerHTML = `<div class="log-grid">${Object.keys(LG.items).map(row).join('')}</div>
+      $('end-log').innerHTML = stamps + `<div class="log-grid">${Object.keys(LG.items).map(row).join('')}</div>
         <div class="speech"><span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span><ul class="log-read">${say.join('')}</ul></div>`;
     }
     // 화면에 보이는 칸만 차례로 번호를 붙인다
