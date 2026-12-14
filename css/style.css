@@ -169,7 +169,7 @@ p { margin: 0; }
   animation: talk-pop .25s ease-out; touch-action: manipulation;
 }
 .talk-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #26233a; }
-.talk-btn.hidden { display: none; }
+.talk-btn.hidden, #screen-card.paging .talk-btn { display: none; }
 @keyframes talk-pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 /* 주민의 한마디 말풍선 (지도 위쪽) */
 .say {

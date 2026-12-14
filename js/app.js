@@ -73,6 +73,7 @@
 
   // ---------- 지도 ----------
   function showMap() {
+    window.RPG.stop();
     const marks = {};
     $('island-list').innerHTML = E.ISLAND_ORDER.map(id => {
       const data = window.CARDS[id];
@@ -212,13 +213,14 @@
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
+    $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
     cardEl.classList.remove('hidden');
     updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
     if (view() === window.RPG) {
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
       showSeek(card);
       window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
-    } else showDialog(card);
+    } else { window.RPG.stop(); showDialog(card); }   // 다른 섬: 홉스 섬 지도는 멈춰 둔다
   }
 
   // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
@@ -270,7 +272,8 @@
     clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, 4000);
   });
   document.addEventListener('keydown', e => {
-    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && !e.target.closest('button, input, textarea, select, a')) {
+    if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && $('btn-next').classList.contains('hidden')
+      && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {
       e.preventDefault(); window.RPG.talk();
     }
   });
@@ -318,6 +321,8 @@
     $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);
+    // 마지막 카드였으면 바로 클리어를 기록한다 (동작·결과를 보는 중에 지도로 나가거나 새로고침해도 남도록)
+    if (E.isIslandDone(state)) E.finishIsland(state);
     save();
     window.Dex.updateCount(state);
 
@@ -359,7 +364,7 @@
     const done = !res.over && E.isIslandDone(state);
     const finish = () => {
       if (res.over) return showGameOver();
-      if (done) { E.finishIsland(state); save(); return showIslandEnd(); }
+      if (done) return showIslandEnd();
       renderCard();
     };
     pages = [{ who: res.label, text: res.result, chg }];
@@ -370,9 +375,10 @@
   }
   function nextPage() {
     const pg = pages.shift();
-    if (!pg) { $('btn-next').classList.add('hidden'); const f = pageEnd; pageEnd = null; if (f) f(); return; }
+    if (!pg) { $('btn-next').classList.add('hidden'); $('screen-card').classList.remove('paging'); const f = pageEnd; pageEnd = null; if (f) f(); return; }
     cardEl.classList.remove('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
+    $('screen-card').classList.add('paging');   // 결과를 넘기는 동안에는 💬 말 걸기 버튼을 숨긴다
     $('card-speaker').textContent = pg.who;
     typeText($('card-text'), pg.text);
     $('card-chg').innerHTML = pg.chg || '';
@@ -416,6 +422,7 @@
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
+    window.RPG.stop();
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;
@@ -446,10 +453,11 @@
     const lostFree = data.stake2.start - state.free;
     const dh = heartsLeft(data, state.gauge) - heartsLeft(data, data.gauge.start);
     const h = dh > 0 ? `목숨 ${fmtHearts(dh)}을 얻었어요` : dh < 0 ? `목숨도 ${fmtHearts(-dh)} 잃었어요` : '목숨은 그대로예요';
-    return `⚖️ 당신은 <b>자유 ${lostFree}칸</b>을 내주고, <b>${h}</b>. 홉스는 안전을 위해 자유를 내주는 것이 합리적이라고 봤어요. 당신이라면 어디까지 내주겠어요?`;
+    return `⚖️ 당신은 <b>자유 ${lostFree}칸</b>을 내주고, <b>${h}</b>. ${data.stake2.trade || ''}`;
   }
 
   function showIslandEnd() {
+    window.RPG.stop();
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
     setTimeout(() => window.Sound.play('clear'), 120);

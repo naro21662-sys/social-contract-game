@@ -769,7 +769,12 @@ window.RPG = (function () {
     const n = near;
     if (!n) return false;
     me.hold = null; me.autoTalk = null;
-    if (n === 'target') { mode = 'approach'; me.path = [[target.stand[0] * T, target.stand[1] * T]]; setNear(null); return true; }
+    if (n === 'target') {
+      // 대화 자리까지 길을 찾아 걷는다 (벽·나무를 뚫고 가지 않게). 마지막에 정확한 자리로
+      const [sx, sy] = target.stand;
+      me.path = findPath(Math.round(sx), Math.round(sy)).concat([[sx * T, sy * T]]);
+      mode = 'approach'; setNear(null); return true;
+    }
     const line = talkOf(n), p = [me.x / T, me.y / T];
     n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
     if (window.Sound) window.Sound.play('talk');
@@ -1113,6 +1118,6 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
-    stop() { mode = 'idle'; target = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
+    stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
   };
 })();
