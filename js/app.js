@@ -317,6 +317,8 @@
     }
     else if (e.kind === 'counter' && e.what) { const B = F.beast[e.what]; hearts = -B.loss; who = B.name; text = B.text; }
     else if (e.kind === 'counter') { hearts = -F.counter.loss; who = e.name; text = F.counter.text.replace('{name}', e.name); }
+    else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = F.wary.text.replace('{name}이(가)', e.name + ((e.name.charCodeAt(e.name.length - 1) - 0xac00) % 28 ? '이' : '가')).replace('{name}', e.name); }
+    else if (e.kind === 'hunger') { hearts = -F.hunger.loss; who = '나'; text = F.hunger.text; }
     else if (e.kind === 'gather') {
       if (gathers >= F.gather.max) { ok = false; text = F.gather.full; }
       else { gathers += 1; hearts = F.gather.gain[e.what] || 0; text = F.gather.text[e.what]; }
