@@ -645,7 +645,7 @@ window.RPG = (function () {
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], picked: {}, graves: [], talked: {}, grazed: {}, clock: 0, thirst: 0, hunger: 0, deaths: 0 };
   function resetFight() {
     Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
-      clock: (dayData() && dayData().start) || 0, phaseKey: '', duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
+      clock: (dayData() && dayData().start) || 0, phaseKey: '', lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, ripple: null, scream: null, actKind: null });
     animals().forEach(a => { a.gone = false; a.scare = 0; a.hp = undefined; a.fight = null; });
     (FOLK[scene.island] || []).forEach(v => {
@@ -2367,6 +2367,10 @@ window.RPG = (function () {
       const s = SPOTS[cardId];
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
+      // 사건(카드) 하나가 지나면 시간도 흐른다: 곧장 ❗ 인물에게만 가도 밤을 겪게 (FIGHT.day.perCard 초)
+      const D = dayData();
+      if (D && D.perCard && fx.lastCard && fx.lastCard !== cardId) fx.clock += D.perCard;
+      fx.lastCard = cardId;
       me.path = []; me.hold = null; me.autoTalk = null;
       knockOff = 0;
       mode = 'explore';
