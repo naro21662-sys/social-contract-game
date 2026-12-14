@@ -171,12 +171,19 @@ p { margin: 0; }
 }
 .talk-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #26233a; }
 .talk-btn.hidden, #screen-card.paging .talk-btn { display: none; }
-.fight-btn {   /* ⚔️ 창 휘두르기 (홉스 섬): 조이스틱처럼 둥근 반투명 버튼, 왼손 엄지로 */
-  width: 72px; height: 72px; border-radius: 50%; padding: 0; font-size: 1.9rem; line-height: 1;
-  background: rgba(20, 22, 40, .35); border: 2px solid rgba(255, 255, 255, .55); color: #fff;
+.fight-btn {   /* 창 휘두르기 (홉스 섬): 조이스틱과 같은 모양(어두운 반투명 원 + 하얀 손잡이), 왼손 엄지로 */
+  position: relative; width: 76px; height: 76px; border-radius: 50%; padding: 0;
+  background: rgba(20, 22, 40, .35); border: 2px solid rgba(255, 255, 255, .55);
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.fight-btn:active { background: rgba(255, 135, 135, .7); transform: scale(.94); }
+.fight-knob {
+  position: absolute; inset: 16%; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .5); border: 2px solid rgba(255, 255, 255, .8); box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+  pointer-events: none;
+}
+.fight-knob svg { width: 66%; height: 66%; fill: rgba(255, 255, 255, .95); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
+.fight-btn:active { background: rgba(20, 22, 40, .45); }
+.fight-btn:active .fight-knob { background: rgba(255, 212, 59, .7); transform: scale(.94); }
 .fight-btn.hidden, #screen-card.paging .fight-btn { display: none; }
 @keyframes talk-pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 /* 주민의 한마디 말풍선 (지도 위쪽) */
@@ -587,7 +594,7 @@ body.on-night { background: #141a33; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card .dpad { width: 150px; height: 150px; right: 18px; bottom: 18px; }
   #screen-card .map-acts { left: 18px; bottom: 18px; gap: 12px; }
-  #screen-card .fight-btn { width: 96px; height: 96px; font-size: 2.6rem; }
+  #screen-card .fight-btn { width: 104px; height: 104px; }
   #screen-card .talk-btn { font-size: 1rem; padding: 12px 18px; }
   /* 말풍선은 아래 가운데: 왼쪽 위 목숨·자유 상자와 왼쪽 아래 버튼, 오른쪽 아래 조이스틱을 가리지 않게 */
   #screen-card .say { top: auto; bottom: 18px; font-size: 1rem; max-width: min(600px, calc(100% - 440px)); }
