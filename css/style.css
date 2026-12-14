@@ -163,13 +163,15 @@ p { margin: 0; }
 .quote-pop-title { margin: 0; font-size: 1.2rem; font-weight: 700; color: #b8860b; }
 .quote-pop .quote-get { text-align: left; }
 /* 💬 말 걸기 버튼 (지도 오른쪽 아래) */
+.map-acts { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .talk-btn {
-  position: absolute; left: 8px; bottom: 8px; padding: 9px 13px; border: 3px solid #26233a; border-radius: 8px;
+  padding: 9px 13px; border: 3px solid #26233a; border-radius: 8px;
   background: #ffd43b; color: #26233a; font: 700 .85rem 'Galmuri11', sans-serif; box-shadow: 0 3px 0 #26233a;
   animation: talk-pop .25s ease-out; touch-action: manipulation;
 }
 .talk-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #26233a; }
 .talk-btn.hidden, #screen-card.paging .talk-btn { display: none; }
+.fight-btn { background: #ff8787; }   /* ⚔️ 사냥·공격 (홉스 섬) */
 @keyframes talk-pop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 /* 주민의 한마디 말풍선 (지도 위쪽) */
 .say {
@@ -243,7 +245,8 @@ p { margin: 0; }
   position: fixed; inset: 0; background: rgba(25, 31, 40, .45);
   display: flex; align-items: flex-end; justify-content: center; padding: 16px; z-index: 10;
 }
-.overlay .panel { width: 100%; max-width: 480px; border-radius: 24px; padding: 24px 20px; animation: sheet-in .2s ease; }
+.overlay .panel { width: 100%; max-width: 480px; border-radius: 24px; padding: 24px 20px; animation: sheet-in .2s ease;
+  max-height: calc(100dvh - 32px); overflow-y: auto; }   /* 화면이 낮아도 아래 버튼까지 스크롤해서 누를 수 있게 */
 @keyframes sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
 .speaker { display: block; font-weight: 700; font-size: .9rem; color: var(--accent); margin-bottom: 4px; }
 .chg { padding: 5px 12px; border-radius: 999px; background: var(--soft); font-weight: 700; font-size: .875rem; }
@@ -577,8 +580,10 @@ body.on-night { background: #141a33; }
   #screen-card .card-text { font-size: 1.2rem; line-height: 1.7; }
   #screen-card .btn.choice { font-size: 1.1rem; padding-top: 14px; padding-bottom: 14px; }
   #screen-card .dpad { width: 150px; height: 150px; right: 18px; bottom: 18px; }
-  #screen-card .talk-btn { left: 14px; bottom: 14px; font-size: 1rem; padding: 12px 18px; }
-  #screen-card .say { font-size: 1rem; max-width: min(640px, calc(100% - 16px)); }
+  #screen-card .map-acts { left: 14px; bottom: 14px; gap: 10px; }
+  #screen-card .talk-btn { font-size: 1rem; padding: 12px 18px; }
+  /* 말풍선은 아래 가운데: 왼쪽 위 목숨·자유 상자와 왼쪽 아래 버튼, 오른쪽 아래 조이스틱을 가리지 않게 */
+  #screen-card .say { top: auto; bottom: 18px; font-size: 1rem; max-width: min(600px, calc(100% - 440px)); }
 
   /* 시작 화면: 왼쪽 그림·제목, 오른쪽 등록 상자 */
   #screen-start.title-screen {

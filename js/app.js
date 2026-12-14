@@ -38,7 +38,7 @@
   // 버튼을 누를 때마다 짧은 '딸깍' 소리 (시작·선택 버튼은 따로 소리를 냄)
   document.addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right', 'btn-talk'].includes(b.id)) window.Sound.play('tap');
+    if (b && !b.disabled && !b.closest('#dpad') && !['btn-sound', 'btn-start', 'btn-left', 'btn-right', 'btn-talk', 'btn-fight'].includes(b.id)) window.Sound.play('tap');
   });
 
   document.querySelectorAll('.reset-open').forEach(btn => btn.addEventListener('click', () => {
@@ -138,6 +138,7 @@
 
   // ---------- 카드 ----------
   function enterCards() {
+    if (state.index === 0) hunts = 0;
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -261,21 +262,52 @@
     if (n) $('btn-talk').textContent = n.kind === 'target' ? '💬 말 걸기' : `💬 ${n.name}에게 말 걸기`;
   });
   $('btn-talk').addEventListener('click', () => window.RPG.talk());
+
+  // ⚔️ 사냥·싸움 (홉스 섬): 동물·주민 가까이 가면 버튼이 나타난다 (키보드는 X)
+  window.RPG.onPrey(p => {
+    $('btn-fight').classList.toggle('hidden', !p);
+    if (p) $('btn-fight').textContent = p.kind === 'hunt' ? `⚔️ ${p.name} 사냥하기` : `⚔️ ${p.name} 공격하기`;
+  });
+  $('btn-fight').addEventListener('click', () => window.RPG.fight());
+  let hunts = 0;   // 이번에 섬을 도는 동안 사냥한 횟수 (기기에 저장 안 함)
+  window.RPG.onFight(e => {
+    const F = window.FIGHT && window.FIGHT[state.islandId];
+    if (!F || !state.islandId) return null;
+    let ok = true, hearts = 0, free = 0, who = '나', text = '';
+    if (e.kind === 'hunt') {
+      if (hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
+      else { hunts += 1; hearts = F.hunt.gain[e.what] || 0; text = F.hunt.text[e.what]; }
+    } else if (e.kind === 'rob') { hearts = F.rob.gain; text = F.rob.text.replace('{name}', e.name); }
+    else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
+    else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
+    else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
+    const r = E.adjust(state, hearts, free);
+    save(); renderGauge();
+    // 바뀐 만큼 한 줄 덧붙이기
+    const data = E.island(state), parts = [];
+    if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
+    if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
+    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : ''));
+    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : 'same');
+    return { ok, d: -r.hearts * 10 };
+  });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
   let sayTimer = null;
   function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); }
-  window.RPG.onSay((name, text) => {
+  window.RPG.onSay((name, text) => showSay(name, text));
+  function showSay(name, text) {
     $('say').innerHTML = `<b></b><span></span>`;
     $('say').querySelector('b').textContent = name;
     $('say').querySelector('span').textContent = text;
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
-    clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, 4000);
-  });
+    clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, Math.max(4000, text.length * 90));
+  }
   document.addEventListener('keydown', e => {
     if ((e.key === ' ' || e.key === 'Enter') && !$('btn-talk').classList.contains('hidden') && $('btn-next').classList.contains('hidden')
       && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {
       e.preventDefault(); window.RPG.talk();
     }
+    if ((e.key === 'x' || e.key === 'X') && !$('btn-fight').classList.contains('hidden') && !e.target.closest('input, textarea, select')) window.RPG.fight();
   });
 
   // 방향키 (화면 버튼, 키보드 화살표)
@@ -417,7 +449,7 @@
     $('intro-stakes').innerHTML = st ? row(`♥ ${st.name}`, st.desc) + (s2 ? row(`🕊 ${s2.name}`, s2.desc) : '') : row(data.gauge.name, data.gauge.desc);
     // 2) 이렇게 해요: 하는 순서대로 세 줄
     const rpg = window.RPG.has(state.islandId);
-    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
+    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' 동물·주민 가까이에서는 <b>⚔️ 창</b>도 쓸 수 있어요.' : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
     $('intro-how2').innerHTML = (rpg ? '두 선택 중 하나를 고르면 ' : '선택에 따라 ') + (st ? `<b>섬의 모습과 ♥${s2 ? '·🕊' : ''}</b>가 바뀌어요.` : '<b>섬의 모습과 게이지</b>가 바뀌어요.');
     $('intro-how3').innerHTML = (s2 ? '<b>♥나 🕊 중 하나라도 0칸이 되면</b>' : st ? '<b>♥가 모두 사라지면</b>' : '게이지가 <b>100</b>이 되면') + ` 실패! ${data.thinker}가 이유를 알려 줘요.`;
     $('intro').classList.remove('hidden');

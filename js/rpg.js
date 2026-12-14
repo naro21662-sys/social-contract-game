@@ -437,6 +437,95 @@ window.RPG = (function () {
     const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
     return d || { name: '주민', before: '…', after: '…' };
   }
+  // ---------- ⚔️ 사냥과 싸움 (홉스 섬. 문장과 수치는 data/cards.js 의 FIGHT) ----------
+  // 자연상태: 창으로 동물을 사냥하거나 주민의 먹을 것을 빼앗을 수 있다. 빼앗으면 주민이 나를 피하고, 얼마 뒤 보복이 온다.
+  // 리바이어던(주권자)이 생긴 뒤에는 주민을 공격하려 하면 병사가 막아선다.
+  const fightData = () => window.FIGHT && window.FIGHT[scene.island];
+  const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [] };
+  function resetFight() {
+    Object.assign(fx, { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [] });
+    animals().forEach(a => { a.gone = false; a.scare = 0; });
+    folk().forEach(v => { v.scare = 0; });
+  }
+  const lawful = () => has('leviathan');
+  const raidDelay = () => ((fightData() && fightData().revenge.delay) || 15) * 1000;
+  let prey = null, onPrey = null, onFight = null;
+  function setPrey(v) {
+    if (v === prey) return;
+    prey = v;
+    if (onPrey) onPrey(!v ? null : v.kind ? { kind: 'hunt', name: v.kind === 'deer' ? '사슴' : '토끼' } : { kind: 'folk', name: talkOf(v).name });
+  }
+  function findPrey() {
+    if (!canMove() || !fightData() || fx.swing) return null;
+    const d = v => Math.hypot(me.x - v.x * T, me.y - v.y * T);
+    return [...animals().filter(a => !a.gone), ...folk()].filter(v => d(v) < 1.6 * T).sort((a, b) => d(a) - d(b))[0] || null;
+  }
+  function fight() {
+    const v = prey;
+    if (!v || !canMove()) return false;
+    me.hold = null; me.path = []; me.autoTalk = null;
+    me.dir = dirTo([me.x / T, me.y / T], [v.x, v.y]);
+    fx.swing = performance.now(); v.hit = fx.swing; setPrey(null);
+    if (window.Sound) window.Sound.play('hit');
+    setTimeout(() => hitDone(v), 320);
+    return true;
+  }
+  function hitDone(v) {
+    fx.swing = 0;
+    if (!onFight || !fightData() || !canMove()) return;   // 그사이 대화·지도로 넘어갔으면 없던 일
+    const now = performance.now(), show = r => { if (r && r.d) pop = { t: now, d: r.d }; };
+    if (v.kind) {   // 동물 사냥
+      const r = onFight({ kind: 'hunt', what: v.kind });
+      if (r && r.ok) { v.gone = true; fx.drops.push({ x: v.x * T + 5, y: v.y * T + 8, t: now }); } else v.scare = now + 3000;
+      return show(r);
+    }
+    v.scare = now + 4000;
+    if (lawful()) { fx.guard = now; return show(onFight({ kind: 'guarded' })); }   // 계약 뒤: 병사가 막아선다
+    if (fx.robbed[v.id]) return show(onFight({ kind: 'empty', name: talkOf(v).name }));
+    fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
+    if (!fx.raidAt) fx.raidAt = now + raidDelay();
+    show(onFight({ kind: 'rob', name: talkOf(v).name }));
+  }
+  // 보복: 빼앗은 횟수만큼, 얼마 뒤 누군가 나를 덮친다 (걸어 다닐 수 있을 때만)
+  function moveRaider(dt) {
+    const now = performance.now();
+    if (lawful()) { fx.raids = 0; fx.raidAt = 0; fx.raider = null; return; }
+    if (!fx.raider && fx.raidAt && now > fx.raidAt) {
+      const side = me.x / T > 4 ? -1 : 1;
+      fx.raider = { x: me.x + side * 5 * T, y: me.y, phase: 'run', t: now };
+    }
+    const r = fx.raider;
+    if (!r) return;
+    if (r.phase === 'run') {
+      const dx = me.x - r.x, dy = me.y - r.y, d = Math.hypot(dx, dy), s = 6 * T * dt;
+      r.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      if (d > 0.7 * T) { r.x += dx / d * Math.min(s, d); r.y += dy / d * Math.min(s, d); return; }
+      r.phase = 'hit'; r.t = now;
+      if (window.Sound) window.Sound.play('hit');
+      const res = onFight && onFight({ kind: 'revenge' });
+      if (res && res.d) pop = { t: now, d: res.d };
+      return;
+    }
+    if (r.phase === 'hit' && now - r.t > 450) { r.phase = 'flee'; r.t = now; r.vx = r.x < me.x ? -1 : 1; r.dir = r.vx < 0 ? 'left' : 'right'; }
+    if (r.phase === 'flee') {
+      r.x += r.vx * 7 * T * dt;
+      if (now - r.t > 1500) { fx.raider = null; fx.raids = Math.max(0, fx.raids - 1); fx.raidAt = fx.raids ? now + raidDelay() : 0; }
+    }
+  }
+  function drawFight() {
+    const now = performance.now(), r = fx.raider;
+    if (r && canMove()) {
+      chara(r.x, r.y, { look: THIEF, dir: r.dir, walk: r.phase !== 'hit', spear: 1, raise: r.phase === 'hit' });
+      if (r.phase === 'hit') emo(me.x, me.y, 'x');
+    }
+    if (fx.guard && now - fx.guard < 2500) {   // 병사가 내 옆에 나타나 막아선다
+      const sx = me.x + (me.dir === 'left' ? -T : T);
+      chara(sx, me.y, { look: SOL, dir: me.dir === 'left' ? 'right' : 'left', spear: 1 });
+      emo(sx, me.y, '!');
+    }
+    fx.drops = fx.drops.filter(d => now - d.t < 700);
+    fx.drops.forEach(d => fly((now - d.t) / 700, [d.x, d.y], [me.x + 6, me.y + 2], 'meat'));
+  }
   const dirTo = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
   // 한 칸씩 걷고 잠깐 쉬기를 되풀이한다. away 가 있으면 그 점에서 멀어지는 쪽으로 달아난다
   function roam(v, dt, speed, away) {
@@ -464,23 +553,29 @@ window.RPG = (function () {
   function moveFolk(dt) {
     const now = performance.now(), p = [me.x / T, me.y / T];
     folk().forEach(v => {
+      // 맞았거나, 내가 빼앗은 뒤(계약 전)에는 나를 피해 달아난다
+      const flee = canMove() && ((v.scare || 0) > now || (fx.wary && !lawful() && Math.hypot(v.x - p[0], v.y - p[1]) < 2.4));
+      if (flee) return roam(v, dt, 3, p);
       if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
       roam(v, dt, 1.2);
     });
     animals().forEach(a => {
-      const scared = canMove() && Math.hypot(a.x - p[0], a.y - p[1]) < 2.4;
-      roam(a, dt, scared ? 4 : a.kind === 'rabbit' ? 1.6 : 1, scared ? p : null);
+      if (a.gone) return;
+      const scared = canMove() && (Math.hypot(a.x - p[0], a.y - p[1]) < 2.4 || (a.scare || 0) > now);
+      roam(a, dt, scared ? 3 : a.kind === 'rabbit' ? 1.6 : 1, scared ? p : null);
     });
   }
   function drawFolk() {
     const now = performance.now();
     folk().forEach(v => {
-      const talking = v.until > now;
-      chara(v.x * T, v.y * T, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk });
+      const talking = v.until > now, hit = now - (v.hit || 0) < 400;
+      chara(v.x * T + shake(hit), v.y * T, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk });
+      if (hit) emo(v.x * T, v.y * T, '!');
       if (talking) emo(v.x * T, v.y * T, '...');
     });
     animals().forEach(a => {
-      const px = a.x * T, py = a.y * T, left = a.side === 'left';
+      if (a.gone) return;
+      const px = a.x * T + shake(now - (a.hit || 0) < 320), py = a.y * T, left = a.side === 'left';
       if (a.kind === 'deer') {
         // 쉬는 동안에는 가끔 고개를 숙여 풀을 뜯는다
         const graze = !a.walk && tick(900 + (a.at[0] & 3) * 130) % 3 === 0;
@@ -778,7 +873,8 @@ window.RPG = (function () {
     const line = talkOf(n), p = [me.x / T, me.y / T];
     n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
     if (window.Sound) window.Sound.play('talk');
-    if (onSay) onSay(line.name, has('leviathan') ? line.after : line.before);
+    const said = fx.wary && !lawful() && fightData() ? fightData().wary : has('leviathan') ? line.after : line.before;
+    if (onSay) onSay(line.name, said);
     return true;
   }
   // 화면(카메라): 걷는 동안은 캐릭터를 따라가고, 대화·동작 중에는 마을을 가운데에 둔다
@@ -852,9 +948,12 @@ window.RPG = (function () {
     const [gx, gy] = camGoal(), k = camSnap ? 1 : Math.min(1, dt * 5);
     camX += (gx - camX) * k; camY += (gy - camY) * k; camSnap = false;
     moveFolk(dt);
+    if (canMove()) moveRaider(dt);
     const wasWalking = me.walk;
     me.walk = false;
-    if (!canMove() && mode !== 'approach') { setNear(null); return; }
+    if (fx.swing) setPrey(null);
+    if (!canMove() && mode !== 'approach') { setNear(null); setPrey(null); return; }
+    if (fx.swing) return;   // 창을 휘두르는 동안은 멈춤
     const dist = SPEED * dt;
     if (canMove() && me.hold) {
       // 조이스틱·화살표: 어느 방향으로든 움직이고, 막히면 막히지 않은 쪽(가로 또는 세로)으로 미끄러진다
@@ -876,6 +975,7 @@ window.RPG = (function () {
     if (me.walk) { stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (window.Sound) window.Sound.play('step'); } } else if (!wasWalking) stepT = 0;
     // 가까이 온 상대 알리기. 지도를 눌러 상대에게 간 거라면 도착하면 바로 말을 건다
     setNear(findNear());
+    setPrey(findPrey());
     if (me.autoTalk && !me.path.length) { if (near && (near === me.autoTalk)) talk(); me.autoTalk = null; }
     if (mode === 'approach' && !me.path.length) {
       me.dir = target.face; mode = 'talk';
@@ -886,8 +986,9 @@ window.RPG = (function () {
   function drawMe() {
     if (hidden('me') || has('fled')) return;
     const sit = has('captured');
-    chara(me.x, me.y, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit,
-      spear: has('lookout') || has('watch'), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
+    const sw = fx.swing && canMove(), [tx, ty] = sw ? DIRS[me.dir] : [0, 0];   // 창을 휘두르면 그쪽으로 살짝 찌른다
+    chara(me.x + tx * 3, me.y + ty * 3, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit, rope: sit, raise: !!sw,
+      spear: sw || has('lookout') || has('watch'), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
   // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
   let pop = null;
@@ -978,6 +1079,7 @@ window.RPG = (function () {
     buildHobbes();
     drawFolk();
     drawMe();
+    drawFight();
     let k = 0;
     if (act) {
       k = actK();
@@ -1077,6 +1179,7 @@ window.RPG = (function () {
       const keys = [...(next.flags || []), ...(next.show || [])];
       if (instant || next.island !== scene.island) {
         born = {};
+        scene = Object.assign({}, scene, { island: next.island }); resetFight();
         const s = SPAWN[next.island] || [5, 5];
         me.x = s[0] * T; me.y = s[1] * T; me.dir = 'up'; me.path = []; camSnap = true;
       } else {
@@ -1098,6 +1201,12 @@ window.RPG = (function () {
     exploring() { return canMove(); },
     // 💬 말 걸기 (가까이 있는 사람에게). 말을 걸었으면 true
     talk() { return talk(); },
+    // ⚔️ 창 휘두르기 (가까이 있는 동물·주민에게). 휘둘렀으면 true
+    fight() { return fight(); },
+    // ⚔️를 쓸 수 있는 상대가 생기거나 없어질 때: fn({ kind: 'hunt' | 'folk', name }) 또는 fn(null)
+    onPrey(fn) { onPrey = fn; },
+    // 사냥·싸움 결과를 앱에 알림: fn({ kind: 'hunt'|'rob'|'empty'|'revenge'|'guarded', what, name }) → { ok, d(게이지 변화) }
+    onFight(fn) { onFight = fn; },
     // 말 걸 수 있는 사람이 생기거나 없어질 때 알림: fn({ kind: 'target' | 'folk', name }) 또는 fn(null)
     onNear(fn) { onNear = fn; },
     // 주민이 한마디 할 때: fn(이름, 말)
@@ -1118,6 +1227,6 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
-    stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; setNear(null); }
+    stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.swing = 0; setNear(null); setPrey(null); }
   };
 })();

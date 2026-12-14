@@ -66,7 +66,10 @@
           <canvas id="scene-rpg" class="hidden" aria-label="섬 지도"></canvas>
           <p id="seek" class="seek hidden" role="status"></p>
           <p id="say" class="say hidden" role="status"></p>
-          <button type="button" id="btn-talk" class="talk-btn hidden">💬 말 걸기</button>
+          <div class="map-acts">
+            <button type="button" id="btn-fight" class="talk-btn fight-btn hidden">⚔️ 공격하기</button>
+            <button type="button" id="btn-talk" class="talk-btn hidden">💬 말 걸기</button>
+          </div>
           <div id="dpad" class="dpad hidden" aria-label="이동 조이스틱 (끌어서 움직여요)"><span class="stick-knob"></span></div>
         </div>
         <button type="button" class="gauge" id="gauge" aria-describedby="gauge-help">

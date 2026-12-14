@@ -104,6 +104,16 @@ window.Engine = {
     return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, before, after: state.gauge, freeBefore, freeAfter: state.free, quote, over: state.over, card };
   },
 
+  // 지도에서 사냥·싸움으로 하트·자유가 바뀔 때 (하트 칸 수, 자유 칸 수). 이것 때문에 실패하지는 않게 1칸은 남긴다
+  // 돌려주는 값: 실제로 바뀐 칸 수 { hearts, free }
+  adjust(state, hearts, free) {
+    const before = state.gauge, freeBefore = state.free;
+    if (hearts > 0) state.gauge = Math.max(0, state.gauge - hearts * 10);
+    if (hearts < 0) state.gauge = Math.max(state.gauge, Math.min(90, state.gauge - hearts * 10));
+    if (free && state.free !== null) state.free = Math.max(Math.min(state.free, 1), state.free + free);
+    return { hearts: (before - state.gauge) / 10, free: state.free === null ? 0 : state.free - freeBefore };
+  },
+
   // 실패한 카드 직전으로 되돌린다 (원전 카드는 그대로)
   retryCard(state) {
     if (!state.snap) return this.startIsland(state, state.islandId);
