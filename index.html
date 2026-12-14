@@ -29,25 +29,36 @@
         <div class="card-meta"><span class="card-speaker">모험가 등록</span></div>
         <label>학번 <input id="input-id" inputmode="numeric" maxlength="10" required placeholder="예: 20315"></label>
         <label>이름 <input id="input-name" maxlength="20" required placeholder="예: 홍길동"></label>
-        <div class="me-pick">
-          <canvas id="me-preview" width="54" aria-hidden="true"></canvas>
-          <div class="me-opts">
-            <span class="me-label">내 모습</span>
-            <div id="me-styles" class="me-row" role="radiogroup" aria-label="머리 모양"></div>
-            <div id="me-colors" class="me-row" role="radiogroup" aria-label="옷 색"></div>
-          </div>
-        </div>
         <p id="reset-done" class="hint reset-done hidden" role="status">기록을 모두 지웠어요. 학번과 이름을 넣고 처음부터 시작하세요.</p>
         <button type="submit" id="btn-start" class="btn primary title-start">모험 시작</button>
         <button type="button" id="btn-reset" class="btn link reset-open hidden">처음부터 다시 하기</button>
       </form>
     </section>
 
+    <!-- 모험가 만들기: 학번·이름을 넣은 뒤 내 캐릭터 모습을 고른다 -->
+    <section id="screen-me" class="screen night-screen me-screen hidden">
+      <h2 class="pixel-h">🧑 모험가 만들기</h2>
+      <p class="map-sub">섬을 걸어 다닐 내 모습을 골라요.</p>
+      <div class="rpg-box me-box">
+        <div class="me-stage">
+          <canvas id="me-preview" width="180" height="260" aria-label="내 캐릭터 미리보기 (좌우로 끌어 돌리기)"></canvas>
+          <p id="me-hello" class="me-hello"></p>
+          <p class="me-tip">↔ 끌어서 돌려 보기</p>
+        </div>
+        <span class="me-label">머리 모양</span>
+        <div id="me-styles" class="me-row" role="radiogroup" aria-label="머리 모양"></div>
+        <span class="me-label">옷 색</span>
+        <div id="me-colors" class="me-row" role="radiogroup" aria-label="옷 색"></div>
+        <button type="button" id="btn-me-ok" class="btn primary title-start">이 모습으로 출발 ▶</button>
+      </div>
+    </section>
+
     <!-- 지도 화면 -->
     <section id="screen-map" class="screen night-screen hidden">
       <div class="row-between map-head">
         <h2 class="pixel-h">🗺️ 세계 지도</h2>
-        <button class="btn small dex-open pixel-btn" type="button">📜 도감 <span class="dex-count"></span></button>
+        <span class="map-btns"><button class="btn small pixel-btn" id="btn-me-edit" type="button">🧑 내 모습</button>
+        <button class="btn small dex-open pixel-btn" type="button">📜 도감 <span class="dex-count"></span></button></span>
       </div>
       <div class="title-art map-art">
         <canvas id="map-scene" width="160" height="104" aria-hidden="true"></canvas>

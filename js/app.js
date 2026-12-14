@@ -26,29 +26,82 @@
     $('btn-reset').classList.remove('hidden');
   }
 
-  // ---------- 내 모습 고르기 (머리 모양·옷 색) ----------
+  // ---------- 모험가 만들기 (머리 모양·옷 색) ----------
+  // 학번·이름을 넣은 뒤 따로 한 화면에서 고른다. 지도 화면의 '🧑 내 모습'으로 다시 바꿀 수 있다.
   // 개인정보가 아니라 게임 캐릭터 모습이라 기기에 저장한다 (학번·이름은 저장하지 않음)
   const ME_KEY = 'scg-me';
   const ME_STYLES = [['short', '짧은 머리'], ['bob', '단발'], ['long', '긴 머리'], ['tail', '묶은 머리']];
   const ME_COLORS = [['#3f7cac', '파랑'], ['#2a9d8f', '초록'], ['#c0504d', '빨강'], ['#8064a2', '보라']];
-  let me = { style: 'short', shirt: ME_COLORS[0][0] };
-  try { Object.assign(me, JSON.parse(localStorage.getItem(ME_KEY)) || {}); } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
+  let me = { style: 'short', shirt: ME_COLORS[0][0] }, meSaved = false, meThen = null;
+  try { const m = JSON.parse(localStorage.getItem(ME_KEY)); if (m) { Object.assign(me, m); meSaved = true; } } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
+  window.RPG.setMe(me);
   function paintMe() {
     window.RPG.setMe(me);
-    window.RPG.preview($('me-preview'), me);
     $('me-styles').innerHTML = ME_STYLES.map(([k, n]) =>
       `<button type="button" class="me-opt${me.style === k ? ' on' : ''}" role="radio" aria-checked="${me.style === k}" data-style="${k}"><canvas width="36" data-prev="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
     $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { style: c.dataset.prev, shirt: me.shirt }));
     $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>
       `<button type="button" class="me-color${me.shirt === c ? ' on' : ''}" role="radio" aria-checked="${me.shirt === c}" aria-label="옷 색 ${n}" data-shirt="${c}" style="background:${c}"></button>`).join('');
   }
-  $('start-form').addEventListener('click', e => {
+  // 미리보기: 내 캐릭터가 받침대 위에서 3D처럼 빙글 돈다 (돌아가는 동안 폭이 좁아졌다 넓어지며 앞 → 옆 → 뒤 → 옆 그림으로 바뀜)
+  // 손가락·마우스로 좌우로 끌면 직접 돌릴 수 있고, 놓으면 다시 천천히 돈다
+  const meSpinState = { a: 0, v: 1.6, drag: null, raf: 0, last: 0, frames: {} };
+  function meFrames() {
+    ['down', 'right', 'up', 'left'].forEach(d => {
+      const c = meSpinState.frames[d] || (meSpinState.frames[d] = document.createElement('canvas'));
+      c.width = 90; window.RPG.preview(c, Object.assign({}, me, { dir: d }));
+    });
+  }
+  function spinMe() {
+    meFrames();
+    const S = meSpinState, cvs = $('me-preview'), g = cvs.getContext('2d');
+    cvs.width = 180; cvs.height = 260;
+    cancelAnimationFrame(S.raf); S.last = 0;
+    const order = ['down', 'right', 'up', 'left'];
+    const step = now => {
+      if ($('screen-me').classList.contains('hidden')) return;
+      const dt = S.last ? Math.min(0.05, (now - S.last) / 1000) : 0; S.last = now;
+      if (!S.drag) { S.v += (1.6 - S.v) * Math.min(1, dt * 2); S.a += S.v * dt; }   // 놓으면 원래 속도로 돌아옴
+      const q = ((S.a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), k = Math.round(q / (Math.PI / 2)) % 4;
+      const sx = 0.5 + 0.5 * Math.abs(Math.cos(q * 2)) ** 0.6;   // 정면·옆·뒤에서 가장 넓고, 그 사이(45°)에서 반쯤 좁아진다
+      const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
+      g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 236, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
+      g.save(); g.translate(90, 0); g.scale(sx * 2, 2); g.drawImage(img, -45, 1 + bob / 2); g.restore();
+      S.raf = requestAnimationFrame(step);
+    };
+    S.raf = requestAnimationFrame(step);
+  }
+  {
+    const S = meSpinState, st = $('me-preview');
+    st.style.touchAction = 'pan-y';
+    st.addEventListener('pointerdown', e => { S.drag = { x: e.clientX, t: performance.now() }; st.setPointerCapture(e.pointerId); });
+    st.addEventListener('pointermove', e => {
+      if (!S.drag) return;
+      const now = performance.now(), dx = e.clientX - S.drag.x;
+      S.a += dx * 0.03; S.v = dx * 0.03 / Math.max(0.016, (now - S.drag.t) / 1000); S.drag = { x: e.clientX, t: now };
+    });
+    const up = () => { S.drag = null; S.v = Math.max(-12, Math.min(12, S.v)); };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  }
+  function showMe(then) {
+    meThen = then;
+    $('me-hello').textContent = player && player.name ? `${player.name} 모험가, 어떤 모습으로 떠날까요?` : '어떤 모습으로 떠날까요?';
+    paintMe(); spinMe();
+    show('screen-me');
+  }
+  $('screen-me').addEventListener('click', e => {
     const b = e.target.closest('.me-opt, .me-color'); if (!b) return;
     if (b.dataset.style) me.style = b.dataset.style; else me.shirt = b.dataset.shirt;
-    try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch (err) { /* 저장 못 해도 이번 판에는 적용 */ }
-    paintMe();
+    paintMe(); spinMe();
   });
-  paintMe();
+  $('btn-me-ok').addEventListener('click', () => {
+    try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch (err) { /* 저장 못 해도 이번 판에는 적용 */ }
+    meSaved = true; cancelAnimationFrame(meSpinState.raf); window.RPG.setMe(me);
+    window.Sound.play('start');
+    if (meThen) meThen();
+  });
+  $('btn-me-edit').addEventListener('click', () => showMe(showMap));
 
   // 처음부터 다시 하기: 확인 창에서 한 번 더 확인한 뒤 모든 기록을 지운다
   // 소리 켜기/끄기 버튼 (모든 화면 오른쪽 위)
@@ -72,6 +125,8 @@
   $('btn-reset-cancel').addEventListener('click', () => $('reset-confirm').classList.add('hidden'));
   $('btn-reset-ok').addEventListener('click', () => {
     window.Storage.clear();
+    try { localStorage.removeItem(ME_KEY); } catch (err) { /* 무시 */ }
+    meSaved = false;
     state = null;
     if (window.RPG.stop) window.RPG.stop();
     $('reset-confirm').classList.add('hidden');
@@ -90,9 +145,13 @@
     if (!state) state = E.newState();
     window.Dex.updateCount(state);
 
-    if (state.over) return showGameOver();
-    if (state.islandId && state.index > 0 && !E.isIslandDone(state)) return enterCards();
-    showMap();
+    const go = () => {
+      if (state.over) return showGameOver();
+      if (state.islandId && state.index > 0 && !E.isIslandDone(state)) return enterCards();
+      showMap();
+    };
+    if (!meSaved) return showMe(go);   // 처음이면 모험가 만들기부터
+    go();
   });
 
   // ---------- 지도 ----------
