@@ -42,6 +42,7 @@ window.Sound = (function () {
     talk()   { notes('square', [784, 1047], 0.06, 0.1); },
     start()  { notes('square', [523, 659, 784, 1047], 0.08, 0.12); },
     hurt()   { tone('sawtooth', 300, 90, 0.28, 0.16); },
+    swish()  { tone('triangle', 700, 250, 0.1, 0.08); },
     hit()    { tone('square', 900, 200, 0.09, 0.14); tone('sawtooth', 160, 60, 0.12, 0.14, 0.04); },
     heal()   { notes('triangle', [659, 880, 1175], 0.07, 0.18); },
     free()   { notes('square', [494, 370], 0.09, 0.1); },

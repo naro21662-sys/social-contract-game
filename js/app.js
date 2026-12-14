@@ -233,11 +233,13 @@
     $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
     $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
+    $('btn-fight').classList.toggle('hidden', !window.RPG.canFight(state.islandId));
   }
 
   function showDialog(card) {
     $('btn-next').classList.add('hidden'); $('card-chg').classList.add('hidden');
     $('dpad').classList.add('hidden');
+    $('btn-fight').classList.add('hidden');
     $('seek').classList.add('hidden');
     hideSay();
     cardEl.classList.remove('hidden');
@@ -263,12 +265,9 @@
   });
   $('btn-talk').addEventListener('click', () => window.RPG.talk());
 
-  // ⚔️ 사냥·싸움 (홉스 섬): 동물·주민 가까이 가면 버튼이 나타난다 (키보드는 X)
-  window.RPG.onPrey(p => {
-    $('btn-fight').classList.toggle('hidden', !p);
-    if (p) $('btn-fight').textContent = p.kind === 'hunt' ? `⚔️ ${p.name} 사냥하기` : `⚔️ ${p.name} 공격하기`;
-  });
-  $('btn-fight').addEventListener('click', () => window.RPG.fight());
+  // ⚔️ 사냥·싸움 (홉스 섬): 걸어 다니는 동안 늘 보이는 ⚔️ 버튼(키보드는 X)으로 바라보는 쪽에 창을 휘두른다
+  // 누르는 순간 바로 휘두르도록 pointerdown 에서 처리 (click 은 손을 뗄 때라 늦다)
+  $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); window.RPG.fight(); });
   let hunts = 0;   // 이번에 섬을 도는 동안 사냥한 횟수 (기기에 저장 안 함)
   window.RPG.onFight(e => {
     const F = window.FIGHT && window.FIGHT[state.islandId];
@@ -307,7 +306,7 @@
       && !$('screen-card').classList.contains('paging') && !e.target.closest('button, input, textarea, select, a')) {
       e.preventDefault(); window.RPG.talk();
     }
-    if ((e.key === 'x' || e.key === 'X') && !$('btn-fight').classList.contains('hidden') && !e.target.closest('input, textarea, select')) window.RPG.fight();
+    if ((e.key === 'x' || e.key === 'X') && !e.repeat && !$('btn-fight').classList.contains('hidden') && !e.target.closest('input, textarea, select')) window.RPG.fight();
   });
 
   // 방향키 (화면 버튼, 키보드 화살표)
@@ -449,7 +448,7 @@
     $('intro-stakes').innerHTML = st ? row(`♥ ${st.name}`, st.desc) + (s2 ? row(`🕊 ${s2.name}`, s2.desc) : '') : row(data.gauge.name, data.gauge.desc);
     // 2) 이렇게 해요: 하는 순서대로 세 줄
     const rpg = window.RPG.has(state.islandId);
-    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' 동물·주민 가까이에서는 <b>⚔️ 창</b>도 쓸 수 있어요.' : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
+    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' 동물·주민을 바라보고 <b>⚔️(키보드 X)</b>를 누르면 창을 휘둘러요.' : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
     $('intro-how2').innerHTML = (rpg ? '두 선택 중 하나를 고르면 ' : '선택에 따라 ') + (st ? `<b>섬의 모습과 ♥${s2 ? '·🕊' : ''}</b>가 바뀌어요.` : '<b>섬의 모습과 게이지</b>가 바뀌어요.');
     $('intro-how3').innerHTML = (s2 ? '<b>♥나 🕊 중 하나라도 0칸이 되면</b>' : st ? '<b>♥가 모두 사라지면</b>' : '게이지가 <b>100</b>이 되면') + ` 실패! ${data.thinker}가 이유를 알려 줘요.`;
     $('intro').classList.remove('hidden');

@@ -449,25 +449,25 @@ window.RPG = (function () {
   }
   const lawful = () => has('leviathan');
   const raidDelay = () => ((fightData() && fightData().revenge.delay) || 15) * 1000;
-  let prey = null, onPrey = null, onFight = null;
-  function setPrey(v) {
-    if (v === prey) return;
-    prey = v;
-    if (onPrey) onPrey(!v ? null : v.kind ? { kind: 'hunt', name: v.kind === 'deer' ? '사슴' : '토끼' } : { kind: 'folk', name: talkOf(v).name });
+  let onFight = null;
+  // 창이 닿는 상대: 내가 바라보는 쪽, 1.5칸 안에서 가장 가까운 동물·주민
+  function findFront() {
+    const [ux, uy] = DIRS[me.dir];
+    const hits = [...animals().filter(a => !a.gone), ...folk()].map(v => {
+      const dx = v.x * T - me.x, dy = v.y * T - me.y, d = Math.hypot(dx, dy);
+      return { v, d, front: d < 0.5 * T || (dx * ux + dy * uy) / d > 0.4 };
+    }).filter(h => h.d < 1.5 * T && h.front).sort((a, b) => a.d - b.d);
+    return hits.length ? hits[0].v : null;
   }
-  function findPrey() {
-    if (!canMove() || !fightData() || fx.swing) return null;
-    const d = v => Math.hypot(me.x - v.x * T, me.y - v.y * T);
-    return [...animals().filter(a => !a.gone), ...folk()].filter(v => d(v) < 1.6 * T).sort((a, b) => d(a) - d(b))[0] || null;
-  }
+  // ⚔️ 버튼·X 키: 바라보는 쪽으로 창을 휘두른다. 앞에 아무도 없으면 허공을 가른다
   function fight() {
-    const v = prey;
-    if (!v || !canMove()) return false;
-    me.hold = null; me.path = []; me.autoTalk = null;
-    me.dir = dirTo([me.x / T, me.y / T], [v.x, v.y]);
-    fx.swing = performance.now(); v.hit = fx.swing; setPrey(null);
-    if (window.Sound) window.Sound.play('hit');
-    setTimeout(() => hitDone(v), 320);
+    if (!canMove() || !fightData() || fx.swing) return false;
+    me.path = []; me.autoTalk = null;
+    const v = findFront();
+    fx.swing = performance.now();
+    if (window.Sound) window.Sound.play(v ? 'hit' : 'swish');
+    if (v) { v.hit = fx.swing; setTimeout(() => hitDone(v), 320); }
+    else setTimeout(() => { fx.swing = 0; }, 260);
     return true;
   }
   function hitDone(v) {
@@ -951,8 +951,7 @@ window.RPG = (function () {
     if (canMove()) moveRaider(dt);
     const wasWalking = me.walk;
     me.walk = false;
-    if (fx.swing) setPrey(null);
-    if (!canMove() && mode !== 'approach') { setNear(null); setPrey(null); return; }
+    if (!canMove() && mode !== 'approach') { setNear(null); return; }
     if (fx.swing) return;   // 창을 휘두르는 동안은 멈춤
     const dist = SPEED * dt;
     if (canMove() && me.hold) {
@@ -975,7 +974,6 @@ window.RPG = (function () {
     if (me.walk) { stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (window.Sound) window.Sound.play('step'); } } else if (!wasWalking) stepT = 0;
     // 가까이 온 상대 알리기. 지도를 눌러 상대에게 간 거라면 도착하면 바로 말을 건다
     setNear(findNear());
-    setPrey(findPrey());
     if (me.autoTalk && !me.path.length) { if (near && (near === me.autoTalk)) talk(); me.autoTalk = null; }
     if (mode === 'approach' && !me.path.length) {
       me.dir = target.face; mode = 'talk';
@@ -1203,8 +1201,8 @@ window.RPG = (function () {
     talk() { return talk(); },
     // ⚔️ 창 휘두르기 (가까이 있는 동물·주민에게). 휘둘렀으면 true
     fight() { return fight(); },
-    // ⚔️를 쓸 수 있는 상대가 생기거나 없어질 때: fn({ kind: 'hunt' | 'folk', name }) 또는 fn(null)
-    onPrey(fn) { onPrey = fn; },
+    // 이 섬에서 ⚔️를 쓸 수 있는지 (data/cards.js 의 FIGHT 가 있는 섬)
+    canFight(island) { return !!(window.FIGHT && window.FIGHT[island] && MAPS[island]); },
     // 사냥·싸움 결과를 앱에 알림: fn({ kind: 'hunt'|'rob'|'empty'|'revenge'|'guarded', what, name }) → { ok, d(게이지 변화) }
     onFight(fn) { onFight = fn; },
     // 말 걸 수 있는 사람이 생기거나 없어질 때 알림: fn({ kind: 'target' | 'folk', name }) 또는 fn(null)
@@ -1227,6 +1225,6 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id }; },
-    stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.swing = 0; setNear(null); setPrey(null); }
+    stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.swing = 0; setNear(null); }
   };
 })();
