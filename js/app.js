@@ -73,7 +73,7 @@
 
   // ---------- 지도 ----------
   function showMap() {
-    window.RPG.stop();
+    window.RPG.stop(); window.Sound.music('calm');
     const marks = {};
     $('island-list').innerHTML = E.ISLAND_ORDER.map(id => {
       const data = window.CARDS[id];
@@ -153,6 +153,9 @@
     $('scene').classList.toggle('hidden', rpg);
     $('scene-rpg').classList.toggle('hidden', !rpg);
     view().set({ island: state.islandId, flags: state.flags.slice(), show: card ? card.show || [] : [], gauge: state.gauge }, instant);
+    // 배경음악: 섬마다 정한 곡, 계약이 맺어지면(calmAfter) 평온한 곡으로
+    const d = E.island(state);
+    window.Sound.music(d.calmAfter && state.flags.includes(d.calmAfter) ? 'calm' : (d.music || 'calm'));
   }
 
   // '지킬 것'(stake): 게이지 대신 하트로 보여 준다. 하트 1칸 = 게이지 10
@@ -282,7 +285,12 @@
     if (e.kind === 'hunt') {
       if (hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
       else { hunts += 1; hearts = F.hunt.gain[e.what] || 0; text = F.hunt.text[e.what]; }
-    } else if (e.kind === 'rob') { hearts = F.rob.gain; text = F.rob.text.replace('{name}', e.name); }
+    } else if (e.kind === 'rob') {
+      hearts = F.rob.gain; text = F.rob.text.replace('{name}', e.name);
+      if (e.plead) { who = e.name; text = `"${e.plead}" ` + text; }   // 할머니·아이는 빌다가 내준다
+    }
+    else if (e.kind === 'counter') { hearts = -F.counter.loss; who = e.name; text = F.counter.text.replace('{name}', e.name); }
+    else if (e.kind === 'repel') { who = F.repel.who; text = F.repel.text; }
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
@@ -293,7 +301,7 @@
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : ''));
-    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : 'same');
+    window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : r.hearts > 0 ? 'heal' : e.kind === 'repel' ? 'good' : 'same');
     return { ok, d: -r.hearts * 10 };
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
@@ -468,7 +476,7 @@
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
-    window.RPG.stop();
+    window.RPG.stop(); window.Sound.music(null);
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;
@@ -503,7 +511,7 @@
   }
 
   function showIslandEnd() {
-    window.RPG.stop();
+    window.RPG.stop(); window.Sound.music('calm');
     const data = E.island(state);
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
     setTimeout(() => window.Sound.play('clear'), 120);

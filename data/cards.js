@@ -33,6 +33,7 @@ window.CARDS = {
     name: '홉스 섬',
     thinker: '홉스',
     emoji: '😰',
+    music: 'tense', calmAfter: 'leviathan',   // 배경음악: 계약 전에는 긴장된 곡, 리바이어던이 생기면 평온한 곡
     intro: '여긴 법도, 경찰도, 왕도 없는 섬이야… 누가 날 해칠지 몰라. 문 잠갔어? 진짜로? 두 번 확인해.',
     gauge: {
       name: '불안',
@@ -463,6 +464,21 @@ window.FIGHT = {
       empty: '더는 가진 게 없어! 저리 가!'
     },
     wary: '저리 가! 너도 언제 우리를 칠지 모르잖아!',   // 빼앗은 뒤 주민에게 말을 걸면
+    // 주민마다 맞았을 때 반응이 다르다. hp: 몇 번 찔러야 빼앗을 수 있는지, fight: 맞서 싸우는지, line: 처음 맞았을 때 한마디
+    folk: {
+      fisher:     { hp: 2, fight: true, line: '뭐 하는 짓이야! 나도 가만있지 않겠어!' },
+      woodcutter: { hp: 3, fight: true, line: '감히 나를 쳐? 덤벼 봐라!' },
+      grandma:    { hp: 1, plead: '아이고, 제발… 이것밖에 없어요. 가져가요.' },
+      child:      { hp: 1, plead: '으앙! 가져가요, 때리지 마세요!' }
+    },
+    counter: {                                 // 맞서 싸우는 주민이 나를 찌르면
+      loss: 0.5,
+      text: '{name}의 반격! 빼앗으려 하면 상대도 목숨을 걸고 맞서요.'
+    },
+    repel: {                                   // 다가오는 습격자를 내가 먼저 찌르면
+      who: '나',
+      text: '창으로 습격자를 쫓아냈어요! 하지만 언제 또 올지 몰라 마음을 놓을 수 없어요.'
+    },
     revenge: {
       loss: 1.5,
       delay: 15,
