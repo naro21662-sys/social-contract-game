@@ -1491,23 +1491,51 @@ window.RPG = (function () {
       ctx.globalAlpha = 0.85; R(x, y, flip ? 2 : 1, flip ? 1 : 2, l.c); ctx.globalAlpha = 1;
     });
   }
-  // 대화창 얼굴 그림(초상화): 말하는 사람의 머리와 어깨를 크게 (4배)
-  const FACES = { '낯선 사람': STR, '이웃': NB, '친구': VILL[1], '마을 사람들': VILL[0], '주권자의 관리': TAX, '주권자의 병사': SOL, '광장의 선동가': AGI };
+  // 얼굴 그림(초상화): 말하는 사람의 머리와 어깨를 크게 (4배). 대화창·결과·말풍선·사상가 설명에 쓴다
+  // 이름 → 모습. 없는 이름도 이름에 따라 정해진 마을 사람 얼굴이 나온다 (모든 말에 얼굴이 있게)
+  const FACES = {
+    '나': ME, '상황': ME, '낯선 사람': STR, '이웃': NB, '친구': VILL[1], '마을 사람들': VILL[0], '주권자의 관리': TAX, '주권자의 병사': SOL, '병사': SOL,
+    '광장의 선동가': AGI, '누군가의 습격': THIEF, '오두막 도둑': THIEF,
+    '재판관': look('#d8d4cc', '#24212b', { beard: '#d8d4cc', collar: '#f8f9fa' }),
+    '국민의 대표': look('#3a2a1a', '#2f3e66', { belt: '#d4a017', collar: '#e8f3ff' }),
+    '울타리 친 사람': look('#6b3e22', '#8a5a2a', { hat: '#5a3a20' }),
+    // 사상가 (실제 초상을 본뜬 것이 아니라, 그 시대 학자 느낌의 도트 그림)
+    '홉스': look('#c9c4bc', '#24212b', { beard: '#c9c4bc', long: 1, collar: '#f8f9fa' }),
+    '로크': look('#d8d4cc', '#3a3430', { long: 1, collar: '#f8f9fa' }),
+    '루소': look('#8a6a4a', '#7a4a2a', { long: 1, collar: '#f1efea' })
+  };
+  function faceLook(name) {
+    name = (name || '나').replace(/^[^\w가-힣]+\s*/, '');   // 앞의 💡·❗ 같은 표시는 빼고
+    if (name.startsWith('왜 그럴까')) return FACES[(window.CARDS && window.CARDS[scene.island] || {}).thinker] || FACES['나'];
+    if (name.startsWith('조심') || name.startsWith('내 오두막')) return THIEF;
+    if (FACES[name]) return FACES[name];
+    const f = folk().find(v => talkOf(v).name === name);
+    if (f) return f.look;
+    if (name === '멧돼지') return 'boar';
+    let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return VILL[h % VILL.length];
+  }
   function portrait(name, cvs) {
-    const lk = FACES[name];
-    if (!lk || !cvs) return false;
-    const hair = lk.helmet ? '#9aa5b1' : lk.hair;
-    const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
-    const img = sprite('face', HEAD.down.concat(BODYS.down['0'].slice(0, 3)), pal);
-    const g = cvs.getContext('2d'), Z = 4;
+    const lk = faceLook(name), g = cvs.getContext('2d'), Z = 4;
     cvs.width = 18 * Z; cvs.height = 14 * Z;
     g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
-    g.drawImage(img, 0, 0, 18, 14, 0, 0, 18 * Z, 14 * Z);
-    if (lk.beard) { g.fillStyle = lk.beard; g.fillRect(5 * Z, 9 * Z, 8 * Z, 2 * Z); }
-    if (lk.hat) { g.fillStyle = lk.hat; g.fillRect(3 * Z, 3 * Z, 12 * Z, 2 * Z); g.fillRect(5 * Z, 0, 8 * Z, 3 * Z); }
-    if (lk.helmet) { g.fillStyle = '#6c7682'; g.fillRect(5 * Z, 5 * Z, 8 * Z, Z); }
+    if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
+    const hair = lk.helmet ? '#9aa5b1' : lk.hair;
+    const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };
+    const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect((x + 1) * Z, (y + 1) * Z, w * Z, h * Z); };
+    if (lk.long) { px(2, 3, 2, 9, OUT); px(12, 3, 2, 9, OUT); px(2.5, 3, 1.5, 8, hair); px(12, 3, 1.5, 8, hair); }   // 어깨까지 오는 긴 머리
+    g.drawImage(sprite('face', HEAD.down.concat(BODYS.down['0'].slice(0, 3)), pal), 0, 0, 18, 14, 0, 0, 18 * Z, 14 * Z);
+    if (lk.long) { px(3, 4, 1, 5, hair); px(12, 4, 1, 5, hair); }
+    if (lk.collar) { px(5, 9, 6, 1, lk.collar); px(6, 10, 4, 1, lk.collar); }
+    if (lk.beard) { px(4, 8, 8, 1, lk.beard); px(5, 9, 6, 1, lk.beard); px(6, 10, 4, 1, lk.beard); px(5, 7, 1, 1, lk.beard); px(10, 7, 1, 1, lk.beard); }
+    if (lk.hat) { px(2, 2, 12, 2, lk.hat); px(4, -1, 8, 3, lk.hat); px(4, 1, 8, 1, '#c9a227'); }
+    if (lk.band) px(3, 3, 10, 1, lk.band);
+    if (lk.bun) { px(6, -1, 4, 2, hair); }
+    if (lk.helmet) { px(4, 4, 8, 1, '#6c7682'); px(7, 0, 2, 1, '#e03131'); }
+    if (lk.crown) { px(4, 0, 8, 2, '#f5c518'); }
     return true;
   }
+  const faceURL = name => { const c = document.createElement('canvas'); portrait(name, c); return c.toDataURL(); };
   function draw() {
     layer = []; lights = []; emotes = []; marks = []; curA = 1;
     const map = MAPS[scene.island] || MAPS.hobbes;
@@ -1658,7 +1686,7 @@ window.RPG = (function () {
       if (!def || !ctx) { act = null; cb(); return; }
       act = { def, start: performance.now(), cb };
     },
-    portrait,
+    portrait, faceURL,
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; setNear(null); }

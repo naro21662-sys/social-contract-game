@@ -248,10 +248,7 @@
     cardEl.classList.remove('hidden');
     $('card-stage').textContent = card.stage;
     $('card-speaker').textContent = card.speaker || '상황';
-    // 말하는 사람 얼굴 그림 (걸어 다니는 섬에서, 그림이 있는 사람만)
-    const face = view() === window.RPG && window.RPG.portrait && window.RPG.portrait(card.speaker, $('card-face'));
-    $('card-face').classList.toggle('hidden', !face);
-    cardEl.classList.toggle('has-face', !!face);
+    setFace(card.speaker || '나');
     typeText($('card-text'), card.text);
     ['left', 'right'].forEach(side => {
       const c = card[side];
@@ -321,7 +318,8 @@
   function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); }
   window.RPG.onSay((name, text) => showSay(name, text));
   function showSay(name, text) {
-    $('say').innerHTML = `<b></b><span></span>`;
+    $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
+    $('say').querySelector('img').src = window.RPG.faceURL(name);
     $('say').querySelector('b').textContent = name;
     $('say').querySelector('span').textContent = text;
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
@@ -420,7 +418,7 @@
   // 선택 결과: 대화창에서 한 장씩 넘겨 본다 (① 결과 → ② 💡 왜 그럴까?). 원전 카드를 얻었으면 마지막에 '획득!' 알림
   let pages = [], pageEnd = null;
   function showResult(res) {
-    $('screen-card').classList.remove('acting'); $('card-face').classList.add('hidden'); cardEl.classList.remove('has-face');
+    $('screen-card').classList.remove('acting');
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
@@ -452,11 +450,17 @@
       if (done) return showIslandEnd();
       renderCard();
     };
-    pages = [{ who: res.label, text: res.result, chg }];
-    if (res.gaugeWhy) pages.push({ who: '💡 왜 그럴까?', text: res.gaugeWhy });
+    pages = [{ who: res.label, text: res.result, chg, face: '나' }];
+    if (res.gaugeWhy) pages.push({ who: '💡 왜 그럴까?', text: res.gaugeWhy, face: data.thinker });
     pages[pages.length - 1].last = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '▼ 닫기';
     pageEnd = () => res.quote ? showQuotePop(res.quote, finish) : finish();
     nextPage();
+  }
+  // 대화창 얼굴 그림: 모든 말에 말하는 사람의 얼굴 (상황 설명·내 선택 결과는 나, 💡 왜 그럴까? 는 그 섬의 사상가)
+  function setFace(name) {
+    const ok = window.RPG.portrait(name, $('card-face'));
+    $('card-face').classList.toggle('hidden', !ok);
+    cardEl.classList.toggle('has-face', !!ok);
   }
   function nextPage() {
     const pg = pages.shift();
@@ -465,6 +469,7 @@
     cardEl.querySelector('.choices').classList.add('hidden');
     $('screen-card').classList.add('paging');   // 결과를 넘기는 동안에는 💬 말 걸기 버튼을 숨긴다
     $('card-speaker').textContent = pg.who;
+    setFace(pg.face);
     typeText($('card-text'), pg.text);
     $('card-chg').innerHTML = pg.chg || '';
     $('card-chg').classList.toggle('hidden', !pg.chg);
@@ -517,7 +522,7 @@
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;
     $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
+    $('over-text').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
     $('btn-retry').classList.toggle('hidden', !state.snap);
     setTimeout(() => window.Sound.play('over'), 120);
     $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
@@ -555,7 +560,7 @@
     // 1. 계약 정리
     const c = data.contract;
     $('end-contract').innerHTML = `
-      <p class="speech"><span class="speaker">${data.emoji} ${data.thinker}</span>${c.speech}</p>
+      <p class="speech"><span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${c.speech}</p>
       <dl class="contract">
         ${data.stake2 ? `</dl><p class="trade">${tradeText(data)}</p><dl class="contract">` : ''}
         <dt>누구에게</dt><dd>${c.who}</dd>
