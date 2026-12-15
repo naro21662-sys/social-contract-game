@@ -101,10 +101,33 @@ window.RPG = (function () {
   function beastArt(kind, px, py, row, col, left) {
     const im = beastImg(kind); if (!im) return false;
     const A = BEAST_ART[kind], w = A.w / 2, h = A.h / 2, x = px + 8 - A.cx / 2, y = py + 15 - A.foot / 2;
-    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.22; R(px + 8 - w * 0.32, py + 14, Math.round(w * 0.64), 2, '#000'); ctx.globalAlpha = ga;
-    if (left) { ctx.save(); ctx.translate(px + 16, 0); ctx.scale(-1, 1); ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x - px, y, w, h); ctx.restore(); }   // px+8 을 축으로 좌우 뒤집기
-    else ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x, y, w, h);
+    const b = beastBox(kind, im, row, col);   // 이 칸에서 실제 몸이 그려진 가로 범위
+    const dx = b ? (A.cx - (b[0] + b[1]) / 2) / 2 : 0;   // 칸마다 몸이 치우친 만큼 가운데로 당긴다 (뛸 때 덜컹이지 않게)
+    const sw = Math.max(4, Math.round((b ? b[1] - b[0] : A.w) / 2 * (A.sh || 0.6)));   // 그림자는 몸 너비에 맞춰
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.22;
+    const sx = Math.round(px + 8 - sw / 2);
+    R(sx + 1, py + 14, sw - 2, 1, '#000'); R(sx, py + 15, sw, 1, '#000');   // 모서리를 깎은 납작한 그림자
+    ctx.globalAlpha = ga;
+    if (left) { ctx.save(); ctx.translate(px + 16, 0); ctx.scale(-1, 1); ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x - px + dx, y, w, h); ctx.restore(); }   // px+8 을 축으로 좌우 뒤집기
+    else ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x + dx, y, w, h);
     return true;
+  }
+  // 칸마다 몸이 실제로 그려진 가로 범위 [왼쪽, 오른쪽] (그림을 처음 쓸 때 한 번 재 둔다)
+  const BEAST_BOX = {};
+  function beastBox(kind, im, row, col) {
+    if (!BEAST_BOX[kind]) {
+      BEAST_BOX[kind] = {};
+      try {
+        const A = BEAST_ART[kind], c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+        const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data;
+        for (let r = 0; r < im.height / A.h; r++) for (let k = 0; k < im.width / A.w; k++) {
+          let lo = A.w, hi = -1;
+          for (let yy = 0; yy < A.h; yy++) for (let xx = 0; xx < A.w; xx++) if (d[((r * A.h + yy) * im.width + k * A.w + xx) * 4 + 3] > 0) { if (xx < lo) lo = xx; if (xx > hi) hi = xx; }
+          if (hi >= 0) BEAST_BOX[kind][r + ',' + k] = [lo, hi + 1];
+        }
+      } catch (err) { /* 잴 수 없으면 칸 전체를 쓴다 */ }
+    }
+    return BEAST_BOX[kind][row + ',' + col];
   }
   ['deer', 'boar', 'rabbit'].forEach(beastImg);   // 미리 받아 둔다
   // 남녀마다 머리 모양이 다르다. 다른 성별의 머리를 고른 채 성별을 바꾸면 같은 순서의 머리로
@@ -2689,7 +2712,7 @@ window.RPG = (function () {
     weaponNames: () => Object.keys(WEAPON_MOVES),
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();
