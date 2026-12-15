@@ -470,8 +470,9 @@
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
     const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
       counter: 'nasty', strike: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', death: 'short' };
-    if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind]), 2600);
-    if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && F.misery) setTimeout(() => stampOf('short'), 2600);
+    const MS = F.misery && F.misery.short, why = e.kind === 'death' && MS && MS.death ? josa(MS.death.replace('{name}', e.name)) + ' ' : '';
+    if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind], why), 2600);
+    if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && MS) setTimeout(() => stampOf('short', (MS.low || '') + ' '), 2600);
     // 바뀐 만큼 한 줄 덧붙이기
     const data = E.island(state), parts = [];
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
@@ -539,21 +540,21 @@
   }
   // 도장 찍기: 처음 겪었을 때만, 지도 위쪽에 쾅 (저절로 닫히고, 떠 있는 동안에도 계속 움직일 수 있음)
   let stampQ = [], stampOn = false;
-  function stampOf(key) {
+  function stampOf(key, pre) {   // pre: 왜 찍혔는지 앞에 붙일 한 줄
     const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
     if (!M || !M[key] || !window.RPG.exploring()) return;
     const L = natlog();
     if (L.stamps[key]) return;
     L.stamps[key] = 1; save(); renderGauge();
-    stampQ.push(key);
+    stampQ.push([key, pre || '']);
     if (!stampOn) nextStamp();
   }
   function nextStamp() {
-    const key = stampQ.shift(), F = window.FIGHT[state.islandId], M = F.misery;
+    const [key, pre] = stampQ.shift() || [], F = window.FIGHT[state.islandId], M = F.misery;
     if (!key) { stampOn = false; return; }
     stampOn = true;
     const n = Object.keys(natlog().stamps).length, el = $('stamp-pop');
-    el.innerHTML = `<span class="stamp-head">📜 ${M.title}</span><span class="stamp-word">${M[key].word}</span><br>${M[key].why}<span class="stamp-n">${n === 5 ? M.all : `도장 ${n} / 5`}</span>`;
+    el.innerHTML = `<span class="stamp-head">📜 ${M.title}</span><span class="stamp-word">${M[key].word}</span><br>${pre}${M[key].why}<span class="stamp-n">${n === 5 ? M.all : `도장 ${n} / 5`}</span>`;
     el.classList.remove('hidden');
     window.Sound.play('stamp');
     const close = () => { clearTimeout(el._t); el.classList.add('hidden'); setTimeout(nextStamp, 300); };

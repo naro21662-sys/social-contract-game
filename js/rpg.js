@@ -692,7 +692,9 @@ window.RPG = (function () {
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
   };
   const folk = () => (FOLK[scene.island] || []).filter(v => !v.dead);   // 쓰러진 주민은 빼고
-  const animals = () => ANIMALS[scene.island] || [];
+  const allAnimals = () => ANIMALS[scene.island] || [];
+  // 밤에는 동물들이 굴·숲속으로 들어가 잠든다: 지도에서 사라지고 사냥할 수 없다 (아침이면 돌아옴)
+  const animals = () => (dayData() && dayPhase().night ? [] : allAnimals());
   function talkOf(v) {
     const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
     return d || { name: '주민', before: '…', after: '…' };
@@ -706,7 +708,7 @@ window.RPG = (function () {
     Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
       clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, ripple: null, scream: null, actKind: null });
-    animals().forEach(a => { a.gone = false; a.scare = 0; a.hp = undefined; a.fight = null; });
+    allAnimals().forEach(a => { a.gone = false; a.scare = 0; a.hp = undefined; a.fight = null; });
     (FOLK[scene.island] || []).forEach(v => {
       if (!v.home) v.home = { at: v.at, roam: v.roam };
       Object.assign(v, { scare: 0, hp: undefined, fight: null, dead: false, claim: false, brawl: null, goPath: null, bag: false, at: v.home.at, roam: v.home.roam, x: v.home.at[0], y: v.home.at[1], to: null });
@@ -1206,7 +1208,7 @@ window.RPG = (function () {
     return true;
   }
 
-  // ---------- 😴 잠자기 (밤, 내 오두막 문 앞) ----------
+  // ---------- 😴 집에 들어가 자기 (밤, 내 오두막 문 앞) ----------
   // 화면이 까매졌다가 아침이 된다. 계약 전에는 자는 사이 털릴 수도 있다 (문을 잠갔으면 덜)
   const SLEEP_LEN = 3200;
   function sleep() {
@@ -1240,7 +1242,7 @@ window.RPG = (function () {
       s.kind = kind;
     }
     if (k >= 1) {
-      fx.sleep = null;
+      fx.sleep = null; me.x = DOOR[0] * T; me.y = DOOR[1] * T + 4; me.dir = 'down';   // 아침: 문 앞에 나와 섬 쪽을 본다
       const r = onFight && onFight({ kind: s.kind || 'sleep' });
       if (r && r.d) pop = { t: now, d: r.d };
       if (s.kind === 'sleepRobbed') { fx.meHit = now; fx.shake = now; }
@@ -1966,8 +1968,14 @@ window.RPG = (function () {
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / (fx.swingLen || STAB_LEN)) : 0, [ux, uy] = DIRS[me.dir];
     const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
-    const crouch = !!(fx.busy && canMove()) || !!fx.sleep;   // 따기·마시기·잠: 쪼그려 앉음
-    if (fx.sleep) emo(px, py, 'z');
+    const crouch = !!(fx.busy && canMove());   // 따기·마시기: 쪼그려 앉음
+    // 😴 집에 들어가 자기: 문으로 걸어 들어가 사라졌다가(문 위에 Zz), 아침에 문에서 나온다
+    if (fx.sleep) {
+      const k = (now - fx.sleep.t) / SLEEP_LEN, dx = DOOR[0] * T, dy = DOOR[1] * T;
+      if (k < 0.14) { const e = k / 0.14; chara(me.x + (dx - me.x) * e, me.y + (dy - me.y) * e, { look: ME, dir: 'up', walk: true }); return; }
+      if (k < 0.86) { emo(dx, dy - 6, 'z'); return; }
+      chara(dx, dy, { look: ME, dir: 'down', walk: false }); return;
+    }
     chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
@@ -2527,7 +2535,7 @@ window.RPG = (function () {
     },
     weaponNames: () => Object.keys(WEAPON_MOVES),
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
-    debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
+    debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
