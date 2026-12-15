@@ -149,6 +149,7 @@ window.RPG = (function () {
   const SWORD = new Image(); SWORD.src = 'assets/lpc/sword.png';
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
+    if (o.faint != null) return [Math.min(5, Math.floor(o.faint * 6)), 8];   // 쓰러짐: 넘어지는 6칸을 차례로, 마지막 칸(누운 모습)에서 멈춤
     if (o.sit) return [2, 8];
     if (o.slash != null) return [Math.min(5, Math.floor(o.slash * 6)), 4 + r];
     return [o.walk ? 1 + tick(75) % 8 : 0, r];
@@ -1964,6 +1965,7 @@ window.RPG = (function () {
     if (hidden('me') || has('fled')) return;
     const sit = has('captured');
     const now = performance.now();
+    if (fx.faint) { chara(me.x, me.y, { look: ME, dir: me.dir, faint: Math.min(1, (now - fx.faint) / 900) }); return; }   // 목숨을 다 잃음
     if (fx.meHit && now - fx.meHit < 450 && tick(60) % 2) return;   // 습격당하면 깜빡
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / (fx.swingLen || STAB_LEN)) : 0, [ux, uy] = DIRS[me.dir];
@@ -2447,6 +2449,7 @@ window.RPG = (function () {
     },
     // 카드의 인물을 찾아가게 한다. 도착하면 cb
     explore(cardId, cb) {
+      fx.faint = 0;
       const s = SPOTS[cardId];
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
@@ -2476,6 +2479,8 @@ window.RPG = (function () {
     day() { return dayPhase().n; },
     // 시험용: 시계를 앞으로 돌림 (초)
     skipClock(sec) { fx.clock += sec; },
+    // 목숨을 모두 잃었을 때: 지도 위에서 주인공이 쓰러진다 (움직임·시간이 멈춤. 다시 하면 explore 가 풀어 줌)
+    faint() { fx.faint = performance.now(); mode = 'faint'; me.hold = null; me.path = []; fx.swing = 0; fx.busy = null; fx.sleep = null; fx.raider = null; fx.homeThief = null; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.heartbeat) window.Sound.heartbeat(false); },
     // 시험용: 내 캐릭터를 칸 (x, y) 로 옮김
     warp(x, y, dir) { me.x = x * T; me.y = y * T; me.path = []; if (dir) me.dir = dir; },
     // 이 섬에서 ⚔️를 쓸 수 있는지 (data/cards.js 의 FIGHT 가 있는 섬)

@@ -833,7 +833,20 @@
 
   // ---------- 게임 오버 ----------
   function showGameOver() {
-    window.RPG.stop(); window.Sound.music(null);
+    // 지도를 보고 있었으면: 그 자리에서 주인공이 쓰러지고, 화면이 붉게 어두워진 뒤 같은 화면 위에 실패 창이 뜬다 (메뉴 화면으로 튕기지 않게)
+    const onMap = !$('screen-card').classList.contains('hidden');
+    window.Sound.music(null);
+    if (onMap) {
+      window.RPG.faint(); cardEl.classList.add('hidden'); $('btn-next').classList.add('hidden');
+      $('screen-card').classList.add('fainted');
+      setTimeout(() => window.Sound.play('hurt'), 80);
+      setTimeout(() => overPanel(true), 1500);
+      return;
+    }
+    window.RPG.stop();
+    overPanel(false);
+  }
+  function overPanel(pop) {
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;
@@ -842,17 +855,21 @@
     $('btn-retry').classList.toggle('hidden', !state.snap);
     setTimeout(() => window.Sound.play('over'), 120);
     $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
-    show('screen-over');
+    $('screen-over').classList.toggle('as-pop', pop);
+    if (pop) { $('screen-over').classList.remove('hidden'); $('btn-retry').focus(); }
+    else show('screen-over');
   }
 
   // 실패한 카드 직전으로 돌아가 다시 고른다
   $('btn-retry').addEventListener('click', () => {
+    $('screen-card').classList.remove('fainted');
     E.retryCard(state);
     forceInstant = true;
     save();
     enterCards();
   });
   $('btn-retry-island').addEventListener('click', () => {
+    $('screen-card').classList.remove('fainted');
     E.startIsland(state, state.islandId);
     save();
     enterCards();
