@@ -31,7 +31,9 @@
   // 개인정보가 아니라 게임 캐릭터 모습이라 기기에 저장한다 (학번·이름은 저장하지 않음)
   const ME_KEY = 'scg-me';
   const ME_SEXES = [['m', '남자'], ['f', '여자']];
-  const ME_STYLES = [['short', '짧은 머리'], ['bob', '단발'], ['long', '긴 머리'], ['tail', '묶은 머리']];
+  // 머리 모양: 남녀가 다르다 (그림 이름은 js/rpg.js 의 HERO_STYLES 와 같은 순서)
+  const ME_STYLES = { m: [['short', '짧은 머리'], ['messy', '덥수룩'], ['spiky', '삐죽 머리'], ['parted', '가르마']],
+    f: [['long', '긴 머리'], ['bob', '단발'], ['tail', '포니테일'], ['buns', '양갈래']] };
   const ME_COLORS = [['#3f7cac', '파랑'], ['#2a9d8f', '초록'], ['#c0504d', '빨강'], ['#8064a2', '보라']];
   let me = { style: 'short', shirt: ME_COLORS[0][0] }, meSaved = false, meThen = null;
   try { const m = JSON.parse(localStorage.getItem(ME_KEY)); if (m) { Object.assign(me, m); meSaved = true; } } catch (e) { /* 저장된 모습이 없거나 깨짐 */ }
@@ -43,8 +45,9 @@
     window.RPG.setMe(me);
     $('me-sexes').innerHTML = ME_SEXES.map(([k, n]) =>
       `<button type="button" class="me-opt${me.sex === k ? ' on' : ''}" role="radio" aria-checked="${me.sex === k}" data-sex="${k}"><canvas width="36" data-sex="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
-    $('me-sexes').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: c.dataset.sex, style: me.style, shirt: me.shirt }));
-    $('me-styles').innerHTML = ME_STYLES.map(([k, n]) =>
+    $('me-sexes').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: c.dataset.sex, style: window.RPG.heroStyle(c.dataset.sex, me.style), shirt: me.shirt }));
+    me.style = window.RPG.heroStyle(me.sex, me.style);
+    $('me-styles').innerHTML = ME_STYLES[me.sex].map(([k, n]) =>
       `<button type="button" class="me-opt${me.style === k ? ' on' : ''}" role="radio" aria-checked="${me.style === k}" data-style="${k}"><canvas width="36" data-prev="${k}" aria-hidden="true"></canvas><span>${n}</span></button>`).join('');
     $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: me.sex, style: c.dataset.prev, shirt: me.shirt }));
     $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>

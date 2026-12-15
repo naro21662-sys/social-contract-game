@@ -80,15 +80,25 @@ window.RPG = (function () {
     if (!HERO[key]) { const im = new Image(); im.onload = () => onArt && onArt(); im.src = 'assets/lpc/hero-' + key + '.png'; HERO[key] = im; }
     return HERO[key];
   }
+  // 남녀마다 머리 모양이 다르다. 다른 성별의 머리를 고른 채 성별을 바꾸면 같은 순서의 머리로
+  const HERO_STYLES = { m: ['short', 'messy', 'spiky', 'parted'], f: ['long', 'bob', 'tail', 'buns'] }, OLD_STYLES = ['short', 'bob', 'long', 'tail'];
+  function heroStyle(sex, style) {
+    const L = HERO_STYLES[sex] || HERO_STYLES.m;
+    if (L.includes(style)) return style;
+    const other = HERO_STYLES[sex === 'm' ? 'f' : 'm'], i = other.indexOf(style);
+    return L[i >= 0 ? i : Math.max(0, OLD_STYLES.indexOf(style))];
+  }
   function heroImg(lk) {
-    const im = loadHero(heroSex(lk) + '-' + (lk.style || 'short') + '-' + (SHIRT_NAME[String(lk.shirt).toLowerCase()] || 'blue'));
+    const sx = heroSex(lk);
+    const im = loadHero(sx + '-' + heroStyle(sx, lk.style) + '-' + (SHIRT_NAME[String(lk.shirt).toLowerCase()] || 'blue'));
     return ready(im) ? im : null;
   }
   // 고르기 화면에서 고를 수 있는 그림을 미리 받아 둔다 (옷 색을 바꿀 때 바로 보이게)
   function preloadHero(sex) {
-    ['short', 'bob', 'long', 'tail'].forEach(st => Object.values(SHIRT_NAME).forEach(c => loadHero(sex + '-' + st + '-' + c)));
+    HERO_STYLES[sex].forEach(st => Object.values(SHIRT_NAME).forEach(c => loadHero(sex + '-' + st + '-' + c)));
   }
   // 주인공 그림판: 64점 칸. 걷기 0~3줄(위·왼쪽·아래·오른쪽, 9칸: 0은 서 있기), 베기 4~7줄(6칸), 다침 8줄(6칸)
+  // 그 아래(y 576부터): 장검 베기 128점 칸 6칸 × 4줄 (칼과 칼바람이 그려져 있음)
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
@@ -254,8 +264,13 @@ window.RPG = (function () {
     if (lk.me) {   // 주인공(LPC 그림): 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게. 그림이 오기 전에는 그리지 않음
       const lpc = heroImg(lk); if (!lpc) return;
       const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
-      const [f, r] = heroFrame(o);
-      ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
+      if (o.slash != null && lpc.height > 576) {   // 장검 베기: 128점 칸을 64칸으로 (몸은 같은 자리)
+        const f = Math.min(5, Math.floor(o.slash * 6)), r = HERO_ROW[o.dir] ?? 2;
+        ctx.drawImage(lpc, f * 128, 576 + r * 128, 128, 128, px - 24, py - 32, 64, 64);
+      } else {
+        const [f, r] = heroFrame(o);
+        ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
+      }
       const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
       if (o.rope) R(px + 3, py + 9, 10, 1, '#c8a060');
       if (o.spear) { R(ax(14), py - 8, 1, 21, '#8b5a2b'); R(ax(14), py - 11, 1, 3, '#e0e6ee'); }
@@ -1890,7 +1905,6 @@ window.RPG = (function () {
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / STAB_LEN) : 0, [ux, uy] = DIRS[me.dir];
     const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
-    if (sw) swordAt(px, py, me.dir, q);
     const crouch = !!(fx.busy && canMove()) || !!fx.sleep;   // 따기·마시기·잠: 쪼그려 앉음
     if (fx.sleep) emo(px, py, 'z');
     chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null,
@@ -2418,7 +2432,7 @@ window.RPG = (function () {
     portrait, faceURL,
     // 내 캐릭터 모습 바꾸기: sex(m 남/f 여), style(short/long/bob/tail), shirt(옷 색)
     setMe(o) { if (o.sex) ME.sex = o.sex; if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
-    preloadHero,
+    preloadHero, heroStyle,
     set onArt(f) { onArt = f; },   // 주인공 그림(LPC)이 새로 도착하면 부를 함수
     // 고르기 화면 미리보기: 서 있는 내 캐릭터를 cvs에 크게 그림
     preview(cvs, o = {}) {
