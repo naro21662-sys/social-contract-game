@@ -152,8 +152,15 @@ window.RPG = (function () {
     const im = WEAPON_IMG[w]; return im.complete && im.naturalWidth ? im : null;
   }
   const movesOf = w => WEAPON_MOVES[w] || HERO_MOVES;
-  // 고르기 화면에서 '무기를 쥐고 선 모습'으로 보여 줄 동작(그 동작의 첫 칸): 무기가 몸에 가려지지 않는 것
-  const HOLD_MOVE = (w, dir) => w === 'sword' ? (dir === 'down' ? 1 : 0) : w === 'dagger' ? 1 : 0;
+  // 고르기 화면에서 '무기를 쥐고 선 모습'으로 보여 줄 장면 [동작 번호, 진행 q]: 무기가 손에 쥐어져 보이고, 몸에 가려지지 않고, 휘두른 자국이 없는 칸
+  // (공격 첫 칸을 그대로 쓰면 장검이 머리 옆에 떠 있거나 단검이 몸에 가려졌다)
+  const HOLD_POSE = {
+    sword:  { down: [0, 3 / 9], left: [0, 0], up: [0, 3 / 9], right: [0, 0] },               // 칼을 옆으로 내려 쥠
+    dagger: { down: [0, 7 / 9], left: [1, 4 / 9], up: [0, 7 / 9], right: [1, 4 / 9] },       // 단검을 앞으로 내밂
+    spear:  { down: [0, 3 / 9], left: [0, 3 / 9], up: [0, 3 / 9], right: [0, 3 / 9] },       // 창을 세우거나 두 손으로 길게 쥠
+    club:   { down: [0, 7 / 9], left: [0, 7 / 9], up: [0, 7 / 9], right: [0, 7 / 9] }        // 몽둥이를 아래로 늘어뜨려 쥠
+  };
+  const holdPose = (w, dir) => (HOLD_POSE[w] || HOLD_POSE.sword)[dir] || [0, 0];
   // 주인공 공격 장면 한 칸 그리기 (g: 그릴 곳, (px, py): 게임 좌표의 캐릭터 왼쪽 위). 그릴 수 없으면 false
   function drawAttack(g, lpc, w, m, q, dir, px, py) {
     const r = HERO_ROW[dir] ?? 2, ms = movesOf(w), M = ms[(m || 0) % ms.length];
@@ -776,7 +783,7 @@ window.RPG = (function () {
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], picked: {}, graves: [], talked: {}, grazed: {}, clock: 0, thirst: 0, hunger: 0, deaths: 0 };
   function resetFight() {
     Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
-      clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
+      clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, hungerT: 0, thirstT: 0, needSaid: 0, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, ripple: null, scream: null, actKind: null });
     allAnimals().forEach(a => { a.gone = false; a.died = 0; a.scare = 0; a.hp = undefined; a.fight = null; });
     (FOLK[scene.island] || []).forEach(v => {
@@ -996,11 +1003,18 @@ window.RPG = (function () {
   // ❗ 인물을 찾아 돌아다니는 동안 배고픔 막대가 차오른다. 가득 차면 하트가 줄고 다시 0부터. 무엇이든 먹으면(사냥·채집·빼앗기) 0으로
   const hungerData = () => fightData() && fightData().hunger;
   function ate() { fx.hunger = 0; fx.hungerWarned = false; }
+  // 배고픔·목마름 알림이 연달아 뜨지 않게: 마지막 알림 뒤 needGap 초가 지나야 다음 알림
+  function needSayOk() {
+    const now = performance.now(), gap = ((fightData() && fightData().needGap) || 20) * 1000;
+    if (now - (fx.needSaid || -1e9) < gap) return false;
+    fx.needSaid = now; return true;
+  }
   function tickHunger(dt) {
     const H = hungerData();
     if (!H || lawful() || mode !== 'explore') return;
+    fx.hungerT = (fx.hungerT || 0) + dt; if (fx.hungerT < (H.delay || 0)) return;   // 처음 delay 초는 차지 않는다
     fx.hunger += dt / H.every;
-    if (!fx.hungerWarned && fx.hunger > 0.7) { fx.hungerWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
+    if (!fx.hungerWarned && fx.hunger > 0.8 && needSayOk()) { fx.hungerWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
     if (fx.hunger >= 1) {
       fx.hunger = 0; fx.hungerWarned = false;
       const now = performance.now(), r = onFight && onFight({ kind: 'hunger' });
@@ -1196,8 +1210,9 @@ window.RPG = (function () {
   function tickThirst(dt) {
     const H = thirstData();
     if (!H || lawful() || mode !== 'explore' || fx.sleep) return;
+    fx.thirstT = (fx.thirstT || 0) + dt; if (fx.thirstT < (H.delay || 0)) return;
     fx.thirst += dt / H.every;
-    if (!fx.thirstWarned && fx.thirst > 0.7) { fx.thirstWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
+    if (!fx.thirstWarned && fx.thirst > 0.8 && needSayOk()) { fx.thirstWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
     if (fx.thirst >= 1) {
       fx.thirst = 0; fx.thirstWarned = false;
       const now = performance.now(), r = onFight && onFight({ kind: 'thirst' });
@@ -1271,7 +1286,7 @@ window.RPG = (function () {
       fx.grazed[key] = now;
       const H = hungerData();
       fx.hunger = Math.max(0, (fx.hunger || 0) - ((fightData().gather.herb) || 0.35));
-      if (fx.hunger < 0.7) fx.hungerWarned = false;
+      if (fx.hunger < 0.8) fx.hungerWarned = false;
       r = onFight({ kind: 'herb' });
     } else if (k === 'drink') {
       fx.thirst = 0; fx.thirstWarned = false;
@@ -2652,7 +2667,8 @@ window.RPG = (function () {
         const g = cvs.getContext('2d'), Z = cvs.width / 40; cvs.height = Math.round(Z * 34);
         g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
         g.setTransform(Z, 0, 0, Z, 0, 0);
-        const ok = drawAttack(g, im, o.weapon, HOLD_MOVE(o.weapon, o.dir || 'down'), 0, o.dir || 'down', 12, 14);
+        const [hm, hq] = holdPose(o.weapon, o.dir || 'down');
+        const ok = drawAttack(g, im, o.weapon, o.move ?? hm, o.q ?? hq, o.dir || 'down', 12, 14);
         g.setTransform(1, 0, 0, 1, 0, 0); return ok;
       }
       const g = cvs.getContext('2d'), Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
