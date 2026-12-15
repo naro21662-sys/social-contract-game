@@ -503,11 +503,32 @@ window.RPG = (function () {
   }
 
   // LPC 나무·덤불·바위·꽃 (그림 단위 32점 → 게임 16칸: 크기를 절반으로)
-  const TREES = [[128, 0], [224, 0], [128, 128], [224, 128], [128, 384], [224, 384]];   // 참나무 4, 전나무 2 (96×128점, 밑동이 아래에서 12점 위)
+  // 큰 나무 그림 [x, y, 너비, 높이] (trees.png 안 위치, 아래 끝이 땅에 닿는 곳): 참나무 3가지 색 × 모양 3가지, 키 작은 나무 3, 전나무 4
+  const TREES = [
+    [129, 16, 94, 93], [225, 16, 94, 100], [321, 16, 94, 125],      // 연두 참나무: 둥근 것, 밑동 굵은 것, 줄기 긴 것
+    [129, 144, 94, 93], [225, 144, 94, 100], [417, 112, 94, 125],   // 밝은 참나무
+    [129, 272, 94, 93], [225, 272, 94, 100], [321, 272, 94, 125],   // 짙은 참나무
+    [321, 176, 94, 80], [417, 16, 94, 80], [417, 272, 94, 80],      // 키 작은 둥근 나무
+    [132, 389, 85, 104], [228, 389, 85, 111], [324, 421, 85, 91], [420, 357, 85, 136]];   // 전나무
+  const DEAD_TREE = [3, 274, 90, 123];   // 잎이 다 떨어진 마른 나무 (자연상태 섬에 드문드문)
+  // 바위 [x, y, 너비, 높이] (rocks.png, 갈색 줄 0~127 · 회색 줄 256~383): 중간 바위 2, 넓적 바위 2
+  const ROCKS = [[128, 64, 32, 32], [128, 96, 32, 32], [64, 64, 64, 32], [0, 96, 64, 32]];
+  // 숲 사이 덤불·풀 (plants.png 32점 칸 [x, y])
+  const BUSHES = [[0, 0], [32, 0], [64, 0], [96, 0], [128, 0], [160, 0], [192, 0], [224, 0], [0, 32], [32, 32], [64, 32], [96, 32], [128, 32], [192, 32]];
+  // 풀밭 곳곳 작은 꾸밈 (밟고 지나갈 수 있음): 풀 포기 3, 버섯·들꽃 4, 조약돌 2 (조약돌은 rocks.png)
+  const DECOR = [['plants', 256, 64], ['plants', 288, 64], ['plants', 320, 64], ['plants', 448, 0], ['plants', 480, 0], ['plants', 448, 32], ['plants', 480, 32], ['rocks', 160, 64], ['rocks', 160, 352]];
   function lpcThing(map, ch, tx, ty, x, y) {
     const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
     const pic = (im, sx, sy, w, hh, dx, dy) => ctx.drawImage(LPC[im], sx, sy, w, hh, dx, dy, w / 2, hh / 2);
-    if (ch === 'r') { add(y + 12, () => pic('rocks', 128, 64, 32, 32, x, y)); return true; }
+    // 그림을 칸 가운데 아래(발 자리)에 맞춰 절반 크기로
+    const foot = (im, [sx, sy, w, hh], dy = 15) => pic(im, sx, sy, w, hh, x + 8 - w / 4, y + dy - hh / 2);
+    if (ch === 'r') { const [sx, sy, w, hh] = ROCKS[(h >>> 3) % ROCKS.length]; add(y + 12, () => foot('rocks', [sx, sy + ((h >>> 7) % 3 === 0 ? 256 : 0), w, hh])); return true; }
+    const busy = (tx >= 0 && tx <= 9 && ty >= 0 && ty <= 5) || (HOUSES[scene.island] || []).some(o => tx >= o.x - 1 && tx <= o.x + 3 && ty >= o.y - 1 && ty <= o.y + 3);   // 오두막·마당은 비워 둔다
+    if (ch === 'g' && h % 23 === 0 && !busy) {   // 풀밭 꾸밈: 23칸에 1칸 꼴
+      const [im, sx, sy] = DECOR[(h >>> 5) % DECOR.length];
+      add(y + 4, () => pic(im, sx, sy, 32, 32, x, y));
+      return false;   // 땅은 그대로 그린다
+    }
     if (ch === 'o') { add(y + 2, () => pic('flowers', (h % 9) * 32, 96 + (h >>> 5) % 2 * 32, 32, 32, x, y)); return true; }
     if (ch === 'b') {   // 열매 덤불: 딴 뒤에는 열매가 없다
       const ripe = !fx.picked[tx + ',' + ty];
@@ -522,12 +543,12 @@ window.RPG = (function () {
     const isT = (i, j) => cellAt(map, tx + i, ty + j) === 'T';
     const alone = !isT(-1, 0) && !isT(1, 0) && !isT(0, -1) && !isT(0, 1);
     if (alone || ((tx + ty * 2) % 3 + 3) % 3 === 0) {
-      const [sx, sy] = TREES[h % 7 === 0 ? 4 + (h >>> 3) % 2 : (h >>> 3) % 4];
+      const tr = scene.island === 'hobbes' && !lawful() && h % 29 === 0 ? DEAD_TREE : TREES[(h >>> 3) % TREES.length];
       add(y + 13, () => {   // 내가 나무 뒤(위쪽)에 있으면 나무를 반투명하게 해서 내 모습이 보이게
-        if (me.y < y && me.y + 16 > y - 40 && Math.abs(me.x - x) < 26) ctx.globalAlpha *= 0.5;
-        pic('trees', sx, sy, 96, 128, x - 16, y - 42);
+        if (me.y < y && me.y + 16 > y - tr[3] / 2 + 4 && Math.abs(me.x - x) < 26) ctx.globalAlpha *= 0.5;
+        foot('trees', tr, 16);
       });
-    } else add(y + 10, () => pic('plants', (h >>> 4) % 2 ? 32 : 192, 0, 32, 32, x, y));
+    } else { const [sx, sy] = BUSHES[(h >>> 4) % BUSHES.length]; add(y + 10, () => pic('plants', sx, sy, 32, 32, x, y)); }
     return true;
   }
 
