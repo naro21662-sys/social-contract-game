@@ -345,13 +345,25 @@
     } else { window.RPG.stop(); showDialog(card); }   // 다른 섬: 홉스 섬 지도는 멈춰 둔다
   }
 
+  // 찾아가는 동안 위쪽 안내 한 줄. 밤에는 ❗ 인물이 잠들어 아침에 다시 찾아가라고 바꿔 보여 준다
+  let seekCard = null;
+  function seekText() {
+    const card = seekCard; if (!card) return;
+    const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
+    if (D && D.seekNight && window.RPG.asleep && window.RPG.asleep()) {
+      $('seek').innerHTML = D.seekNight.replace('{who}', card.speaker || '찾아갈 사람');
+      return;
+    }
+    const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
+    $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
+  }
+
   // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
   function showSeek(card) {
     clearInterval(typer);
     cardEl.classList.add('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
-    const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
-    $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
+    seekCard = card; seekText();
     $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
     $('btn-fight').classList.toggle('hidden', !window.RPG.canFight(state.islandId));
@@ -567,6 +579,7 @@
     if (ev.kind === 'dusk') { if (!ev.lawful) showSay('나', D.dusk); return; }
     if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
     if (ev.kind === 'dawn') missionNewDay(ev.n);
+    if (ev.kind === 'night' || ev.kind === 'dawn') seekText();
     const head = (ev.lawful ? (ev.kind === 'night' ? D.lawNight : D.lawDawn) : ev.kind === 'night' ? D.nightHead : D.dawnHead).replace('{n}', ev.n);
     const tip = ev.lawful ? '' : ev.kind === 'night' ? D.nightTip : D.dawnTip;
     const b = $('daybanner');
