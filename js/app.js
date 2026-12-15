@@ -57,7 +57,7 @@
     if (!WP.list.some(w => w.id === me.weapon)) me.weapon = WP.list[0].id;
     $('me-weapons').innerHTML = WP.list.map(w =>
       `<button type="button" class="me-opt me-weapon${me.weapon === w.id ? ' on' : ''}" role="radio" aria-checked="${me.weapon === w.id}" data-weapon="${w.id}"><canvas width="132" data-weapon="${w.id}" aria-hidden="true"></canvas><span>${esc(w.name)}</span></button>`).join('');
-    $('me-weapons').querySelectorAll('canvas').forEach(c => window.RPG.previewWeapon(c, { sex: me.sex, style: me.style, shirt: me.shirt, weapon: c.dataset.weapon }));
+    $('me-weapons').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: me.sex, style: me.style, shirt: me.shirt, weapon: c.dataset.weapon, dir: c.dataset.weapon === 'dagger' ? 'right' : 'down' }));
     const cur = WP.list.find(w => w.id === me.weapon);
     $('me-weapon-note').innerHTML = `<b>${esc(cur.name)}</b>: ${esc(cur.desc)}<br>${esc(WP.note)}`;
   }
@@ -66,14 +66,14 @@
   const meSpinState = { a: 0, v: 1.6, drag: null, raf: 0, last: 0, frames: {} };
   function meFrames() {
     ['down', 'right', 'up', 'left'].forEach(d => {   // 그림이 아직 안 왔으면 그 방향은 그대로 두고, 도착하면(onArt) 다시 만든다
-      const c = document.createElement('canvas'); c.width = 180;   // 점 하나가 정확히 5배가 되게
+      const c = document.createElement('canvas'); c.width = 400;   // 40게임 칸 × 10배 (예전 모습과 같은 크기, 무기까지 보이게)
       if (window.RPG.preview(c, Object.assign({}, me, { dir: d }))) meSpinState.frames[d] = c;
     });
   }
   function spinMe() {
     meFrames();
     const S = meSpinState, cvs = $('me-preview'), g = cvs.getContext('2d');
-    cvs.width = 180; cvs.height = 260;
+    cvs.width = 400; cvs.height = 300;
     cancelAnimationFrame(S.raf); S.last = 0;
     const order = ['down', 'right', 'up', 'left'];
     const step = now => {
@@ -85,8 +85,8 @@
       const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
       g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
       if (!img) { S.raf = requestAnimationFrame(step); return; }   // 그림이 오는 중
-      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(90, 226, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
-      g.save(); g.translate(90, 0); g.scale(sx, 1); g.drawImage(img, -90, 260 - 30 - img.height + bob); g.restore();
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(200, 232, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
+      g.save(); g.translate(200, 0); g.scale(sx, 1); g.drawImage(img, -img.width / 2, 300 - 34 - img.height + 4 + bob); g.restore();
       S.raf = requestAnimationFrame(step);
     };
     S.raf = requestAnimationFrame(step);
@@ -685,6 +685,18 @@
       $('card-text').onclick();
     }
   });
+  // X 키(ㅌ)로도 '계속': 원전 카드 알림 → 생각 잇기 끝 버튼 → 도장 알림 → 대화 넘기기 순서로, 보이는 것 하나만 누른다
+  document.addEventListener('keydown', e => {
+    const xKey = e.code === 'KeyX' || ['x', 'X', 'ㅌ'].includes(e.key);
+    if (!xKey || e.repeat || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    const vis = id => $(id) && !$(id).classList.contains('hidden') && $(id).offsetParent !== null;
+    let act = null;
+    if (vis('quote-pop')) act = () => $('btn-quote-ok').click();
+    else if (vis('chain')) { if (vis('btn-chain')) act = () => $('btn-chain').click(); else return; }
+    else if (vis('stamp-pop')) act = () => $('stamp-pop').click();
+    else if (vis('btn-next') && !$('screen-card').classList.contains('hidden')) act = () => $('card-text').onclick();
+    if (act) { e.preventDefault(); e.stopImmediatePropagation(); act(); }
+  }, true);
   // 원전 카드 획득 알림 (사상가다운 선택을 했을 때만)
   function showQuotePop(id, then) {
     const q = window.QUOTES[id];

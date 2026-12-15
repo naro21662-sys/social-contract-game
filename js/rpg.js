@@ -113,8 +113,8 @@ window.RPG = (function () {
   const WEAPON_MOVES = {
     dagger: [{ body: 'slash', wy: 0, F: 64, fr: seq(6), len: 380, hit: 170, hold: 0.15 },                   // 빠른 베기
       { body: 'thrust', wy: 512, F: 64, fr: seq(8), len: 440, hit: 220, hold: 0.1 }],                         // 찌르기
-    spear: [{ body: 'thrust', wy: 0, F: 64, fr: seq(8), len: 520, hit: 260, hold: 0.15 },                     // 찌르기
-      { body: 'thrust', wy: 0, F: 64, fr: [0, 1, 2, 3, 4, 5, 3, 4, 5, 6, 7].map(i => [i, i]), len: 660, hit: 300, hold: 0.1, twice: true }],   // 두 번 찌르기
+    spear: [{ body: 'thrust', wy: 0, F: 192, fr: seq(8), len: 560, hit: 280, hold: 0.15, push: [0, 0, 0, 0, 5, 7, 4, 1] },   // 긴 창 찌르기 (push: 칸마다 창을 앞으로 더 내미는 거리)
+      { body: 'thrust', wy: 0, F: 192, fr: [0, 1, 2, 3, 4, 5, 3, 4, 5, 6, 7].map(i => [i, i]), len: 720, hit: 320, hold: 0.1, twice: true, push: [0, 0, 0, 0, 5, 7, 1, 5, 7, 3, 1] }],   // 두 번 찌르기
     club: [{ body: 'slash', wy: 0, F: 192, fr: [5, 4, 3, 2, 1, 0].map((b, i) => [b, i]), len: 520, hit: 260, hold: 0.15 },   // 휘둘러 치기
       { body: 'slash', wy: 0, F: 192, fr: [0, 1, 2, 3, 4, 5].map((b, i) => [b, 5 - i]), len: 520, hit: 250, hold: 0.15 }]    // 되받아 치기
   };
@@ -125,6 +125,8 @@ window.RPG = (function () {
     const im = WEAPON_IMG[w]; return im.complete && im.naturalWidth ? im : null;
   }
   const movesOf = w => WEAPON_MOVES[w] || HERO_MOVES;
+  // 고르기 화면에서 '무기를 쥐고 선 모습'으로 보여 줄 동작(그 동작의 첫 칸): 무기가 몸에 가려지지 않는 것
+  const HOLD_MOVE = (w, dir) => w === 'sword' ? (dir === 'down' ? 1 : 0) : w === 'dagger' ? 1 : 0;
   // 주인공 공격 장면 한 칸 그리기 (g: 그릴 곳, (px, py): 게임 좌표의 캐릭터 왼쪽 위). 그릴 수 없으면 false
   function drawAttack(g, lpc, w, m, q, dir, px, py) {
     const r = HERO_ROW[dir] ?? 2, ms = movesOf(w), M = ms[(m || 0) % ms.length];
@@ -134,8 +136,9 @@ window.RPG = (function () {
       g.drawImage(lpc, f * 128, M.y + r * 128, 128, 128, px - 24, py - 32, 64, 64); return true;
     }
     const W = weaponImg(w); if (!W || lpc.height <= 2112) return false;
-    const n = M.fr.length, [bf, wf] = M.fr[Math.min(n - 1, Math.floor(q / (1 - M.hold) * n))];
-    const F = M.F, S = F / 2, dx = px + 8 - F / 4, dy = py - 16 - (F - 64) / 4;
+    const n = M.fr.length, k = Math.min(n - 1, Math.floor(q / (1 - M.hold) * n)), [bf, wf] = M.fr[k];
+    const [ux, uy] = DIRS[dir] || [0, 1], pu = M.push ? M.push[k] : 0;   // 찌를 때 무기만 앞으로 쭉
+    const F = M.F, S = F / 2, dx = px + 8 - F / 4 + ux * pu, dy = py - 16 - (F - 64) / 4 + uy * pu;
     g.drawImage(W, wf * F, M.wy + r * F, F, F, dx, dy, S, S);                                                       // 몸 뒤 무기
     g.drawImage(lpc, bf * 64, M.body === 'thrust' ? 2112 + r * 64 : (4 + r) * 64, 64, 64, px - 8, py - 16, 32, 32);   // 몸
     g.drawImage(W, wf * F, M.wy + (4 + r) * F, F, F, dx, dy, S, S);                                                 // 몸 앞 무기
@@ -2493,6 +2496,13 @@ window.RPG = (function () {
       // 귀여운 2등신 주인공: 64점 칸에서 몸이 있는 36×40점만 (가로 36점 기준 배율). 그림이 아직 없으면 false (도착하면 onArt로 다시 그림)
       const im = heroImg({ me: 1, sex: o.sex || ME.sex, style: o.style || ME.style, shirt: o.shirt || ME.shirt });
       if (!im) return false;
+      if (o.weapon) {   // 무기를 든 모습: 공격 첫 칸(무기를 쥐고 선 자세). 40×34 게임 칸을 캔버스 너비에 맞춘다
+        const g = cvs.getContext('2d'), Z = cvs.width / 40; cvs.height = Math.round(Z * 34);
+        g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
+        g.setTransform(Z, 0, 0, Z, 0, 0);
+        const ok = drawAttack(g, im, o.weapon, HOLD_MOVE(o.weapon, o.dir || 'down'), 0, o.dir || 'down', 12, 14);
+        g.setTransform(1, 0, 0, 1, 0, 0); return ok;
+      }
       const g = cvs.getContext('2d'), Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
       g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
       g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);

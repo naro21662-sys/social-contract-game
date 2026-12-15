@@ -628,7 +628,7 @@ body.on-night { background: #141a33; }
 .me-box { display: flex; flex-direction: column; gap: 10px; color: #26233a; width: 100%; max-width: 520px; margin: 0 auto; }
 .me-stage { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 6px;
   background: radial-gradient(ellipse at 50% 85%, #b9dd8f 0 30%, #e8f0d8 31%); border: 2px solid #26233a; border-radius: 8px; }
-#me-preview { width: 126px; height: 182px; image-rendering: pixelated; cursor: grab; }
+#me-preview { width: 280px; height: 210px; image-rendering: pixelated; cursor: grab; }
 #me-preview:active { cursor: grabbing; }
 .me-hello { margin: 0; font-family: 'Galmuri11', sans-serif; font-size: .9rem; text-align: center; }
 .me-tip { margin: 0; font-size: .72rem; color: #6b6580; font-family: 'Galmuri11', sans-serif; }
@@ -640,7 +640,7 @@ body.on-night { background: #141a33; }
 .me-opt.on { border-color: #26233a; background: #ffe680; box-shadow: inset 0 -3px 0 #e0b800; }
 .me-color { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fffdf5; box-shadow: 0 0 0 2px #c9c3ad; cursor: pointer; }
 .me-color.on { box-shadow: 0 0 0 3px #26233a; }
-.me-weapon canvas { width: 88px; height: 60px; }
+.me-weapon canvas { width: 80px; height: 68px; }
 .me-weapon-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: #f3efe0; font-size: .8rem; line-height: 1.5; color: #4a4560; }
 #btn-me-ok { margin-top: 8px; }
 .map-btns { display: flex; gap: 6px; }
