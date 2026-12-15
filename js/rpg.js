@@ -333,7 +333,7 @@ window.RPG = (function () {
       if (o.rope) R(px + 3, py + 9, 10, 1, '#c8a060');
       if (o.spear) { R(ax(14), py - 8, 1, 21, '#8b5a2b'); R(ax(14), py - 11, 1, 3, '#e0e6ee'); }
       if (o.torch) { R(ax(14), py, 1, 8, '#6b4226'); light(() => flame(ax(13), py - 3, 1)); glow(ax(13), py, 44); }
-      if (o.hurt) { R(px + 3, py - 2, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), py - 2, '#e03131'); }
+      // (목숨이 적을 때 머리에 감던 붕대는 LPC 그림과 어울리지 않아 뺐다: 하트·심장 소리로 알 수 있음)
       // 들고 있는 것들 (손 높이에 맞춤)
       const y = py + 1;
       if (o.bag) { R(ax(12, 4), y + 9, 4, 4, '#c9a227'); P(ax(13), y + 8, '#8b6d1e'); }
