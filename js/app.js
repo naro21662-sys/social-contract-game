@@ -300,6 +300,9 @@
         const got = (state.natlog && state.natlog.stamps) || {};
         $('gauge-stamps').innerHTML = `<span class="st-head">📜</span>` + ['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${got[k] ? 'got' : ''}">${M[k].word}</span>`).join('');
       }
+      const MS = missionData();
+      $('gauge-mission').classList.toggle('hidden', !MS);
+      if (MS) $('gauge-mission').innerHTML = missionHTML();
       // 목숨이 얼마 안 남으면 심장 소리 (지도를 걷는 동안)
       window.Sound.heartbeat(n <= 2.5 && !$('screen-card').classList.contains('hidden'));
       return;
@@ -309,6 +312,7 @@
     $('gauge-fill').style.width = state.gauge + '%';
     $('gauge').classList.toggle('danger', state.gauge >= 70);
     $('gauge-stamps').classList.add('hidden');
+    $('gauge-mission').classList.add('hidden');
     $('gauge-help').textContent = `${g.name} 게이지: ${g.desc} 100이 되면 실패해요.`;
   }
 
@@ -419,14 +423,25 @@
     else if (e.kind === 'counter' && e.what) { const B = F.beast[e.what]; hearts = -B.loss; who = B.name; text = B.text; }
     else if (e.kind === 'counter') { hearts = -F.counter.loss; who = e.name; text = F.counter.text.replace('{name}', e.name); }
     else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = F.wary.text.replace('{name}이(가)', e.name + ((e.name.charCodeAt(e.name.length - 1) - 0xac00) % 28 ? '이' : '가')).replace('{name}', e.name); }
+    else if (e.kind === 'hunger' && F.pouch && natlog().pouch > 0) {
+      // 🧺 주머니에 모아 둔 식량을 먼저 꺼내 먹는다: 하트는 그대로
+      natlog().pouch -= 1; save(); renderGauge(); showSay('나', F.hunger.pouch); window.Sound.play('eat');
+      return { ok: true, d: 0, saved: true };
+    }
     else if (e.kind === 'hunger') { hearts = -F.hunger.loss; who = '나'; text = F.hunger.text; }
     else if (e.kind === 'gather') {
       if (gathers >= F.gather.max) { ok = false; text = F.gather.full; }
       else { gathers += 1; hearts = F.gather.gain[e.what] || 0; text = F.gather.text[e.what]; }
     }
     else if (e.kind === 'repel') { who = F.repel.who; text = F.repel.text; }
-    else if (e.kind === 'home') { hearts = -F.home.loss; who = F.home.who; text = F.home.text; }
-    else if (e.kind === 'homeRepel') { who = '나'; text = F.home.repel; }
+    else if (e.kind === 'home') {
+      const V = e.visitor && F.home.visitor;
+      who = V ? V.who : F.home.who;
+      // 주머니에 식량이 있으면 그것부터 털어 간다 (하트 대신 식량을 잃음)
+      if (F.pouch && natlog().pouch > 0) { natlog().pouch = 0; text = F.pouch.stolen; }
+      else { hearts = -F.home.loss; text = V ? V.text : F.home.text; }
+    }
+    else if (e.kind === 'homeRepel') { who = '나'; text = e.visitor && F.home.visitor ? F.home.visitor.repel : F.home.repel; }
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
@@ -447,6 +462,9 @@
     else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
     else if (e.kind === 'hunger' || e.kind === 'thirst') L.hunger += 1;
     else if (e.kind === 'death') L.dead += 1;
+    // 🧺 먹을 것을 구하면 주머니에도 하나 모아 둔다
+    let full = false;
+    if (F.pouch && ok && (e.kind === 'hunt' || e.kind === 'gather')) { if (L.pouch < F.pouch.max) L.pouch += 1; else full = true; }
     const r = E.adjust(state, hearts, free);
     save(); renderGauge();
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
@@ -458,7 +476,10 @@
     const data = E.island(state), parts = [];
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
-    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : ''));
+    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''));
+    // 📋 오늘의 생존 미션
+    const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
+    if (ok) missionStep(mk);
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     return { ok, d: -r.hearts * 10 };
@@ -470,9 +491,51 @@
   }
   function natlog() {
     const L = state.natlog || (state.natlog = {});
-    ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
+    ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead', 'pouch'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
+    if (!L.mission) L.mission = { day: 1, got: {}, done: false, cleared: 0 };
     if (!L.stamps) L.stamps = {};
     return L;
+  }
+  // 📋 오늘의 생존 미션 (계약 전에만): 하루에 2~3가지. 모두 해내면 목숨 ♥ 회복. 문장은 data/cards.js 의 FIGHT.hobbes.mission
+  const missionData = () => { const F = state && window.FIGHT && window.FIGHT[state.islandId]; return F && F.mission; };
+  const lawfulNow = () => (state.flags || []).includes('leviathan');
+  function missionToday() {
+    const M = missionData(), m = natlog().mission;
+    return M.days[(m.day - 1) % M.days.length];
+  }
+  function missionStep(kind) {
+    const M = missionData();
+    if (!M || lawfulNow()) return;
+    const m = natlog().mission, list = missionToday(), task = list.find(t => t.kind === kind);
+    if (m.done || !task || (m.got[kind] || 0) >= task.n) return;
+    m.got[kind] = (m.got[kind] || 0) + 1;
+    if (list.every(t => (m.got[t.kind] || 0) >= t.n)) {
+      m.done = true; m.cleared += 1;
+      const r = E.adjust(state, M.reward, 0);
+      setTimeout(() => {
+        showSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`);
+        window.Sound.play('heal'); renderGauge();
+      }, 2400);
+    }
+    save(); renderGauge();
+  }
+  function missionNewDay(n) {
+    const M = missionData();
+    if (!M) return;
+    const m = natlog().mission;
+    if (n > m.day) { m.day = n; m.got = {}; m.done = false; save(); renderGauge(); }
+  }
+  function missionHTML() {
+    const M = missionData();
+    if (!M) return '';
+    const L = natlog(), F = window.FIGHT[state.islandId];
+    if (lawfulNow()) return `<span class="ms-goal">${M.lawful}</span>`;
+    const m = L.mission, items = missionToday().map(t => {
+      const c = Math.min(m.got[t.kind] || 0, t.n), ok = c >= t.n;
+      return `<span class="ms ${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t.text}${t.n > 1 ? ` ${c}/${t.n}` : ''}</span>`;
+    }).join('');
+    return `<span class="ms-goal">${M.goal}</span><span class="ms-head">${M.title.replace('{n}', m.day)}${m.done ? ' 🎉' : ''}</span>${items}`
+      + (F.pouch ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
   // 도장 찍기: 처음 겪었을 때만, 지도 가운데에 쾅 (누르면 닫힘)
   let stampQ = [], stampOn = false;
@@ -502,6 +565,7 @@
     if (!D) return;
     if (ev.kind === 'dusk') { if (!ev.lawful) showSay('나', D.dusk); return; }
     if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
+    if (ev.kind === 'dawn') missionNewDay(ev.n);
     const head = (ev.lawful ? (ev.kind === 'night' ? D.lawNight : D.lawDawn) : ev.kind === 'night' ? D.nightHead : D.dawnHead).replace('{n}', ev.n);
     const tip = ev.lawful ? '' : ev.kind === 'night' ? D.nightTip : D.dawnTip;
     const b = $('daybanner');
@@ -601,6 +665,7 @@
     $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);
+    if (res.hunger) window.RPG.addHunger(res.hunger);   // 먹을 것을 나눠 줌 → 배고픔 막대가 차오름
     // 마지막 카드였으면 바로 클리어를 기록한다 (동작·결과를 보는 중에 지도로 나가거나 새로고침해도 남도록)
     if (E.isIslandDone(state)) E.finishIsland(state);
     save();

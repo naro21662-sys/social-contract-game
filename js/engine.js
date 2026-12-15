@@ -101,7 +101,7 @@ window.Engine = {
     state.over = !!state.overBy;
     state.index += 1;
 
-    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, before, after: state.gauge, freeBefore, freeAfter: state.free, quote, over: state.over, card };
+    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, hunger: outcome.hunger || choice.hunger || 0, before, after: state.gauge, freeBefore, freeAfter: state.free, quote, over: state.over, card };
   },
 
   // 지도에서 사냥·싸움으로 하트·자유가 바뀔 때 (하트 칸 수, 자유 칸 수). 이것 때문에 실패하지는 않게 1칸은 남긴다

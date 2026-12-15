@@ -699,6 +699,15 @@ body.on-night { background: #141a33; }
 .gauge-row3 .st.got { border-color: #c92a2a; color: #c92a2a; background: #fff5f5; }
 .gauge-row3 .st-head { margin-right: 2px; }
 .gauge:has(.gauge-row3:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
+/* 📋 오늘의 생존 미션 줄 (홉스 섬) */
+.gauge-row4 { display: flex; flex-wrap: wrap; flex-basis: 100%; order: 7; gap: 4px 8px; align-items: center; font-size: .74rem; text-align: left; }
+.gauge-row4.hidden { display: none; }
+.gauge-row4 .ms-goal { flex-basis: 100%; font-weight: 800; color: #1864ab; }
+.gauge-row4 .ms-head { font-weight: 800; }
+.gauge-row4 .ms { color: #495057; white-space: nowrap; }
+.gauge-row4 .ms.ok { color: #2b8a3e; font-weight: 700; }
+.gauge-row4 .ms.pouch { margin-left: auto; color: #7c4a03; font-weight: 700; }
+.gauge:has(.gauge-row4:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 생각 잇기 */
 .chain-panel { display: flex; flex-direction: column; gap: 12px; }
 .chain-done { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 6px; }

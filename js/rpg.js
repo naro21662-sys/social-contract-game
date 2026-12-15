@@ -704,7 +704,7 @@ window.RPG = (function () {
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], picked: {}, graves: [], talked: {}, grazed: {}, clock: 0, thirst: 0, hunger: 0, deaths: 0 };
   function resetFight() {
     Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
-      clock: (dayData() && dayData().start) || 0, phaseKey: '', lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
+      clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, ripple: null, scream: null, actKind: null });
     animals().forEach(a => { a.gone = false; a.scare = 0; a.hp = undefined; a.fight = null; });
     (FOLK[scene.island] || []).forEach(v => {
@@ -928,6 +928,7 @@ window.RPG = (function () {
     if (fx.hunger >= 1) {
       fx.hunger = 0; fx.hungerWarned = false;
       const now = performance.now(), r = onFight && onFight({ kind: 'hunger' });
+      if (r && r.saved) return;   // 식량 주머니에서 꺼내 먹었으면 다치지 않는다
       fx.meHit = now; if (r && r.d) pop = { t: now, d: r.d };
     }
   }
@@ -1043,11 +1044,12 @@ window.RPG = (function () {
     if (!h && now > fx.homeAt) {
       // 이야기 인물이 오두막 앞에 있거나 다른 습격 중이면 조금 미룬다
       const near = target && Math.hypot(npcAt()[0] - DOOR[0], npcAt()[1] - DOOR[1]) < 3;
-      if (near || fx.raider) { fx.homeAt = now + 8000; return; }
+      if (near || fx.raider) { fx.homeAt = now + (fx.visitor ? 3000 : 8000); return; }
       const far = THIEF_FROM.filter(([x, y]) => Math.hypot(x * T - me.x, y * T - me.y) > 7 * T && !blocked(x, y));
       const [sx, sy] = far[Math.floor(Math.random() * far.length)] || THIEF_FROM[0];
       h = fx.homeThief = { x: sx * T, y: sy * T, from: [sx, sy], phase: 'come', t: now, dir: 'down', path: findPath(DOOR[0], DOOR[1], [sx, sy]) };
-      if (onSay) onSay('❗ 내 오두막이 위험해요', H.warn);
+      if (fx.visitor) { h.visitor = true; fx.visitor = false; fx.visitorDone = true; }
+      if (onSay) onSay('❗ 내 오두막이 위험해요', h.visitor ? H.visitor.warn : H.warn);
       if (window.Sound) window.Sound.play('free');
     }
     if (!h) return;
@@ -1061,7 +1063,7 @@ window.RPG = (function () {
     if (h.phase === 'come' && walk(1.7)) { h.phase = 'steal'; h.t = now; h.dir = 'up'; }
     else if (h.phase === 'steal' && now - h.t > 1500) {
       h.phase = 'flee'; h.t = now; h.bag = true; h.path = findPath(h.from[0], h.from[1], DOOR);
-      const res = onFight && onFight({ kind: 'home' });
+      const res = onFight && onFight({ kind: 'home', visitor: !!h.visitor });
       if (res && res.d) pop = { t: now, d: res.d };
     } else if (h.phase === 'flee' && (walk(3) || now - h.t > 9000)) {
       fx.homeThief = null; fx.homeAt = now + homeDelay();
@@ -1074,7 +1076,7 @@ window.RPG = (function () {
     if (window.Sound) window.Sound.play('hit');
     const [tx, ty] = tileOf(h.x, h.y);
     h.path = findPath(h.from[0], h.from[1], [tx, ty]);
-    if (onFight) onFight({ kind: 'homeRepel' });
+    if (onFight) onFight({ kind: 'homeRepel', visitor: !!h.visitor });
   }
   // ---------- 🌗 낮과 밤 (홉스 섬) ----------
   // 시계는 ❗ 인물을 찾아 돌아다니는 동안에만 흐른다 (대화·선택 중에는 멈춤). 길이는 data/cards.js 의 FIGHT.hobbes.day
@@ -1102,6 +1104,8 @@ window.RPG = (function () {
     if (ph.night) {
       // 밤 습격 예약 (계약 전에만): 밤이 시작되고 raid.after 초 뒤 언저리
       if (!lawful()) { const [a, b] = D.raid.after; fx.nightRaidC = fx.clock + a + Math.random() * (b - a); fx.nightRaidN = ph.n; }
+      // 낮에 먹을 것을 나눠 준 그 낯선 사람이 첫 밤에 오두막을 털러 온다 (첫 카드 '먹을 것을 꺼내 준다')
+      if (!lawful() && has('robbed') && !fx.visitorDone && homeData() && homeData().visitor) { fx.visitor = true; fx.homeAt = performance.now() + 4000; if (fx.homeThief && fx.homeThief.phase !== 'flee') fx.homeThief = null; }
       if (window.Sound) window.Sound.play('howl');
     } else {
       if (window.Sound) window.Sound.play('dawn');
@@ -2459,6 +2463,9 @@ window.RPG = (function () {
     onAct(fn) { onAct = fn; },
     // 낮·밤이 바뀔 때: fn({ kind: 'dusk'|'night'|'dawn', n: 며칠째, lawful, claim: 연못을 차지한 사람 이름 })
     onClock(fn) { onClock = fn; },
+    // 선택 결과로 배고픔 막대를 채운다 (예: 먹을 것을 나눠 줌 → 내 몫이 줄어 배가 고파짐)
+    addHunger(x) { if (!x || lawful()) return; fx.hunger = Math.min(0.95, (fx.hunger || 0) + x); if (fx.hunger > 0.7) fx.hungerWarned = false; },
+    day() { return dayPhase().n; },
     // 시험용: 시계를 앞으로 돌림 (초)
     skipClock(sec) { fx.clock += sec; },
     // 시험용: 내 캐릭터를 칸 (x, y) 로 옮김
