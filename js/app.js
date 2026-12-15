@@ -464,7 +464,7 @@
     else if (e.kind === 'sleep') { hearts = F.day.sleep.gain; text = F.day.sleep.text; }
     else if (e.kind === 'sleepRobbed') { hearts = -F.day.sleep.loss; who = F.day.raid.who; text = F.day.sleep.robbed; }
     else if (e.kind === 'sleepSafe') { hearts = F.day.sleep.lawGain; text = F.day.sleep.safe; }
-    else if (e.kind === 'brawl' || e.kind === 'death') { who = '❗ ' + (e.kind === 'death' ? '🪦' : '소문'); text = josa((e.kind === 'death' ? F.brawl.death : F.brawl.text).replace(/\{a\}/g, e.a).replace(/\{v\}/g, e.name)); }
+    else if (e.kind === 'brawl' || e.kind === 'death') { who = '❗ ' + (e.kind === 'death' ? '🪦' : '소문'); text = josa((e.kind === 'death' ? F.brawl.death : (e.how && F.brawl[e.how]) || F.brawl.text).replace(/\{a\}/g, e.a).replace(/\{h\}/g, e.h || '').replace(/\{v\}/g, e.name)); }   // how: sneak(몰래)·team(손잡고)
     else if (e.kind === 'lonely') { stampOf('lonely'); return { ok: true, d: 0 }; }
     // 나의 자연상태 기록 (섬 결과 화면에서 되짚어 봄): 빼앗기, 먹을 것 구하기, 공격당하기, 쫓아내기, 굶주림
     const L = natlog();
@@ -500,7 +500,7 @@
   // 받침에 따라 이(가)·을(를) 고르기
   function josa(t) {
     const has = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0;
-    return t.replace(/([가-힣]+)이\(가\)/g, (m, w) => w + (has(w) ? '이' : '가')).replace(/([가-힣]+)을\(를\)/g, (m, w) => w + (has(w) ? '을' : '를'));
+    return t.replace(/([가-힣]+)이\(가\)/g, (m, w) => w + (has(w) ? '이' : '가')).replace(/([가-힣]+)을\(를\)/g, (m, w) => w + (has(w) ? '을' : '를')).replace(/([가-힣]+)와\(과\)/g, (m, w) => w + (has(w) ? '과' : '와'));
   }
   function natlog() {
     const L = state.natlog || (state.natlog = {});

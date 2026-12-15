@@ -482,6 +482,8 @@ window.RPG = (function () {
     if (sw > 0 && sh > 0) ctx.drawImage(bg, sx, sy, sw, sh, X0 * T + sx / 2, Y0 * T + sy / 2, sw / 2, sh / 2);
     for (let ty = c; ty < d; ty++) for (let tx = a; tx < b; tx++) {   // 밭 작물, 부두 널빤지는 그 위에
       const ch = cellAt(map, tx, ty), x = tx * T, y = ty * T;
+      // 홉스: 자연상태에는 애써 일궈도 빼앗기니 농사가 없다 → 계약 전에는 버려진 잡초밭, 리바이어던 뒤에 곡식이 자란다
+      if (ch === 'c' && !lawful() && ready(LPC.plants)) { const k = ((tx * 7 + ty * 13) % 3 + 3) % 3; ctx.drawImage(LPC.plants, 256 + k * 32, 64, 32, 32, x, y, 16, 16); continue; }
       if (ch === 'c') for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) {
         const px = x + 2 + i * 5, py = y + 3 + r * 7;
         R(px, py + 2, 3, 1, '#5a3a1e'); R(px, py, 3, 2, '#3f7f35'); R(px + 1, py - 1, 1, 3, '#6fae45'); P(px + 1, py - 2, '#f2d14b');
@@ -929,6 +931,7 @@ window.RPG = (function () {
       if (first && spec.line && onSay) onSay(talkOf(v).name, spec.line);
       return;
     }
+    if (v.hp > 0) { v.scare = now + 2500; const F = fightData(); if (F.fleeLine && onSay) onSay(talkOf(v).name, F.fleeLine); return; }   // 처음엔 달아난다 (다시 맞으면 빌며 내준다)
     v.fight = null; v.scare = now + 4000;
     fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
     if (!fx.raidAt) fx.raidAt = now + raidDelay();
@@ -1325,17 +1328,29 @@ window.RPG = (function () {
   const brawlData = () => fightData() && fightData().brawl;
   function startBrawl() {
     const B = brawlData(), list = folk().filter(v => !v.fight && !v.claim && !v.brawl && !v.kb);
-    const atk = list.filter(v => folkSpec(v).fight && !fx.robbed[v.id]);
+    // 능력의 대체적 평등: 누구든(아이 빼고) 누구를 덮칠 수 있다. 맞서 싸우지 않는 사람은 몰래 다가가거나, 옆 사람과 손잡고 덮친다
+    const spare = id => (B.spare || []).includes(id);
+    const atk = list.filter(v => !spare(v.id) && !fx.robbed[v.id]);
     const pairs = [];
     atk.forEach(a => list.forEach(v => {
-      if (v === a || (B.spare || []).includes(v.id)) return;
+      if (v === a || spare(v.id)) return;
       const d = Math.hypot(a.x - v.x, a.y - v.y);
       if (d > 2 && d < 13) pairs.push([a, v]);
     }));
     if (!pairs.length) return false;
-    const [a, v] = pairs[Math.floor(Math.random() * pairs.length)];
-    fx.brawl = { a, v, phase: 'come', t: performance.now(), hits: 0, start: performance.now() };
+    const mine = fx.testA && pairs.filter(([x]) => x.id === fx.testA); fx.testA = null;   // 시험용: 덮칠 사람을 정함
+    let [a, v] = (mine && mine.length ? mine : pairs)[Math.floor(Math.random() * (mine && mine.length ? mine : pairs).length)];
+    const weak = !folkSpec(a).fight;
+    let h = weak ? list.find(o => o !== a && !spare(o.id) && !folkSpec(o).fight && Math.hypot(o.x - a.x, o.y - a.y) < 7) : null;
+    if (h && Math.random() < 0.6) {   // 손잡을 사람이 있으면 주로 센 사람을 노린다
+      const strong = list.filter(y => y !== a && y !== h && folkSpec(y).fight && Math.hypot(y.x - a.x, y.y - a.y) < 20);   // 둘이면 조금 멀리까지 찾아간다
+      if (strong.length) v = strong[Math.floor(Math.random() * strong.length)];
+    }
+    if (h === v) h = null;
+    const how = !weak ? null : h && folkSpec(v).fight ? 'team' : 'sneak';
+    fx.brawl = { a, v, h: how === 'team' ? h : null, how, phase: 'come', t: performance.now(), hits: 0, start: performance.now() };
     a.brawl = 'atk'; v.brawl = 'vic'; a.to = null; v.to = null;
+    if (fx.brawl.h) { fx.brawl.h.brawl = 'atk'; fx.brawl.h.to = null; }
     if (onSay && B.warn) onSay('❗ 비명', B.warn);
     if (window.Sound) window.Sound.play('scream');
     return true;
@@ -1343,7 +1358,7 @@ window.RPG = (function () {
   function endBrawl() {
     const b = fx.brawl;
     if (!b) return;
-    b.a.brawl = null; b.v.brawl = null;
+    b.a.brawl = null; b.v.brawl = null; if (b.h) b.h.brawl = null;
     fx.brawl = null; quiet();
     const B = brawlData();
     if (B) { const [x, y] = B.every; fx.brawlC = fx.clock + x + Math.random() * (y - x); }
@@ -1356,11 +1371,16 @@ window.RPG = (function () {
     if (!fx.brawlC) { fx.brawlC = fx.clock + B.first; return; }
     if (!fx.brawl) { if (fx.clock > fx.brawlC && (!calm() || !startBrawl())) fx.brawlC = fx.clock + 5; return; }
     const b = fx.brawl, a = b.a, v = b.v, now = performance.now();
-    if (a.fight || v.fight || a.dead || v.dead || now - b.start > 15000) return endBrawl();   // 내가 끼어들었거나 너무 오래 걸리면 그만
+    if (a.fight || v.fight || a.dead || v.dead || (b.h && (b.h.fight || b.h.dead)) || now - b.start > (b.h ? 28000 : 15000)) return endBrawl();   // 내가 끼어들었거나 너무 오래 걸리면 그만
     const dx = v.x - a.x, dy = v.y - a.y, d = Math.hypot(dx, dy);
     a.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
     a.walk = false;
-    if (d < 3.5 && b.phase !== 'flee') { v.walk = false; v.dir = dirTo([v.x, v.y], [a.x, a.y]); }   // 피해자는 얼어붙는다
+    if (d < (b.how === 'sneak' ? 1.3 : 3.5) && b.phase !== 'flee') { v.walk = false; v.dir = dirTo([v.x, v.y], [a.x, a.y]); }   // 피해자는 얼어붙는다 (몰래 오면 코앞에서야 눈치챈다)
+    if (b.h) {   // 손잡은 사람: 피해자의 반대쪽으로 다가가 함께 칼을 든다
+      const hx = v.x - (a.x - v.x) / (d || 1), hy = v.y - (a.y - v.y) / (d || 1), ex = hx - b.h.x, ey = hy - b.h.y, e = Math.hypot(ex, ey);
+      b.h.dir = dirTo([b.h.x, b.h.y], [v.x, v.y]); b.h.walk = false;
+      if (e > 0.2) { const s = Math.min(e, PACE.hurry * dt), nx = b.h.x + ex / e * s, ny = b.h.y + ey / e * s; b.h.spd = PACE.hurry; if (!blocked(Math.round(nx), Math.round(ny), b.h)) { b.h.x = nx; b.h.y = ny; b.h.walk = true; } }
+    }
     if (b.phase === 'come') {
       if (d > 1.05) {
         const s = PACE.hurry * dt, nx = a.x + dx / d * s, ny = a.y + dy / d * s; a.spd = PACE.hurry;
@@ -1380,7 +1400,7 @@ window.RPG = (function () {
       if (b.hits < 2) { b.phase = 'raise'; b.t = now; return; }
       // 끝: 빼앗고 달아나거나, 피해자가 쓰러진다
       const die = fx.deaths < (B.maxDeath || 0) && Math.random() < B.death;
-      const names = { a: talkOf(a).name, v: talkOf(v).name };
+      const names = { a: talkOf(a).name, v: talkOf(v).name, h: b.h ? talkOf(b.h).name : '' };
       if (die) {
         v.dead = true; fx.deaths += 1;
         fx.graves.push({ x: Math.round(v.x), y: Math.round(v.y), t: now });
@@ -1388,7 +1408,7 @@ window.RPG = (function () {
         if (onFight) onFight({ kind: 'death', a: names.a, name: names.v });
       } else {
         v.scare = now + 5000; a.bag = true; setTimeout(() => { a.bag = false; }, 8000);
-        if (onFight) onFight({ kind: 'brawl', a: names.a, name: names.v });
+        if (onFight) onFight({ kind: 'brawl', a: names.a, h: names.h, how: b.how, name: names.v });
       }
       fx.scream = { t: now, x: v.x * T + 8, y: v.y * T + 8 };
       endBrawl();
@@ -1399,6 +1419,7 @@ window.RPG = (function () {
     if (b && mode === 'explore') {
       const a = b.a, q = b.phase === 'stab' ? Math.min(1, (now - b.t) / STAB_LEN) : 0;
       swordAt(a.x * T, a.y * T, a.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold', b.t / 97);
+      if (b.h) swordAt(b.h.x * T, b.h.y * T, b.h.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold', b.t / 89);
       if (b.phase === 'raise') emo(a.x * T, a.y * T, '!');
       emo(b.v.x * T, b.v.y * T, '!');
       edgeArrow(b.v.x * T + 8, b.v.y * T + 8, '#ff922b');
@@ -2342,7 +2363,7 @@ window.RPG = (function () {
   // 이름 → 모습. 없는 이름도 이름에 따라 정해진 마을 사람 얼굴이 나온다 (모든 말에 얼굴이 있게)
   const FACES = {
     '나': ME, '상황': ME, '낯선 사람': STR, '이웃': NB, '친구': VILL[1], '마을 사람들': VILL[0], '주권자의 관리': TAX, '주권자의 병사': SOL, '병사': SOL,
-    '광장의 선동가': AGI, '누군가의 습격': THIEF, '오두막 도둑': THIEF,
+    '광장의 선동가': AGI, '누군가의 습격': THIEF, '오두막 도둑': THIEF, '오두막을 노리는 사람': THIEF,
     '재판관': look('#d8d4cc', '#24212b', { beard: '#d8d4cc', collar: '#f8f9fa' }),
     '국민의 대표': look('#3a2a1a', '#2f3e66', { belt: '#d4a017', collar: '#e8f3ff' }),
     '울타리 친 사람': look('#6b3e22', '#8a5a2a', { hat: '#5a3a20' })
@@ -2587,6 +2608,7 @@ window.RPG = (function () {
     day() { return dayPhase().n; },
     // 시험용: 시계를 앞으로 돌림 (초)
     skipClock(sec) { fx.clock += sec; },
+    testBrawl(id) { if (fx.brawl) endBrawl(); fx.testA = id; return startBrawl(); },   // 시험용
     // 지금 밤인지 (❗ 인물이 잠들었는지)
     asleep() { return targetAsleep(); },
     // 목숨을 모두 잃었을 때: 지도 위에서 주인공이 쓰러진다 (움직임·시간이 멈춤. 다시 하면 explore 가 풀어 줌)
@@ -2651,7 +2673,7 @@ window.RPG = (function () {
     weaponNames: () => Object.keys(WEAPON_MOVES),
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();
