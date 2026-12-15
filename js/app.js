@@ -157,11 +157,19 @@
     $('reset-done').classList.remove('hidden');
   });
 
+  // 선생님 시험용 학번(data/config.js 의 testId): 이름 없이, 이 기기의 기록을 지우고 처음부터
+  const isTest = id => !!(window.CONFIG && window.CONFIG.testId) && id === String(window.CONFIG.testId);
+  $('input-id').addEventListener('input', () => { $('input-name').required = !isTest($('input-id').value.trim()); });
+
   $('start-form').addEventListener('submit', e => {
     e.preventDefault();
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
     $('reset-done').classList.add('hidden');
     window.Sound.play('start');
+    if (isTest(player.id)) {
+      player.test = true; player.name = player.name || '선생님';
+      window.Storage.clear(); state = null;   // 모습(캐릭터)은 그대로 두고 진행 기록만 새로
+    }
     if (!state) state = E.newState();
     window.Dex.updateCount(state);
 
@@ -1048,6 +1056,7 @@
 
   async function doSubmit() {
     $('btn-resubmit').classList.add('hidden');
+    if (player && player.test) return setStatus('ok', '🧪 선생님 시험 모드라 구글 폼으로 보내지 않았어요.');
     setStatus('wait', '⏳ 결과를 선생님께 제출하는 중이에요…');
     const result = await window.Submit.send(window.Submit.values(state, player));
     if (result === 'ok') {
