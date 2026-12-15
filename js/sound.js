@@ -77,7 +77,6 @@ window.Sound = (function () {
     eat()    { [0, 0.13, 0.26].forEach(d => noise(0.07, 0.3, 'bandpass', 1200, 700, d, 3)); },                                                           // 와삭와삭
     drink()  { noise(0.25, 0.2, 'lowpass', 1500, 400, 0); [0.15, 0.42, 0.69].forEach(d => tone('sine', 300, 130, 0.14, 0.22, d)); },                     // 찰방 + 꿀꺽꿀꺽
     cast()   { noise(0.18, 0.12, 'highpass', 3000, 1500, 0); noise(0.3, 0.25, 'lowpass', 900, 300, 0.25); },                                             // 휙 + 퐁당
-    splash() { noise(0.35, 0.3, 'lowpass', 1400, 250, 0); },
     herb()   { noise(0.2, 0.25, 'bandpass', 1800, 900, 0, 1.5); [0.2, 0.36].forEach(d => noise(0.07, 0.22, 'bandpass', 900, 600, d, 3)); },               // 풀 뜯는 소리 + 질겅질겅
     growl()  { tone('sawtooth', 90, 70, 0.6, 0.06); noise(0.6, 0.08, 'lowpass', 300, 200, 0); },                                                          // 낮게 으르렁
     scream() { tone('sawtooth', 900, 1300, 0.18, 0.05); tone('sawtooth', 1300, 500, 0.45, 0.05, 0.18); noise(0.5, 0.04, 'bandpass', 1500, 900, 0.05, 2); },   // 멀리서 비명

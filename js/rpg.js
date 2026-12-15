@@ -2725,9 +2725,6 @@ window.RPG = (function () {
       if (Math.hypot(x, y) < 0.2) { me.hold = null; return; }
       if (canMove()) { me.hold = [x, y]; me.path = []; me.autoTalk = null; }
     },
-    // 예전 방식(한 방향) 호환
-    press(d) { this.stick(...DIRS[d]); },
-    release() { me.hold = null; },
     play(name, cb) {
       const def = ACTS[name];
       mode = 'act';
@@ -2759,17 +2756,6 @@ window.RPG = (function () {
       g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
       return true;
     },
-    // 무기 고르기 미리보기: 고른 무기로 공격하는 한 장면 (오른쪽을 보고 첫 동작의 q 지점)
-    previewWeapon(cvs, o = {}, q = 0.55) {
-      const lpc = heroImg({ me: 1, sex: o.sex || ME.sex, style: o.style || ME.style, shirt: o.shirt || ME.shirt });
-      if (!lpc) return false;
-      const g = cvs.getContext('2d'), Z = cvs.width / 44; cvs.height = Math.round(Z * 30);   // 44×30 게임 칸만 크게
-      g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
-      g.setTransform(Z, 0, 0, Z, 0, 0);
-      const ok = drawAttack(g, lpc, o.weapon || 'sword', 0, q, 'right', 12, 12);
-      g.setTransform(1, 0, 0, 1, 0, 0); return ok;
-    },
-    weaponNames: () => Object.keys(WEAPON_MOVES),
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
