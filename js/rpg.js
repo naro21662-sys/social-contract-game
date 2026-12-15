@@ -106,6 +106,41 @@ window.RPG = (function () {
     { y: 1600, n: 8, len: 640, hit: 240, hold: 0.1 },    // 3. 왕복 베기: 베고 다시 되돌려 벤다
   ];
   const COMBO_GAP = 700;   // 칼질이 끝나고 이 시간(ms) 안에 다시 누르면 다음 동작
+  // 다른 무기(모험가 만들기에서 고름): 몸 그림 위에 무기 그림판 assets/lpc/weapon-이름.png 를 겹친다. 힘·맞히는 거리는 모두 같다
+  // body: 몸 그림('slash' = 그림판 4~7줄, 'thrust' = y 2112부터), wy: 무기 그림판에서 이 동작 줄의 y, F: 무기 칸 크기(점)
+  // fr: 차례대로 [몸 칸, 무기 칸]. 무기 그림판의 한 줄 = 뒤층 4줄(위·왼·아래·오른) + 앞층 4줄
+  const seq = n => [...Array(n)].map((_, i) => [i, i]);
+  const WEAPON_MOVES = {
+    dagger: [{ body: 'slash', wy: 0, F: 64, fr: seq(6), len: 380, hit: 170, hold: 0.15 },                   // 빠른 베기
+      { body: 'thrust', wy: 512, F: 64, fr: seq(8), len: 440, hit: 220, hold: 0.1 }],                         // 찌르기
+    spear: [{ body: 'thrust', wy: 0, F: 64, fr: seq(8), len: 520, hit: 260, hold: 0.15 },                     // 찌르기
+      { body: 'thrust', wy: 0, F: 64, fr: [0, 1, 2, 3, 4, 5, 3, 4, 5, 6, 7].map(i => [i, i]), len: 660, hit: 300, hold: 0.1, twice: true }],   // 두 번 찌르기
+    club: [{ body: 'slash', wy: 0, F: 192, fr: [5, 4, 3, 2, 1, 0].map((b, i) => [b, i]), len: 520, hit: 260, hold: 0.15 },   // 휘둘러 치기
+      { body: 'slash', wy: 0, F: 192, fr: [0, 1, 2, 3, 4, 5].map((b, i) => [b, 5 - i]), len: 520, hit: 250, hold: 0.15 }]    // 되받아 치기
+  };
+  const WEAPON_IMG = {};
+  function weaponImg(w) {
+    if (!WEAPON_MOVES[w]) return null;
+    if (!WEAPON_IMG[w]) { const im = new Image(); im.onload = () => onArt && onArt(); im.src = 'assets/lpc/weapon-' + w + '.png'; WEAPON_IMG[w] = im; }
+    const im = WEAPON_IMG[w]; return im.complete && im.naturalWidth ? im : null;
+  }
+  const movesOf = w => WEAPON_MOVES[w] || HERO_MOVES;
+  // 주인공 공격 장면 한 칸 그리기 (g: 그릴 곳, (px, py): 게임 좌표의 캐릭터 왼쪽 위). 그릴 수 없으면 false
+  function drawAttack(g, lpc, w, m, q, dir, px, py) {
+    const r = HERO_ROW[dir] ?? 2, ms = movesOf(w), M = ms[(m || 0) % ms.length];
+    if (!WEAPON_MOVES[w]) {   // 장검: 주인공 그림판에 칼까지 그려져 있다 (128점 칸)
+      if (lpc.height <= 1088) return false;
+      const f = Math.min(M.n - 1, Math.floor(q / (1 - M.hold) * M.n));
+      g.drawImage(lpc, f * 128, M.y + r * 128, 128, 128, px - 24, py - 32, 64, 64); return true;
+    }
+    const W = weaponImg(w); if (!W || lpc.height <= 2112) return false;
+    const n = M.fr.length, [bf, wf] = M.fr[Math.min(n - 1, Math.floor(q / (1 - M.hold) * n))];
+    const F = M.F, S = F / 2, dx = px + 8 - F / 4, dy = py - 16 - (F - 64) / 4;
+    g.drawImage(W, wf * F, M.wy + r * F, F, F, dx, dy, S, S);                                                       // 몸 뒤 무기
+    g.drawImage(lpc, bf * 64, M.body === 'thrust' ? 2112 + r * 64 : (4 + r) * 64, 64, 64, px - 8, py - 16, 32, 32);   // 몸
+    g.drawImage(W, wf * F, M.wy + (4 + r) * F, F, F, dx, dy, S, S);                                                 // 몸 앞 무기
+    return true;
+  }
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
   // 주민·습격자의 칼: 몸 없이 칼만 있는 그림판 (동작 m마다 y = m*1024 뒤층, +512 앞층)
   const SWORD = new Image(); SWORD.src = 'assets/lpc/sword.png';
@@ -273,11 +308,7 @@ window.RPG = (function () {
     if (lk.me) {   // 주인공(LPC 그림): 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게. 그림이 오기 전에는 그리지 않음
       const lpc = heroImg(lk); if (!lpc) return;
       const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
-      if (o.slash != null && lpc.height > 576) {   // 장검 베기: 128점 칸을 64칸으로 (몸은 같은 자리)
-        const M = lpc.height > 1088 ? HERO_MOVES[o.move || 0] : HERO_MOVES[0], r = HERO_ROW[o.dir] ?? 2;
-        const f = Math.min(M.n - 1, Math.floor(o.slash / (1 - M.hold) * M.n));
-        ctx.drawImage(lpc, f * 128, M.y + r * 128, 128, 128, px - 24, py - 32, 64, 64);
-      } else {
+      if (!(o.slash != null && drawAttack(ctx, lpc, lk.weapon, o.move, o.slash, o.dir, px, py))) {   // 공격 중이 아니거나 무기 그림이 아직 없으면 보통 그림
         const [f, r] = heroFrame(o);
         ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
       }
@@ -766,11 +797,11 @@ window.RPG = (function () {
     if (!canMove() || !fightData() || fx.swing) return false;
     me.path = []; me.autoTalk = null;
     const t0 = performance.now();
-    fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % HERO_MOVES.length : 0;
-    const M = HERO_MOVES[fx.move];
+    fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % movesOf(ME.weapon).length : 0;
+    const ms = movesOf(ME.weapon), M = ms[fx.move % ms.length];
     fx.swing = t0; fx.swingLen = M.len;
     if (window.Sound) window.Sound.play('swish');
-    if (fx.move === 2) setTimeout(() => { if (fx.swing === t0 && window.Sound) window.Sound.play('swish'); }, M.len * 0.5);   // 되돌려 벨 때 한 번 더 휙
+    if (M.twice || (ms === HERO_MOVES && fx.move === 2)) setTimeout(() => { if (fx.swing === t0 && window.Sound) window.Sound.play('swish'); }, M.len * 0.5);   // 되돌려 벨 때 한 번 더 휙
     // 맞았는지는 칼이 닿는 순간(동작마다 0.19~0.24초)에, 그때 내 앞 부채꼴 안에 있는지로 판단한다
     setTimeout(() => {
       if (!fx.swing) return;
@@ -2454,7 +2485,7 @@ window.RPG = (function () {
     },
     portrait, faceURL,
     // 내 캐릭터 모습 바꾸기: sex(m 남/f 여), style(short/long/bob/tail), shirt(옷 색)
-    setMe(o) { if (o.sex) ME.sex = o.sex; if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; },
+    setMe(o) { if (o.sex) ME.sex = o.sex; if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; ME.weapon = WEAPON_MOVES[o.weapon] ? o.weapon : 'sword'; if (ME.weapon !== 'sword') weaponImg(ME.weapon); },
     preloadHero, heroStyle,
     set onArt(f) { onArt = f; },   // 주인공 그림(LPC)이 새로 도착하면 부를 함수
     // 고르기 화면 미리보기: 서 있는 내 캐릭터를 cvs에 크게 그림
@@ -2467,6 +2498,17 @@ window.RPG = (function () {
       g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
       return true;
     },
+    // 무기 고르기 미리보기: 고른 무기로 공격하는 한 장면 (오른쪽을 보고 첫 동작의 q 지점)
+    previewWeapon(cvs, o = {}, q = 0.55) {
+      const lpc = heroImg({ me: 1, sex: o.sex || ME.sex, style: o.style || ME.style, shirt: o.shirt || ME.shirt });
+      if (!lpc) return false;
+      const g = cvs.getContext('2d'), Z = cvs.width / 44; cvs.height = Math.round(Z * 30);   // 44×30 게임 칸만 크게
+      g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
+      g.setTransform(Z, 0, 0, Z, 0, 0);
+      const ok = drawAttack(g, lpc, o.weapon || 'sword', 0, q, 'right', 12, 12);
+      g.setTransform(1, 0, 0, 1, 0, 0); return ok;
+    },
+    weaponNames: () => Object.keys(WEAPON_MOVES),
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },

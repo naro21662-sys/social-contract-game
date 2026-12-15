@@ -640,6 +640,8 @@ body.on-night { background: #141a33; }
 .me-opt.on { border-color: #26233a; background: #ffe680; box-shadow: inset 0 -3px 0 #e0b800; }
 .me-color { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fffdf5; box-shadow: 0 0 0 2px #c9c3ad; cursor: pointer; }
 .me-color.on { box-shadow: 0 0 0 3px #26233a; }
+.me-weapon canvas { width: 88px; height: 60px; }
+.me-weapon-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: #f3efe0; font-size: .8rem; line-height: 1.5; color: #4a4560; }
 #btn-me-ok { margin-top: 8px; }
 .map-btns { display: flex; gap: 6px; }
 /* 나의 자연상태 기록 (섬 결과) */

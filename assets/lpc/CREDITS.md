@@ -25,6 +25,9 @@
 - 구두(여) (`feet/shoes`): JaidynReiman, bluecarrot16, Johannes Sjölund (wulax) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
 - 블라우스(여) (`torso/clothes/blouse`): bluecarrot16, ElizaWy, Lanea Zimmerman (Sharm) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
 - 장검(베기) (`weapon/sword/arming`): ElizaWy; walk and down by JaidynReiman — OGA-BY 3.0
+- 단검 (`weapon/sword/dagger`): bluecarrot16, Johannes Sjölund (wulax), Matthew Krohn (makrohn) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 창 (`weapon/polearm/spear`): Pierre Vigier (pvigier), Johannes Sjölund (wulax), Inboxninja — CC-BY-SA 3.0
+- 몽둥이 (`weapon/blunt/club`): bluecarrot16 — OGA-BY 3.0+ / GPL 3.0 / CC-BY 4.0
 
 ## 땅·나무·덤불·꽃·바위 (terrain.png, trees.png, plants.png, flowers.png, rocks.png)
 출처: https://github.com/ElizaWy/LPC (Terrain, 여름)

@@ -52,6 +52,14 @@
     $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: me.sex, style: c.dataset.prev, shirt: me.shirt }));
     $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>
       `<button type="button" class="me-color${me.shirt === c ? ' on' : ''}" role="radio" aria-checked="${me.shirt === c}" aria-label="옷 색 ${n}" data-shirt="${c}" style="background:${c}"></button>`).join('');
+    // 무기: 이름과 동작은 data/cards.js 의 WEAPONS. 힘은 모두 같다
+    const WP = window.WEAPONS;
+    if (!WP.list.some(w => w.id === me.weapon)) me.weapon = WP.list[0].id;
+    $('me-weapons').innerHTML = WP.list.map(w =>
+      `<button type="button" class="me-opt me-weapon${me.weapon === w.id ? ' on' : ''}" role="radio" aria-checked="${me.weapon === w.id}" data-weapon="${w.id}"><canvas width="132" data-weapon="${w.id}" aria-hidden="true"></canvas><span>${esc(w.name)}</span></button>`).join('');
+    $('me-weapons').querySelectorAll('canvas').forEach(c => window.RPG.previewWeapon(c, { sex: me.sex, style: me.style, shirt: me.shirt, weapon: c.dataset.weapon }));
+    const cur = WP.list.find(w => w.id === me.weapon);
+    $('me-weapon-note').innerHTML = `<b>${esc(cur.name)}</b>: ${esc(cur.desc)}<br>${esc(WP.note)}`;
   }
   // 미리보기: 내 캐릭터가 받침대 위에서 3D처럼 빙글 돈다 (돌아가는 동안 폭이 좁아졌다 넓어지며 앞 → 옆 → 뒤 → 옆 그림으로 바뀜)
   // 손가락·마우스로 좌우로 끌면 직접 돌릴 수 있고, 놓으면 다시 천천히 돈다
@@ -105,7 +113,7 @@
   $('screen-me').addEventListener('click', e => {
     const b = e.target.closest('.me-opt, .me-color'); if (!b) return;
     if (b.dataset.sex) { me.sex = b.dataset.sex; window.RPG.preloadHero(me.sex); }
-    else if (b.dataset.style) me.style = b.dataset.style; else me.shirt = b.dataset.shirt;
+    else if (b.dataset.style) me.style = b.dataset.style; else if (b.dataset.weapon) me.weapon = b.dataset.weapon; else me.shirt = b.dataset.shirt;
     paintMe(); spinMe();
   });
   $('btn-me-ok').addEventListener('click', () => {
