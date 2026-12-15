@@ -2022,61 +2022,84 @@ window.RPG = (function () {
 
   // ---------- 리바이어던 (계약 뒤 화면 위쪽에 반투명하게 떠서 섬을 내려다본다) ----------
   let giantImg = null;
-  function giant() {          // 원전 표지처럼: 작은 사람들로 이루어진 몸, 칼과 지팡이를 든 거대한 왕 (100×54)
+  // 1651년 『리바이어던』 초판 표지 그림(아브라함 보스)을 따라: 언덕 뒤로 솟은 거대한 왕, 왕관과 긴 머리·콧수염·짧은 턱수염,
+  // 몸은 왕(머리) 쪽을 바라보는 작은 사람들(뒷모습)로 이루어져 있고, 오른손(보는 쪽 왼쪽)에 칼, 왼손(보는 쪽 오른쪽)에 주교 지팡이.
+  // 발아래에는 언덕과 마을·교회. 옛 판화처럼 갈색 잉크 색 (120×76)
+  function giant() {
     if (giantImg) return giantImg;
-    const w = 100, h = 54, c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
+    const w = 120, h = 76, TOP = 5, c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2 + TOP;   // TOP: 왕관 십자가가 잘리지 않게 위 여백
     const g = c.getContext('2d');
-    const r = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x + 1, y + 1, ww, hh); };
-    const cx = 50;
-    // 몸통과 팔 모양
-    const body = [];
-    for (let y = 24; y < h; y++) { const hw = 14 + Math.floor((y - 24) * 0.6); body.push([cx - hw, y, hw * 2 + 1]); }
-    for (let i = 0; i < 17; i++) { body.push([cx + 11 + i, 30 - i, 7]); body.push([cx - 18 - i, 30 - Math.floor(i * 0.85), 7]); }
-    body.forEach(([x, y, ww]) => r(x, y, ww, 1, '#27304a'));
-    // 몸을 이루는 작은 사람들 (머리 1칸 + 몸 2칸)
-    const coats = ['#6a7fb0', '#8fa3cf', '#53689a', '#7d6aa8', '#5f8a9e'];
-    for (let y = 24 - 14; y < h - 1; y += 4) for (let x = 0; x < w; x += 3) {
-      const ox = x + ((y / 4) % 2 ? 1 : 0);
-      const inBody = body.some(([bx, by, bw]) => by === y && ox >= bx + 1 && ox < bx + bw - 1);
-      if (!inBody) continue;
-      r(ox, y, 2, 1, '#f0c59c'); r(ox, y + 1, 2, 2, coats[(x * 7 + y) % coats.length]);
+    const r = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(Math.round(x) + 1, Math.round(y) + 1 + TOP, ww, hh); };
+    const INK = '#2e2218', DARK = '#5a4330', MID = '#8a6a48', LIGHT = '#c9ab7f', PAPER = '#ead7b0', SKIN = '#e8c9a0', SKIN2 = '#c9a27a';
+    const cx = 60;
+    // --- 몸과 팔의 모양 (작은 사람들로 채울 곳) ---
+    const mask = new Set(), add = (x, y) => mask.add(Math.round(x) + ',' + Math.round(y));
+    for (let y = 29; y < 66; y++) { const hw = 17 + Math.min(9, (y - 29) * 0.45); for (let x = -hw; x <= hw; x++) add(cx + x, y); }   // 몸통 (어깨 → 허리)
+    const arm = (x0, y0, x1, y1, th) => { const n = 60; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, k = th * (1 - t * 0.35); for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) if (dx * dx + dy * dy <= k * k) add(x + dx, y + dy); } };
+    arm(cx - 16, 34, cx - 32, 33, 5.5); arm(cx - 32, 33, cx - 41, 26, 4.5); arm(cx + 16, 34, cx + 32, 33, 5.5); arm(cx + 32, 33, cx + 41, 26, 4.5);   // 양팔: 옆으로 뻗었다가 팔꿈치에서 위로, 손이 어깨보다 높이
+    // 작은 사람들: 밝은 바탕 위에 머리 2칸(뒷머리·모자) + 몸 2×2칸, 사이사이 틈. 모두 왕의 머리 쪽을 보고 있어 뒷모습만 보인다
+    mask.forEach(k => { const [x, y] = k.split(',').map(Number); r(x, y, 1, 1, '#cbb48a'); });
+    const coats = [DARK, MID, '#6b5139', '#7a6a58', '#4a3a2c', '#9a7a52'], heads = [INK, DARK, '#3b2a1c', '#6b4a2c'];
+    for (let y = 29; y < 66; y += 3) for (let x = 0; x < w; x += 3) {
+      const ox = x + [0, 1, 2, 1][((y - 29) / 3) % 4];   // 줄마다 조금씩 어긋나게 (빽빽한 군중)
+      if (!mask.has(ox + ',' + y) || !mask.has((ox + 2) + ',' + (y + 2))) continue;
+      const k = (ox * 13 + y * 7) % 97, coat = coats[k % coats.length];
+      r(ox + 1, y, 1, 1, heads[k % heads.length]);   // 뒤통수
+      if (k % 4 === 0) r(ox, y, 3, 1, INK);          // 챙 모자
+      r(ox, y + 1, 3, 2, coat); r(ox + 2, y + 1, 1, 2, INK);   // 어깨와 등 (오른쪽 그늘)
     }
-    // 어깨 망토 가장자리
-    r(cx - 15, 24, 31, 1, '#c9a227');
-    // 칼 (오른손)
-    r(cx + 28, 0, 4, 14, '#e6ecf2'); r(cx + 29, 1, 1, 12, '#ffffff'); r(cx + 31, 1, 1, 13, '#aab4c0');
-    r(cx + 24, 14, 12, 2, '#d4a017'); r(cx + 24, 15, 12, 1, '#9c7410'); r(cx + 29, 16, 2, 4, '#6b4226');
-    // 지팡이 (왼손)
-    r(cx - 35, 4, 2, 30, '#a0703c'); r(cx - 34, 4, 1, 30, '#c08a50');
-    r(cx - 38, 0, 6, 2, '#d4a017'); r(cx - 39, 1, 2, 4, '#d4a017'); r(cx - 37, 4, 2, 1, '#d4a017');
-    // 손
-    r(cx + 26, 13, 5, 5, '#f2c79b'); r(cx + 26, 17, 5, 1, '#d99c74'); r(cx - 37, 14, 5, 5, '#f2c79b'); r(cx - 37, 18, 5, 1, '#d99c74');
-    // 얼굴 (둥근 머리, 그늘)
-    for (let dy = -10; dy <= 10; dy++) { const hw = Math.round(Math.sqrt(100 - dy * dy)); r(cx - hw, 15 + dy, hw * 2 + 1, 1, '#f2c79b'); if (dy > 2) r(cx + hw - 3, 15 + dy, 3, 1, '#d99c74'); }
-    // 머리카락 옆
-    r(cx - 10, 8, 3, 10, '#5a3a22'); r(cx + 8, 8, 3, 10, '#5a3a22'); r(cx - 10, 8, 3, 1, '#7a5232'); r(cx + 8, 8, 3, 1, '#7a5232');
-    // 눈썹, 눈 (반짝임), 코
-    r(cx - 6, 11, 4, 1, '#3a2414'); r(cx + 3, 11, 4, 1, '#3a2414');
-    r(cx - 5, 13, 2, 3, '#26222e'); r(cx + 4, 13, 2, 3, '#26222e'); r(cx - 5, 13, 1, 1, '#ffffff'); r(cx + 4, 13, 1, 1, '#ffffff');
-    r(cx - 1, 15, 2, 3, '#e0a47c');
-    // 수염 (층층이)
-    r(cx - 8, 18, 17, 5, '#6b4226'); r(cx - 6, 23, 13, 3, '#6b4226'); r(cx - 4, 26, 9, 2, '#6b4226'); r(cx - 2, 28, 5, 1, '#6b4226');
-    r(cx - 6, 20, 2, 5, '#8a5a32'); r(cx + 2, 21, 2, 5, '#8a5a32'); r(cx - 3, 19, 7, 1, '#f2c79b'); r(cx - 2, 20, 5, 1, '#9c3b3b');
-    // 왕관 (밝은 면·어두운 면, 보석)
-    r(cx - 10, 2, 21, 5, '#f5c518'); r(cx - 10, 6, 21, 1, '#b8860b'); r(cx - 10, 2, 21, 1, '#ffe27a');
-    [-10, -5, 0, 5].forEach(dx => { r(cx + dx, -1, 3, 3, '#f5c518'); r(cx + dx + 1, -1, 1, 1, '#ffe27a'); });
-    r(cx + 9, -1, 2, 3, '#f5c518');
-    r(cx - 1, 3, 3, 3, '#e03131'); r(cx - 7, 3, 2, 2, '#2f9e44'); r(cx + 6, 3, 2, 2, '#3b82f6');
+    // 어깨 위 망토 가장자리
+    for (let x = -17; x <= 17; x++) r(cx + x, 29 + Math.abs(x) * 0.08, 1, 1, INK);
+    // --- 칼 (오른손 = 보는 쪽 왼쪽): 손에서 위로 곧게, 칼날 끝이 하늘로 ---
+    const sx = cx - 42;
+    r(sx, -3, 3, 23, '#e9e4d8'); r(sx + 1, -3, 1, 23, '#ffffff'); r(sx + 2, -2, 1, 22, '#9d9483'); r(sx + 1, -4, 1, 1, '#e9e4d8');
+    r(sx - 4, 19, 11, 2, '#b8862f'); r(sx - 4, 20, 11, 1, '#7a5520');   // 칼코등이
+    r(sx, 21, 3, 4, SKIN); r(sx - 1, 22, 5, 3, SKIN); r(sx - 1, 24, 5, 1, SKIN2);   // 주먹
+    // --- 주교 지팡이 (왼손 = 보는 쪽 오른쪽): 끝이 둥글게 말린 지팡이 ---
+    const kx = cx + 42;
+    r(kx, 6, 2, 58, '#7a5520'); r(kx + 1, 6, 1, 58, '#b8862f');
+    [[0, 5], [1, 4], [2, 3], [3, 2], [5, 1], [7, 1], [9, 2], [10, 3], [10, 5], [9, 7], [7, 8], [5, 7], [5, 5], [7, 4]].forEach(([dx, dy]) => r(kx + dx - 1, dy - 1, 2, 2, '#b8862f'));
+    r(kx - 1, 21, 5, 4, SKIN); r(kx - 1, 24, 5, 1, SKIN2);
+    // --- 머리: 어깨까지 오는 긴 머리, 갸름한 얼굴 ---
+    for (let y = 8; y < 33; y++) { const t = (y - 8) / 25, hw = 10 + t * 3; r(cx - hw, y, 4, 1, y % 3 ? DARK : INK); r(cx + hw - 3, y, 4, 1, y % 3 ? DARK : INK); }
+    for (let dy = -10; dy <= 11; dy++) { const hw = Math.round(8.2 * Math.sqrt(1 - (dy / 11.5) ** 2)); r(cx - hw, 17 + dy, hw * 2 + 1, 1, SKIN); if (dy > -6) r(cx + hw - 2, 17 + dy, 2, 1, SKIN2); }
+    for (let x = -9; x <= 9; x++) r(cx + x, 7 + Math.abs(x) * 0.12, 1, 2, DARK);   // 이마 위 머리카락
+    // 눈썹·눈·코
+    r(cx - 6, 13, 4, 1, INK); r(cx + 3, 13, 4, 1, INK);
+    r(cx - 5, 15, 2, 1, INK); r(cx + 4, 15, 2, 1, INK);
+    r(cx, 15, 1, 5, SKIN2); r(cx - 1, 20, 3, 1, SKIN2);
+    // 위로 말린 콧수염, 짧고 뾰족한 턱수염
+    r(cx - 5, 22, 4, 1, INK); r(cx + 2, 22, 4, 1, INK); r(cx - 6, 21, 1, 1, INK); r(cx + 6, 21, 1, 1, INK);
+    r(cx - 1, 23, 3, 1, SKIN2);
+    r(cx - 2, 25, 5, 2, DARK); r(cx - 1, 27, 3, 2, DARK); r(cx, 29, 1, 1, INK);
+    // 판화처럼 얼굴 오른쪽에 빗금 그늘
+    for (let i = 0; i < 6; i++) r(cx + 4 + (i % 2), 10 + i * 3, 1, 2, SKIN2);
+    // --- 왕관: 띠 + 꽃잎 모양 장식 + 가운데 아치와 십자 ---
+    r(cx - 10, 3, 21, 4, '#c9962e'); r(cx - 10, 3, 21, 1, '#f0cf6a'); r(cx - 10, 6, 21, 1, '#7a5520');
+    [-10, -5, 0, 5, 10].forEach(dx => { r(cx + dx - 1, 0, 3, 3, '#c9962e'); r(cx + dx, -1, 1, 1, '#f0cf6a'); });
+    r(cx, -4, 1, 4, '#c9962e'); r(cx - 1, -3, 3, 1, '#c9962e');
+    r(cx - 1, 4, 3, 2, '#8c3b2e');
+    // --- 발아래: 언덕, 마을의 지붕들, 첨탑이 있는 교회, 언덕 위 성 ---
+    for (let x = 4; x < w - 4; x++) {
+      const e = Math.abs(x - cx) / (cx - 4), hy = 58 + Math.round(3 * Math.sin(x / 9) + 2 * Math.sin(x / 4.3) + 14 * e ** 4);   // 양 끝으로 갈수록 낮아지는 둥근 언덕
+      r(x, hy, 1, h - hy, x % 2 ? '#9c8a62' : '#a8956a'); r(x, hy, 1, 1, MID);
+      if ((x * 7) % 11 === 0) r(x, hy + 3 + (x % 4), 1, 1, MID);   // 풀·밭 점
+    }
+    const house = (x, y, ww, hh) => { r(x, y, ww, hh, PAPER); r(x, y - 2, ww, 2, '#8c3b2e'); r(x + 1, y - 3, ww - 2, 1, '#8c3b2e'); r(x + 1, y + 1, 1, 1, INK); r(x, y + hh, ww, 1, DARK); };
+    [[30, 66, 5, 3], [37, 67, 4, 3], [43, 65, 6, 4], [70, 66, 5, 3], [77, 65, 6, 4], [85, 67, 5, 3], [52, 69, 5, 3], [63, 70, 5, 3]].forEach(a => house(...a));
+    r(57, 60, 6, 9, PAPER); r(57, 68, 6, 1, DARK); r(59, 52, 2, 8, PAPER); r(59, 49, 2, 3, '#8c3b2e'); r(60, 47, 1, 2, INK); r(59, 63, 2, 3, INK);   // 교회와 첨탑
+    r(10, 59, 9, 6, LIGHT); [10, 13, 16].forEach(x => r(x, 57, 2, 2, LIGHT)); r(13, 61, 2, 3, INK);   // 왼쪽 언덕 위 성
+    r(100, 60, 2, 5, LIGHT); r(99, 58, 4, 2, '#8c3b2e');   // 오른쪽 작은 탑
     // 바깥선
-    const d = g.getImageData(0, 0, w + 2, h + 2), a = (x, y) => (x < 0 || y < 0 || x >= w + 2 || y >= h + 2) ? 0 : d.data[(y * (w + 2) + x) * 4 + 3];
+    const H2 = h + 2 + TOP, d = g.getImageData(0, 0, w + 2, H2), al = (x, y) => (x < 0 || y < 0 || x >= w + 2 || y >= H2) ? 0 : d.data[(y * (w + 2) + x) * 4 + 3];
     g.fillStyle = OUT;
-    for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1);
+    for (let y = 0; y < H2; y++) for (let x = 0; x < w + 2; x++) if (!al(x, y) && (al(x - 1, y) || al(x + 1, y) || al(x, y - 1) || al(x, y + 1))) g.fillRect(x, y, 1, 1);
     return (giantImg = c);
   }
   function drawGiant() {
     const q = alpha('leviathan'), rise = Math.round((1 - q) * 40);
-    ctx.globalAlpha = Math.min(0.72, q * 1.5);   // 반투명: 섬 위 하늘에 떠 있는 느낌
-    ctx.drawImage(giant(), Math.round(CW / 2 - 51), 2 + rise);
+    ctx.globalAlpha = Math.min(0.82, q * 1.5);   // 반투명: 섬 위 하늘에 떠 있는 느낌
+    ctx.drawImage(giant(), Math.round(CW / 2 - 61), 2 + rise);
     ctx.globalAlpha = 1;
   }
 
