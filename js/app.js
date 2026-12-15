@@ -52,7 +52,7 @@
     $('me-styles').querySelectorAll('canvas').forEach(c => window.RPG.preview(c, { sex: me.sex, style: c.dataset.prev, shirt: me.shirt }));
     $('me-colors').innerHTML = ME_COLORS.map(([c, n]) =>
       `<button type="button" class="me-color${me.shirt === c ? ' on' : ''}" role="radio" aria-checked="${me.shirt === c}" aria-label="옷 색 ${n}" data-shirt="${c}" style="background:${c}"></button>`).join('');
-    // 무기: 이름과 동작은 data/cards.js 의 WEAPONS. 힘은 모두 같다
+    // 무기: 이름과 동작은 data/cards.js 의 WEAPONS. 닿는 범위(reach·arc)도 거기
     const WP = window.WEAPONS;
     if (!WP.list.some(w => w.id === me.weapon)) me.weapon = WP.list[0].id;
     $('me-weapons').innerHTML = WP.list.map(w =>

@@ -156,7 +156,7 @@ window.RPG = (function () {
     { y: 1600, n: 8, len: 640, hit: 240, hold: 0.1 },    // 3. 왕복 베기: 베고 다시 되돌려 벤다
   ];
   const COMBO_GAP = 700;   // 칼질이 끝나고 이 시간(ms) 안에 다시 누르면 다음 동작
-  // 다른 무기(모험가 만들기에서 고름): 몸 그림 위에 무기 그림판 assets/lpc/weapon-이름.png 를 겹친다. 힘·맞히는 거리는 모두 같다
+  // 다른 무기(모험가 만들기에서 고름): 몸 그림 위에 무기 그림판 assets/lpc/weapon-이름.png 를 겹친다. 닿는 범위는 data/cards.js 의 WEAPONS
   // body: 몸 그림('slash' = 그림판 4~7줄, 'thrust' = y 2112부터), wy: 무기 그림판에서 이 동작 줄의 y, F: 무기 칸 크기(점)
   // fr: 차례대로 [몸 칸, 무기 칸]. 무기 그림판의 한 줄 = 뒤층 4줄(위·왼·아래·오른) + 앞층 4줄
   const seq = n => [...Array(n)].map((_, i) => [i, i]);
@@ -180,9 +180,10 @@ window.RPG = (function () {
   const HOLD_POSE = {
     sword:  { down: [0, 3 / 9], left: [0, 0], up: [0, 3 / 9], right: [0, 0] },               // 칼을 옆으로 내려 쥠
     dagger: { down: [0, 7 / 9], left: [1, 4 / 9], up: [0, 7 / 9], right: [1, 4 / 9] },       // 단검을 앞으로 내밂
-    spear:  { down: [0, 3 / 9], left: [0, 3 / 9], up: [0, 3 / 9], right: [0, 3 / 9] },       // 창을 세우거나 두 손으로 길게 쥠
+    spear:  { down: [0, 0], left: [0, 3 / 9], up: [0, 3 / 9], right: [0, 3 / 9] },           // 앞: 두 손으로 가로로 쥠, 옆: 창끝을 앞으로, 뒤: 세워 쥠
     club:   { down: [0, 7 / 9], left: [0, 7 / 9], up: [0, 7 / 9], right: [0, 7 / 9] }        // 몽둥이를 아래로 늘어뜨려 쥠
   };
+  const HOLD_VIEW = { spear: 52 };   // 고르기 화면에서 보여 줄 가로 칸 수 (기본 40). 창은 길어서 넓게
   const holdPose = (w, dir) => (HOLD_POSE[w] || HOLD_POSE.sword)[dir] || [0, 0];
   // 주인공 공격 장면 한 칸 그리기 (g: 그릴 곳, (px, py): 게임 좌표의 캐릭터 왼쪽 위). 그릴 수 없으면 false
   function drawAttack(g, lpc, w, m, q, dir, px, py) {
@@ -716,6 +717,7 @@ window.RPG = (function () {
 
   // ---------- 움직임 도구 ----------
   // pts: [[k, 칸x, 칸y, (멈춰 있을 때 바라볼 방향)], ...] → { x, y(점), walk, dir }
+  const RAIDERS = [[10.4, 0.3, 'right'], [11.3, 0, 'down'], [12.1, 0.4, 'left']];   // h3 멀리 모인 무리 (칸)
   function at(k, pts) {
     let dir = pts[0][3] || 'down';
     if (k <= pts[0][0]) return { x: pts[0][1] * T, y: pts[0][2] * T, walk: false, dir };
@@ -820,9 +822,14 @@ window.RPG = (function () {
   const quiet = () => { fx.calmUntil = performance.now() + (((fightData() && fightData().calm) || 20) * 1000); };
   const raidDelay = () => ((fightData() && fightData().revenge.delay) || 15) * 1000;
   let onFight = null;
-  // 히트박스: 내 몸 가운데에서 1.45칸 안, 바라보는 쪽 앞 부채꼴(좌우 80°씩)에 몸 가운데가 들어오면 맞는다. 가장 가까운 하나
+  // 히트박스: 내 몸 가운데에서 reach칸 안, 바라보는 쪽 앞 부채꼴(좌우 arc°씩)에 몸 가운데가 들어오면 맞는다. 가장 가까운 하나
+  // 무기마다 다르다 (data/cards.js 의 WEAPONS: 창은 멀리·좁게, 몽둥이는 가깝게·넓게). 아주 가까우면(0.6칸) 어느 쪽이든 맞는다
+  function weaponReach() {
+    const w = ((window.WEAPONS && window.WEAPONS.list) || []).find(x => x.id === ME.weapon) || {};
+    return [w.reach || 1.45, Math.cos((w.arc || 80) * Math.PI / 180)];
+  }
   function swingHit() {
-    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9;
+    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9, [reach, cosA] = weaponReach();
     const r = fx.raider, raiderOk = r && (r.phase === 'come' || r.phase === 'raise' || (r.phase === 'stab' && !r.done));
     const list = [...animals().filter(a => !a.gone).map(v => ({ v, x: v.x * T, y: v.y * T })), ...folk().map(v => ({ v, x: v.x * T, y: v.y * T }))];
     if (raiderOk) list.push({ raider: r, x: r.x, y: r.y });
@@ -831,8 +838,8 @@ window.RPG = (function () {
     let best = null, bd = 1e9;
     list.forEach(o => {
       const dx = o.x + 8 - cx, dy = o.y + 9 - cy, d = Math.hypot(dx, dy);
-      if (d > 1.45 * T) return;
-      if (d > 0.6 * T && (dx * ux + dy * uy) / d < 0.17) return;   // 등 뒤는 안 맞음
+      if (d > reach * T) return;
+      if (d > 0.6 * T && (dx * ux + dy * uy) / d < cosA) return;   // 부채꼴 밖(옆·등 뒤)은 안 맞음
       if (d < bd) { bd = d; best = o; }
     });
     return best;
@@ -1758,10 +1765,16 @@ window.RPG = (function () {
       if (k > 0.48) bigFire(7, 5);
       if (awake) emo(M.x, M.y, '!');
     } },
-    'h3-watch': { dur: 3400, hide: ['me'], me: [[0, 7, 2.6, 'up'], [0.15, 6, 3], [0.2, 6, 3, 'up'], [0.45, 8.4, 3], [0.55, 8.4, 3, 'up'], [0.75, 6, 3], [0.95, 7, 2.6, 'up']], draw(k, M) {
-      const armed = k > 0.18;
+    // 경계: 오두막 앞에서 창과 횃불을 들고 지킨다. 멀리 있던 무리는 이쪽을 한 번 보더니 그냥 지나간다 (싸우지 않음, 망보기)
+    'h3-watch': { dur: 4200, hide: ['me', 'raiders'], me: [[0, 7, 2.6, 'up'], [0.12, 6, 3], [0.18, 6, 3, 'right'], [0.42, 8.2, 3], [0.5, 8.2, 3, 'right'], [0.72, 6, 3], [0.8, 6, 3, 'right'], [1, 7, 2.6, 'up']], draw(k, M) {
+      const armed = k > 0.15;
       ch(M, ME, { spear: armed, torch: armed });
-      if (k > 0.3 && k < 0.85) emo(7 * T, 1.2 * T, '!');
+      if (k > 0.2 && k < 0.5) emo(M.x, M.y, '!');
+      RAIDERS.forEach(([x, y, d], i) => {
+        const p = at(k, [[0, x, y, d], [0.3, x, y, 'left'], [0.5, x, y, 'left'], [0.95, x + 5, y - 0.6]]);
+        if (k > 0.3 && k < 0.5 && i === 1) emo(p.x, p.y, '?');
+        ch(p, THIEF, { spear: 1, spd: PACE.stroll });
+      });
     } },
     'h4-fight': { dur: 3800, hide: ['me', 'thief'], me: [[0, 5.5, 4, 'right'], [0.35, 6.2, 4, 'right'], [0.65, 6.2, 4, 'right'], [1, 5.5, 4, 'left']], draw(k, M) {
       const fight = k > 0.35 && k < 0.65, s = shake(fight);
@@ -1907,7 +1920,11 @@ window.RPG = (function () {
     field();
     when('wall1', () => wallTiles(4, 6));
     when('wall2', () => wallTiles(7, 8));
-    when('raiders', () => { [[6, 1], [7, 1.2], [8, 1]].forEach(([x, y]) => chara(x * T, y * T, { look: THIEF, dir: 'down', spear: 1 })); });
+    // h3: 멀리 언덕 위에 무기를 든 무리가 모여 있다 (내 쪽을 노려보지 않고, 저희끼리 모여 서 있음). 오른쪽에서 걸어와 모인다
+    when('raiders', () => {
+      const k = Math.min(1, (performance.now() - (born.raiders || 0)) / 2600);
+      RAIDERS.forEach(([x, y, d], i) => { const w = k < 1, p = at(k, [[0, x + 4, y], [1, x, y]]); chara(p.x, p.y, { look: THIEF, dir: w ? 'left' : d, walk: w, spd: PACE.stroll, spear: 1 }); });
+    });
     when('raided', () => bigFire(7, 5));
     when('fire', () => bigFire(8, 4));
     when('chaos', () => bigFire(1, 5));
@@ -2687,11 +2704,13 @@ window.RPG = (function () {
       const im = heroImg({ me: 1, sex: o.sex || ME.sex, style: o.style || ME.style, shirt: o.shirt || ME.shirt });
       if (!im) return false;
       if (o.weapon) {   // 무기를 든 모습: 공격 첫 칸(무기를 쥐고 선 자세). 40×34 게임 칸을 캔버스 너비에 맞춘다
-        const g = cvs.getContext('2d'), Z = cvs.width / 40; cvs.height = Math.round(Z * 34);
+        // 긴 무기(창)는 화면 칸을 넓혀(VW) 창끝까지 다 보이게, 옆을 볼 때는 창끝 쪽에 자리를 더 둔다(sh)
+        const VW = HOLD_VIEW[o.weapon] || 40, d = o.dir || 'down', sh = d === 'left' ? (VW - 40) / 2 : d === 'right' ? -(VW - 40) / 2 : 0;
+        const g = cvs.getContext('2d'), Z = cvs.width / VW; cvs.height = Math.round(cvs.width / 40 * 34);
         g.imageSmoothingEnabled = false; g.clearRect(0, 0, cvs.width, cvs.height);
         g.setTransform(Z, 0, 0, Z, 0, 0);
-        const [hm, hq] = holdPose(o.weapon, o.dir || 'down');
-        const ok = drawAttack(g, im, o.weapon, o.move ?? hm, o.q ?? hq, o.dir || 'down', 12, 14);
+        const [hm, hq] = holdPose(o.weapon, d);
+        const ok = drawAttack(g, im, o.weapon, o.move ?? hm, o.q ?? hq, d, 12 + (VW - 40) / 2 + sh, 14 + (VW - 40) * 0.6);
         g.setTransform(1, 0, 0, 1, 0, 0); return ok;
       }
       const g = cvs.getContext('2d'), Z = cvs.width / 36; cvs.height = Math.round(Z * 40);
