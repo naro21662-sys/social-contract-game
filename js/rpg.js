@@ -80,6 +80,13 @@ window.RPG = (function () {
     if (!HERO[key]) { const im = new Image(); im.onload = () => onArt && onArt(); im.src = 'assets/lpc/hero-' + key + '.png'; HERO[key] = im; }
     return HERO[key];
   }
+  // 주민·이야기 인물 그림판 (주인공과 같은 LPC 치비, 위쪽 576×576: 걷기 0~3줄, 베기 4~7줄, 다침 8줄): assets/lpc/npc-이름.png
+  const NPC = {};
+  function npcImg(lk) {
+    const k = lk.lpc; if (!k) return null;
+    if (!NPC[k]) { const im = new Image(); im.src = 'assets/lpc/npc-' + k + '.png'; NPC[k] = im; }
+    return ready(NPC[k]) ? NPC[k] : null;
+  }
   // 남녀마다 머리 모양이 다르다. 다른 성별의 머리를 고른 채 성별을 바꾸면 같은 순서의 머리로
   const HERO_STYLES = { m: ['short', 'messy', 'spiky', 'parted'], f: ['long', 'bob', 'tail', 'buns'] }, OLD_STYLES = ['short', 'bob', 'long', 'tail'];
   function heroStyle(sex, style) {
@@ -152,6 +159,9 @@ window.RPG = (function () {
     if (o.faint != null) return [Math.min(5, Math.floor(o.faint * 6)), 8];   // 쓰러짐: 넘어지는 6칸을 차례로, 마지막 칸(누운 모습)에서 멈춤
     if (o.sit) return [2, 8];
     if (o.slash != null) return [Math.min(5, Math.floor(o.slash * 6)), 4 + r];
+    if (o.kid) return [o.walk ? 1 + tick(75) % 8 : 0, r];   // 아이 그림은 걷기만 있다
+    if (o.raise) return [1, 4 + r];   // 팔(칼)을 치켜듦: 베기 첫 동작
+    if (o.bow) return [1, 8];         // 고개 숙여 빎: 다침 첫 칸(몸을 숙임)
     return [o.walk ? 1 + tick(75) % 8 : 0, r];
   }
 
@@ -269,14 +279,16 @@ window.RPG = (function () {
   // 사람 모습: 머리색(hair), 옷(shirt), 바지(pants), 장식(hat 모자, band 두건, helmet 투구, beard 수염)
   const look = (hair, shirt, more = {}) => Object.assign({ hair, shirt }, more);
   const ME = look('#6b3e22', '#3f7cac', { me: 1 });
-  const STR = look('#8a8580', '#9a8460', { beard: '#bdb6ad', pants: '#5c5346' });
-  const NB = look('#2a2328', '#5a8a3a');
-  const THIEF = look('#2a2328', '#4a3a4a', { band: '#c0392b', pants: '#2e2a36' });
-  const TAX = look('#3a2a1a', '#2f3e66', { hat: '#1d262c', belt: '#d4a017' });
-  const SOL = look('#9aa5b1', '#6b7686', { helmet: 1, pants: '#4a5260' });
-  const AGI = look('#a0522d', '#b03a2e');
+  // lpc: LPC 그림판 이름(assets/lpc/npc-이름.png). 그림이 오기 전이나 없으면 아래 색으로 작은 점그림
+  const STR = look('#8a8580', '#9a8460', { beard: '#bdb6ad', pants: '#5c5346', lpc: 'stranger' });
+  const NB = look('#2a2328', '#5a8a3a', { lpc: 'neighbor' });
+  const THIEF = look('#2a2328', '#4a3a4a', { band: '#c0392b', pants: '#2e2a36', lpc: 'thief' });
+  const TAX = look('#3a2a1a', '#2f3e66', { hat: '#1d262c', belt: '#d4a017', lpc: 'taxman' });
+  const SOL = look('#9aa5b1', '#6b7686', { helmet: 1, pants: '#4a5260', lpc: 'soldier' });
+  const AGI = look('#a0522d', '#b03a2e', { lpc: 'agitator' });
   const VILL = [['#3a2a1a', '#c0504d'], ['#d9a441', '#4f81bd'], ['#2a2328', '#9bbb59'], ['#8a5a2a', '#8064a2'], ['#5a3418', '#f79646'],
-    ['#2a2328', '#4bacc6'], ['#b0a8a0', '#7f6a5a'], ['#6b3e22', '#d4a017'], ['#3a2a1a', '#2a9d8f']].map(([h, c]) => look(h, c));
+    ['#2a2328', '#4bacc6'], ['#b0a8a0', '#7f6a5a'], ['#6b3e22', '#d4a017'], ['#3a2a1a', '#2a9d8f']].map(([h, c], i) =>
+    look(h, c, { lpc: ['mother', 'youth', 'neighbor', 'grandma', 'potter', 'fisher', 'wanderer', 'carpenter', 'herbalist'][i] }));   // 마을 사람들(무리)
 
   // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
   function chara(px, py, o) {
@@ -309,11 +321,12 @@ window.RPG = (function () {
     const frame = o.walk ? (tick(160) % 2 ? 'A' : 'B') : '0';
     const base = o.dir === 'up' ? 'up' : o.dir === 'down' || !o.dir ? 'down' : 'side';
     const kid = lk.kid ? 'k' : '';
-    if (lk.me) {   // 주인공(LPC 그림): 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게. 그림이 오기 전에는 그리지 않음
-      const lpc = heroImg(lk); if (!lpc) return;
+    const npc = !lk.me && npcImg(lk);   // 주민·이야기 인물도 LPC 그림이 왔으면 같은 방식으로
+    if (lk.me || npc) {   // LPC 그림: 64점 칸을 절반(32칸)으로. 발이 칸 아래쪽에 오게. 주인공 그림이 오기 전에는 그리지 않음
+      const lpc = lk.me ? heroImg(lk) : npc; if (!lpc) return;
       const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
-      if (!(o.slash != null && drawAttack(ctx, lpc, lk.weapon, o.move, o.slash, o.dir, px, py))) {   // 공격 중이 아니거나 무기 그림이 아직 없으면 보통 그림
-        const [f, r] = heroFrame(o);
+      if (!(lk.me && o.slash != null && drawAttack(ctx, lpc, lk.weapon, o.move, o.slash, o.dir, px, py))) {   // 공격 중이 아니거나 무기 그림이 아직 없으면 보통 그림
+        const [f, r] = heroFrame(lk.kid ? Object.assign({}, o, { kid: 1, slash: null, sit: null }) : o);
         ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
       }
       const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
@@ -321,6 +334,14 @@ window.RPG = (function () {
       if (o.spear) { R(ax(14), py - 8, 1, 21, '#8b5a2b'); R(ax(14), py - 11, 1, 3, '#e0e6ee'); }
       if (o.torch) { R(ax(14), py, 1, 8, '#6b4226'); light(() => flame(ax(13), py - 3, 1)); glow(ax(13), py, 44); }
       if (o.hurt) { R(px + 3, py - 2, 10, 2, '#f8f9fa'); if (o.dir !== 'up') P(ax(10), py - 2, '#e03131'); }
+      // 들고 있는 것들 (손 높이에 맞춤)
+      const y = py + 1;
+      if (o.bag) { R(ax(12, 4), y + 9, 4, 4, '#c9a227'); P(ax(13), y + 8, '#8b6d1e'); }
+      if (o.meat) { R(ax(11, 4), y + 8, 4, 3, '#a0522d'); P(ax(15), y + 8, '#f5f5f5'); }
+      if (o.stone) { R(px + 3, y - 9, 10, 4, '#9aa5b1'); R(px + 3, y - 6, 10, 1, '#6c7682'); }
+      if (o.club) { R(ax(14, 2), y + 1, 2, 9, '#6b4226'); }
+      if (o.paper) { R(ax(12, 3), y + 8, 3, 3, '#f3e5c0'); }
+      if (lk.cane && o.dir !== 'up') { R(ax(15), y + 5, 1, 9, '#6b4226'); R(ax(14, 2), y + 5, 2, 1, '#6b4226'); }
       return;
     }
     const img = sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
@@ -668,20 +689,20 @@ window.RPG = (function () {
   const FOLK = {
     hobbes: [
       // 주민 14명: 여성 7명(여자아이 포함)·남성 7명. 맞서 싸우는 사람과 사정하는 사람도 남녀가 고루 섞이게 했다
-      { id: 'fisher', at: [24, 4], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346' }) },          // 동쪽 부두 (남)
-      { id: 'woodcutter', at: [4, -8], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { style: 'tail', pants: '#4a3a2a' }) },   // 북쪽 벌목터 (여)
-      { id: 'grandma', at: [-11, 2], roam: 1, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1 }) },   // 서쪽 이웃 (여)
-      { id: 'child', at: [-10, 6], roam: 2, dir: 'left', look: look('#2a2328', '#f79646', { kid: 1, style: 'tail' }) },          // (여자아이)
-      { id: 'mother', at: [-11, 5], roam: 2, dir: 'right', look: look('#8a4a2a', '#c0504d', { style: 'long', skirt: '#7a3030' }) },   // (여)
-      { id: 'farmer', at: [5, 13], roam: 2, dir: 'down', look: look('#a0522d', '#9bbb59', { hat: '#d9b45a' }) },             // 남쪽 밭 (남)
-      { id: 'gatherer', at: [-5, 9], roam: 2, dir: 'left', look: look('#3a2a1a', '#d4a017', { pants: '#6b5a2a' }) },         // 열매 덤불 (남)
-      { id: 'hunter', at: [15, -1], roam: 2, dir: 'left', look: look('#7a4a2a', '#5a6a3a', { style: 'long', band: '#8b5a2b', pants: '#3a3020' }) },   // 북동쪽 숲 가 (여)
-      { id: 'wanderer', at: [12, 7], roam: 3, dir: 'down', look: look('#8a8580', '#7f6a5a', { beard: '#bdb6ad' }) },          // 길을 떠돎 (남)
-      { id: 'youth', at: [17, 9], roam: 2, dir: 'left', look: look('#d9a441', '#4f81bd') },                                   // 남동쪽 언덕 (남)
-      { id: 'smith', at: [9, -3], roam: 1, dir: 'down', look: look('#8a5a2a', '#6c7682', { style: 'bob', belt: '#5a3a20', pants: '#3a3a44' }) },   // 마을 북동쪽 (여)
-      { id: 'carpenter', at: [11, -5], roam: 2, dir: 'left', look: look('#6b3e22', '#c9a227', { beard: '#6b3e22', pants: '#5c5346' }) },          // 숲 가 (남)
-      { id: 'herbalist', at: [-12, -5], roam: 2, dir: 'right', look: look('#b0a8a0', '#2a9d8f', { pants: '#4a5a3a' }) },     // 연못가 (남)
-      { id: 'potter', at: [-2, 14], roam: 2, dir: 'up', look: look('#5a3418', '#c06a4a', { style: 'tail', skirt: '#8a4a3a' }) }   // 남쪽 들판 (여)
+      { id: 'fisher', at: [24, 4], roam: 1, dir: 'right', look: look('#3a2a1a', '#4bacc6', { pants: '#5c5346', lpc: 'fisher' }) },          // 동쪽 부두 (남)
+      { id: 'woodcutter', at: [4, -8], roam: 2, dir: 'down', look: look('#5a3418', '#a0522d', { style: 'tail', pants: '#4a3a2a', lpc: 'woodcutter' }) },   // 북쪽 벌목터 (여)
+      { id: 'grandma', at: [-11, 2], roam: 1, dir: 'down', look: look('#f1efea', '#8064a2', { bun: 1, skirt: '#5c3f7a', cane: 1, lpc: 'grandma' }) },   // 서쪽 이웃 (여)
+      { id: 'child', at: [-10, 6], roam: 2, dir: 'left', look: look('#2a2328', '#f79646', { kid: 1, style: 'tail', lpc: 'child' }) },          // (여자아이)
+      { id: 'mother', at: [-11, 5], roam: 2, dir: 'right', look: look('#8a4a2a', '#c0504d', { style: 'long', skirt: '#7a3030', lpc: 'mother' }) },   // (여)
+      { id: 'farmer', at: [5, 13], roam: 2, dir: 'down', look: look('#a0522d', '#9bbb59', { hat: '#d9b45a', lpc: 'farmer' }) },             // 남쪽 밭 (남)
+      { id: 'gatherer', at: [-5, 9], roam: 2, dir: 'left', look: look('#3a2a1a', '#d4a017', { pants: '#6b5a2a', lpc: 'gatherer' }) },         // 열매 덤불 (남)
+      { id: 'hunter', at: [15, -1], roam: 2, dir: 'left', look: look('#7a4a2a', '#5a6a3a', { style: 'long', band: '#8b5a2b', pants: '#3a3020', lpc: 'hunter' }) },   // 북동쪽 숲 가 (여)
+      { id: 'wanderer', at: [12, 7], roam: 3, dir: 'down', look: look('#8a8580', '#7f6a5a', { beard: '#bdb6ad', lpc: 'wanderer' }) },          // 길을 떠돎 (남)
+      { id: 'youth', at: [17, 9], roam: 2, dir: 'left', look: look('#d9a441', '#4f81bd', { lpc: 'youth' }) },                                   // 남동쪽 언덕 (남)
+      { id: 'smith', at: [9, -3], roam: 1, dir: 'down', look: look('#8a5a2a', '#6c7682', { style: 'bob', belt: '#5a3a20', pants: '#3a3a44', lpc: 'smith' }) },   // 마을 북동쪽 (여)
+      { id: 'carpenter', at: [11, -5], roam: 2, dir: 'left', look: look('#6b3e22', '#c9a227', { beard: '#6b3e22', pants: '#5c5346', lpc: 'carpenter' }) },          // 숲 가 (남)
+      { id: 'herbalist', at: [-12, -5], roam: 2, dir: 'right', look: look('#b0a8a0', '#2a9d8f', { pants: '#4a5a3a', lpc: 'herbalist' }) },     // 연못가 (남)
+      { id: 'potter', at: [-2, 14], roam: 2, dir: 'up', look: look('#5a3418', '#c06a4a', { style: 'tail', skirt: '#8a4a3a', lpc: 'potter' }) }   // 남쪽 들판 (여)
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
   };
   const ANIMALS = {
@@ -692,6 +713,7 @@ window.RPG = (function () {
       { kind: 'boar', at: [16, -3], roam: 2 }, { kind: 'boar', at: [-13, -3], roam: 2 }, { kind: 'boar', at: [20, 10], roam: 2 }   // 맞서는 멧돼지
     ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
   };
+  [STR, NB, THIEF, TAX, SOL, AGI].concat(VILL, ...Object.values(FOLK).map(l => l.map(v => v.look))).forEach(npcImg);   // 그림을 미리 받아 둔다
   const folk = () => (FOLK[scene.island] || []).filter(v => !v.dead);   // 쓰러진 주민은 빼고
   const allAnimals = () => ANIMALS[scene.island] || [];
   // 밤에는 동물들이 굴·숲속으로 들어가 잠든다: 지도에서 사라지고 사냥할 수 없다 (아침이면 돌아옴)
@@ -1520,7 +1542,7 @@ window.RPG = (function () {
       const munch = v.munch && now - v.munch < 1300, talking = v.until > now && !munch, hit = now - (v.hit || 0) < 400;
       if (hit && tick(60) % 2) return;   // 맞으면 깜빡
       const f = v.fight, px = v.x * T + shake(hit), py = v.y * T;
-      chara(px, py, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk, raise: (f && f.phase === 'raise') || (v.brawl === 'atk' && fx.brawl && fx.brawl.phase === 'raise'), bag: v.bag, sit: v.claim && dayPhase().night && !f });
+      chara(px, py, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk, slash: f && f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : null, raise: (f && f.phase === 'raise') || (v.brawl === 'atk' && fx.brawl && fx.brawl.phase === 'raise'), bag: v.bag, sit: v.claim && dayPhase().night && !f });
       if (munch) emo(px, py, 'berry');
       if (v.claim && !f && !v.goPath) { if (dayPhase().night) emo(px, py, 'z'); else if (Math.hypot(v.x - me.x / T, v.y - me.y / T) < 5) emo(px, py, '!'); }
       if (f) {
@@ -2264,6 +2286,8 @@ window.RPG = (function () {
       return true;
     }
     if (lk.me && heroImg(lk)) { g.drawImage(heroImg(lk), 14, 128 + 23, 36, 28, 0, 0, 72, 56); return true; }   // 주인공: 앞모습 머리·어깨
+    const ni = !lk.me && npcImg(lk);   // 주민·이야기 인물: LPC 그림의 앞모습 머리·어깨 (아이는 키가 작아 조금 아래)
+    if (ni) { g.drawImage(ni, 14, 128 + 23 + (lk.kid ? 6 : 0), 36, 28, 0, 0, 72, 56); return true; }
     if (lk === 'boar') { g.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }), 0, 0, 18, 10, 0, 8, 18 * Z * 0.9, 10 * Z * 0.9); return true; }
     const hair = lk.helmet ? '#9aa5b1' : lk.hair;
     const pal = { H: hair, h: lk.helmet ? '#d0d8e0' : shade(hair, 1.35), S: '#f2c29b', s: '#d99c74', E: '#2b1f33', C: lk.shirt, c: shade(lk.shirt), K: lk.belt || shade(lk.shirt, 0.55), P: '#3b3f5c', B: '#4a3020' };

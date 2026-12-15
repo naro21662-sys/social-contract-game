@@ -2,7 +2,7 @@
 
 자세한 표는 저장소 맨 위 `credits.html`에 있다.
 
-## 캐릭터 조각 (hero-*.png 합친 그림: CC-BY-SA 3.0)
+## 캐릭터 조각 (hero-*.png, npc-*.png 합친 그림: CC-BY-SA 3.0)
 출처: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
 
 - 몸(남) (`body/bodies/male`): bluecarrot16, JaidynReiman, Benjamin K. Smith (BenCreating), Evert, Eliza Wyatt (ElizaWy), TheraHedwig, MuffinElZangano, Durrani, Johannes Sjölund (wulax), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
@@ -28,6 +28,27 @@
 - 단검 (`weapon/sword/dagger`): bluecarrot16, Johannes Sjölund (wulax), Matthew Krohn (makrohn) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
 - 창 (`weapon/polearm/spear`): Pierre Vigier (pvigier), Johannes Sjölund (wulax), Inboxninja — CC-BY-SA 3.0
 - 몽둥이 (`weapon/blunt/club`): bluecarrot16 — OGA-BY 3.0+ / GPL 3.0 / CC-BY 4.0
+- 몸(아이) (`body/bodies/child`): bluecarrot16, Benjamin K. Smith (BenCreating), ElizaWy, MuffinElZangano, Durrani, Nila122, kheftel, Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 얼굴(아이) (`head/heads/human/child`): Stephen Challener (Redshrike), kheftel, bluecarrot16 — OGA-BY 3.0 / CC-BY 3.0 / GPL 3.0
+- 얼굴(노인 남) (`head/heads/human/male_elderly`): Benjamin K. Smith (BenCreating), Eliza Wyatt (ElizaWy), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY 3.0
+- 얼굴(노인 여) (`head/heads/human/female_elderly`): Benjamin K. Smith (BenCreating), Eliza Wyatt (ElizaWy), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY 3.0
+- 얼굴(마른 남) (`head/heads/human/male_gaunt`): Stephen Challener (Redshrike), bluecarrot16 — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 긴 머리(주민) (`hair/long`): JaidynReiman, Manuel Riecke (MrBeast) — CC-BY-SA 3.0 / GPL 3.0
+- 물결 머리(아이) (`hair/wavy/child`): Nila122 — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 2.0 / GPL 3.0
+- 뒤로 묶은 머리 (`hair/ponytail`): JaidynReiman, Manuel Riecke (MrBeast) — CC-BY-SA 3.0 / GPL 3.0
+- 수염(덥수룩) (`beards/beard/winter`): bluecarrot16 — CC0
+- 수염(중간) (`beards/beard/medium`): ElizaWy — OGA-BY 3.0
+- 수염(기본) (`beards/beard/basic`): JaidynReiman, Carlo Enrico Victoria (Nemisys) — CC-BY-SA 3.0 / GPL 3.0
+- 콧수염 (`beards/mustache/basic`): JaidynReiman, Carlo Enrico Victoria (Nemisys) — CC-BY-SA 3.0 / GPL 3.0
+- 두건 (`hat/cloth/bandana`): Matthew Krohn (makrohn), JaidynReiman, Marcel van de Steeg (MadMarcel), JaidynReiman — OGA-BY 3.0 / CC-BY-SA 3.0
+- 가죽 모자 (`hat/cloth/leather_cap`): Johannes Sjölund (wulax), Matthew Krohn (Makrohn), JaidynReiman — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 후드 (`hat/cloth/hood`): Johannes Sjölund (wulax), JaidynReiman — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 투구(병사) (`hat/helmet/kettle`): Johannes Sjölund (wulax), JaidynReiman, Napsio (Vitruvian Studio) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 가죽 갑옷 (`torso/armour/leather`): Johannes Sjölund (wulax), bluecarrot16, JaidynReiman — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 긴팔 셔츠 (`torso/clothes/longsleeve/longsleeve/male`): JaidynReiman, Johannes Sjölund (wulax) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 민소매 셔츠 (`torso/clothes/sleeveless/sleeveless/male`): bluecarrot16, Matthew Krohn (makrohn), JaidynReiman, Marcel van de Steeg (MadMarcel), Nila122, Johannes Sjölund (wulax), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 아이 셔츠 (`torso/clothes/shirt/child`): Nila122 — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+- 아이 치마 (`legs/skirts/child`): Nila122 — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
 
 ## 땅·나무·덤불·꽃·바위 (terrain.png, trees.png, plants.png, flowers.png, rocks.png)
 출처: https://github.com/ElizaWy/LPC (Terrain, 여름)
