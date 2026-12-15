@@ -390,7 +390,7 @@ p { margin: 0; }
   border-radius: 6px; padding: 3px 10px;
 }
 .rpg-box .card-stage { font-size: .75rem; border-radius: 6px; padding: 3px 8px; background: #e8f3ff; border: 2px solid #26233a; }
-.rpg-box .card-text { font-size: 1.05rem; font-weight: 400; line-height: 1.75; min-height: 3.5em; margin-top: 4px; cursor: pointer; }
+.rpg-box .card-text { white-space: pre-line; font-size: 1.05rem; font-weight: 400; line-height: 1.75; min-height: 3.5em; margin-top: 4px; cursor: pointer; }
 .rpg-menu { border-top: 2px dashed #c9d3e0; padding-top: 10px; gap: 4px; }
 /* 말하는 사람 얼굴 그림(초상화): 글 왼쪽에, 도트가 번지지 않게 */
 .rpg-box .card-face { position: absolute; left: 16px; top: 20px; width: 72px; height: 56px; image-rendering: pixelated;
@@ -678,9 +678,10 @@ body.on-night { background: #141a33; }
 @keyframes banner-in { 0% { opacity: 0; transform: translate(-50%, -40%); } 12%, 78% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; } }
 /* 도장 찍힘: 빨간 도장이 쾅 */
 .stamp-pop {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: min(460px, 92%);
-  padding: 18px 20px 14px; border-radius: 14px; background: #fffdf5; border: 4px solid #26233a; box-shadow: 0 6px 0 #0b0f22, 0 0 0 100vmax rgba(120, 0, 0, .28);
-  text-align: center; font: 1rem/1.55 'Galmuri11', sans-serif; color: #26233a; cursor: pointer; animation: stamp-shake .4s .25s;
+  pointer-events: none;   /* 도장이 떠 있어도 계속 걷고 싸울 수 있게: 터치가 지도로 그대로 간다 */
+  position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: min(460px, 92%);
+  padding: 18px 20px 14px; border-radius: 14px; background: #fffdf5; border: 4px solid #26233a; box-shadow: 0 6px 0 #0b0f22, 0 0 0 100vmax rgba(120, 0, 0, .12);
+  text-align: center; font: 1rem/1.55 'Galmuri11', sans-serif; color: #26233a; animation: stamp-shake .4s .25s;
 }
 .stamp-pop.hidden { display: none; }
 .stamp-pop .stamp-word {

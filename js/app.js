@@ -61,32 +61,32 @@
     const cur = WP.list.find(w => w.id === me.weapon);
     $('me-weapon-note').innerHTML = `<b>${esc(cur.name)}</b>: ${esc(cur.desc)}<br>${esc(WP.note)}`;
   }
-  // 미리보기: 내 캐릭터가 받침대 위에서 3D처럼 빙글 돈다 (돌아가는 동안 폭이 좁아졌다 넓어지며 앞 → 옆 → 뒤 → 옆 그림으로 바뀜)
-  // 손가락·마우스로 좌우로 끌면 직접 돌릴 수 있고, 놓으면 다시 천천히 돈다
-  const meSpinState = { a: 0, v: 1.6, drag: null, raf: 0, last: 0, frames: {} };
+  // 미리보기: 내 캐릭터가 받침대 위에서 아래 → 왼쪽 → 위 → 오른쪽을 차례로 바라본다 (방향마다 1.3초, 바뀔 때 살짝 뛴다)
+  // 누르면 다음 방향으로, 좌우로 밀면 그쪽으로 돌린다. 직접 돌리면 3초 동안은 그 방향에 멈춰 있다
+  const meSpinState = { k: 0, at: 0, hold: 0, raf: 0, frames: {}, drag: null };
+  const ME_DIRS = ['down', 'left', 'up', 'right'], ME_TURN = 1300;
   function meFrames() {
-    ['down', 'right', 'up', 'left'].forEach(d => {   // 그림이 아직 안 왔으면 그 방향은 그대로 두고, 도착하면(onArt) 다시 만든다
+    ME_DIRS.forEach(d => {   // 그림이 아직 안 왔으면 그 방향은 그대로 두고, 도착하면(onArt) 다시 만든다
       const c = document.createElement('canvas'); c.width = 400;   // 40게임 칸 × 10배 (예전 모습과 같은 크기, 무기까지 보이게)
       if (window.RPG.preview(c, Object.assign({}, me, { dir: d }))) meSpinState.frames[d] = c;
     });
   }
+  function turnMe(step) { const S = meSpinState, now = performance.now(); S.k = (S.k + step + 4) % 4; S.at = now; S.hold = now + 3000; }
   function spinMe() {
     meFrames();
     const S = meSpinState, cvs = $('me-preview'), g = cvs.getContext('2d');
     cvs.width = 400; cvs.height = 300;
-    cancelAnimationFrame(S.raf); S.last = 0;
-    const order = ['down', 'right', 'up', 'left'];
+    cancelAnimationFrame(S.raf);
     const step = now => {
       if ($('screen-me').classList.contains('hidden')) return;
-      const dt = S.last ? Math.min(0.05, (now - S.last) / 1000) : 0; S.last = now;
-      if (!S.drag) { S.v += (1.6 - S.v) * Math.min(1, dt * 2); S.a += S.v * dt; }   // 놓으면 원래 속도로 돌아옴
-      const q = ((S.a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), k = Math.round(q / (Math.PI / 2)) % 4;
-      const sx = 0.5 + 0.5 * Math.abs(Math.cos(q * 2)) ** 0.6;   // 정면·옆·뒤에서 가장 넓고, 그 사이(45°)에서 반쯤 좁아진다
-      const img = S.frames[order[k]], bob = Math.sin(now / 260) * 2;
+      if (!S.at) S.at = now;
+      if (now > S.hold && now - S.at > ME_TURN) { S.k = (S.k + 1) % 4; S.at = now; }
+      const img = S.frames[ME_DIRS[S.k]], t = (now - S.at) / 1000;
+      const hop = t < 0.22 ? Math.sin(t / 0.22 * Math.PI) * 10 : 0, bob = Math.sin(now / 260) * 2;
       g.clearRect(0, 0, cvs.width, cvs.height); g.imageSmoothingEnabled = false;
       if (!img) { S.raf = requestAnimationFrame(step); return; }   // 그림이 오는 중
-      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(200, 232, 44 * (0.75 + 0.25 * sx), 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
-      g.save(); g.translate(200, 0); g.scale(sx, 1); g.drawImage(img, -img.width / 2, 300 - 34 - img.height + 4 + bob); g.restore();
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(200, 232, 44 - hop, 9, 0, 0, Math.PI * 2); g.fill();   // 그림자
+      g.drawImage(img, 200 - img.width / 2, 300 - 34 - img.height + 4 + bob - hop);
       S.raf = requestAnimationFrame(step);
     };
     S.raf = requestAnimationFrame(step);
@@ -94,14 +94,13 @@
   {
     const S = meSpinState, st = $('me-preview');
     st.style.touchAction = 'pan-y';
-    st.addEventListener('pointerdown', e => { S.drag = { x: e.clientX, t: performance.now() }; st.setPointerCapture(e.pointerId); });
-    st.addEventListener('pointermove', e => {
+    st.addEventListener('pointerdown', e => { S.drag = { x: e.clientX }; });
+    const up = e => {
       if (!S.drag) return;
-      const now = performance.now(), dx = e.clientX - S.drag.x;
-      S.a += dx * 0.03; S.v = dx * 0.03 / Math.max(0.016, (now - S.drag.t) / 1000); S.drag = { x: e.clientX, t: now };
-    });
-    const up = () => { S.drag = null; S.v = Math.max(-12, Math.min(12, S.v)); };
-    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+      const dx = e.clientX - S.drag.x; S.drag = null;
+      turnMe(dx < -25 ? -1 : 1);   // 왼쪽으로 밀면 반대로, 누르거나 오른쪽으로 밀면 다음 방향
+    };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', () => { S.drag = null; });
   }
   function showMe(then) {
     meThen = then;
@@ -322,6 +321,7 @@
   let typer = null, typing = false;
   function typeText(el, text) {
     clearInterval(typer);
+    text = String(text).replace(/([.?!…]) +(["“])/g, '$1\n$2');   // 설명 뒤의 "대사"는 다음 줄에서 시작 (읽기 쉽게)
     let i = 0;
     el.textContent = ''; typing = true;
     typer = setInterval(() => { i += 1; el.textContent = text.slice(0, i); if (i % 3 === 1 && text[i - 1] !== ' ') window.Sound.play('type'); if (i >= text.length) { clearInterval(typer); typing = false; } }, 30);
@@ -537,7 +537,7 @@
     return `<span class="ms-goal">${M.goal}</span><span class="ms-head">${M.title.replace('{n}', m.day)}${m.done ? ' 🎉' : ''}</span>${items}`
       + (F.pouch ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
-  // 도장 찍기: 처음 겪었을 때만, 지도 가운데에 쾅 (누르면 닫힘)
+  // 도장 찍기: 처음 겪었을 때만, 지도 위쪽에 쾅 (저절로 닫히고, 떠 있는 동안에도 계속 움직일 수 있음)
   let stampQ = [], stampOn = false;
   function stampOf(key) {
     const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
@@ -556,8 +556,8 @@
     el.innerHTML = `<span class="stamp-head">📜 ${M.title}</span><span class="stamp-word">${M[key].word}</span><br>${M[key].why}<span class="stamp-n">${n === 5 ? M.all : `도장 ${n} / 5`}</span>`;
     el.classList.remove('hidden');
     window.Sound.play('stamp');
-    const close = () => { clearTimeout(el._t); el.classList.add('hidden'); el.onclick = null; setTimeout(nextStamp, 300); };
-    el.onclick = close; el._t = setTimeout(close, 4200);
+    const close = () => { clearTimeout(el._t); el.classList.add('hidden'); setTimeout(nextStamp, 300); };
+    el._t = setTimeout(close, 3600);   // 누를 필요 없이 저절로 닫힌다 (그동안에도 계속 움직일 수 있음)
   }
   // 🌗 낮·밤이 바뀌면 지도 가운데에 크게 알림
   window.RPG.onClock(ev => {
@@ -750,7 +750,7 @@
       $('card-text').onclick();
     }
   });
-  // X 키(ㅌ)로도 '계속': 원전 카드 알림 → 생각 잇기 끝 버튼 → 도장 알림 → 대화 넘기기 순서로, 보이는 것 하나만 누른다
+  // X 키(ㅌ)로도 '계속': 원전 카드 알림 → 생각 잇기 끝 버튼 → 대화 넘기기 순서로 (도장 알림은 저절로 사라지고, X는 그대로 공격), 보이는 것 하나만 누른다
   document.addEventListener('keydown', e => {
     const xKey = e.code === 'KeyX' || ['x', 'X', 'ㅌ'].includes(e.key);
     if (!xKey || e.repeat || (e.target.closest && e.target.closest('input, textarea, select'))) return;
@@ -758,7 +758,6 @@
     let act = null;
     if (vis('quote-pop')) act = () => $('btn-quote-ok').click();
     else if (vis('chain')) { if (vis('btn-chain')) act = () => $('btn-chain').click(); else return; }
-    else if (vis('stamp-pop')) act = () => $('stamp-pop').click();
     else if (vis('btn-next') && !$('screen-card').classList.contains('hidden')) act = () => $('card-text').onclick();
     if (act) { e.preventDefault(); e.stopImmediatePropagation(); act(); }
   }, true);
