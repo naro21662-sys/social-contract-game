@@ -107,6 +107,8 @@ window.RPG = (function () {
   ];
   const COMBO_GAP = 700;   // 칼질이 끝나고 이 시간(ms) 안에 다시 누르면 다음 동작
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
+  // 주민·습격자의 칼: 몸 없이 칼만 있는 그림판 (동작 m마다 y = m*1024 뒤층, +512 앞층)
+  const SWORD = new Image(); SWORD.src = 'assets/lpc/sword.png';
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
     if (o.sit) return [2, 8];
@@ -717,7 +719,16 @@ window.RPG = (function () {
   }
   // 칼 그리기. pose: 0~1 = 베는 중(진행), 'raise' = 머리 위로 치켜듦, 그 밖 = 앞으로 낮게 들고 있음
   // 몸 가운데를 축으로, 바라보는 쪽 기준 뒤 위(-110°)에서 앞 아래(+80°)까지 반원을 그리며 벤다
-  function swordAt(px, py, dir, pose) {
+  function swordAt(px, py, dir, pose, seed) {
+    if (typeof pose === 'number' && SWORD.complete && SWORD.naturalWidth) {   // 베는 중: LPC 장검 그림(주인공과 같은 칼·칼바람). 동작은 seed로 골라 섞는다
+      const m = Math.abs(Math.floor(seed || 0)) % HERO_MOVES.length, M = HERO_MOVES[m];
+      const f = Math.min(M.n - 1, Math.floor(pose / (1 - M.hold) * M.n)), r = HERO_ROW[dir] ?? 2, sy = m * 1024 + r * 128;
+      // 주민은 주인공보다 작아서 0.8배로, 발끝(칸의 3/4 높이)을 맞춰 그린다
+      const S = 51, dx = Math.round(px + 8 - S / 2), dy = Math.round(py + 16 - S * 0.75);
+      add(py + 14, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, dx, dy, S, S));         // 몸 뒤로 가는 칼
+      add(py + 16, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, dx, dy, S, S));   // 몸 앞으로 오는 칼
+      return;
+    }
     const [ux, uy] = DIRS[dir], a0 = Math.atan2(uy, ux), flip = dir === 'left' || dir === 'down' ? -1 : 1, deg = Math.PI / 180;
     // 옆으로 볼 때: 머리 위에서 앞 아래로 내리친다. 위·아래로 볼 때: 몸 앞쪽에서 좌우로 가로질러 벤다(얼굴·발을 지나지 않게)
     const vert = !!uy;
@@ -1276,7 +1287,7 @@ window.RPG = (function () {
     const b = fx.brawl, now = performance.now();
     if (b && mode === 'explore') {
       const a = b.a, q = b.phase === 'stab' ? Math.min(1, (now - b.t) / STAB_LEN) : 0;
-      swordAt(a.x * T, a.y * T, a.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold');
+      swordAt(a.x * T, a.y * T, a.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold', b.t / 97);
       if (b.phase === 'raise') emo(a.x * T, a.y * T, '!');
       emo(b.v.x * T, b.v.y * T, '!');
       edgeArrow(b.v.x * T + 8, b.v.y * T + 8, '#ff922b');
@@ -1362,7 +1373,7 @@ window.RPG = (function () {
       const blink = (r.phase === 'warn' && !(tick(200) % 2)) || (now - (r.hit || 0) < 400 && tick(60) % 2);
       if (!blink) {   // 경고 중에는 깜빡이며 멀리서 노려본다
         chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
-        if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab);
+        if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab, r.t / 97);
         else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
       if (r.phase === 'warn' || r.phase === 'raise') emo(r.x, r.y, '!');
@@ -1473,7 +1484,7 @@ window.RPG = (function () {
       if (v.claim && !f && !v.goPath) { if (dayPhase().night) emo(px, py, 'z'); else if (Math.hypot(v.x - me.x / T, v.y - me.y / T) < 5) emo(px, py, '!'); }
       if (f) {
         const q = f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : 0;
-        swordAt(px, py, v.dir, f.phase === 'stab' ? q : f.phase === 'raise' ? 'raise' : 'hold');
+        swordAt(px, py, v.dir, f.phase === 'stab' ? q : f.phase === 'raise' ? 'raise' : 'hold', f.t / 97);
         const max = folkSpec(v).hp || 1;   // 머리 위 체력 칸
         add(9998, () => { for (let i = 0; i < max; i++) R(px + 8 - max * 2 + i * 4, py - 4, 3, 2, i < v.hp ? '#e03131' : '#5c5346'); });
         if (f.phase === 'raise' || f.phase === 'warn') emo(px, py, '!');
@@ -2458,7 +2469,7 @@ window.RPG = (function () {
     },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: animals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();
