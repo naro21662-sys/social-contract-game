@@ -98,7 +98,14 @@ window.RPG = (function () {
     HERO_STYLES[sex].forEach(st => Object.values(SHIRT_NAME).forEach(c => loadHero(sex + '-' + st + '-' + c)));
   }
   // 주인공 그림판: 64점 칸. 걷기 0~3줄(위·왼쪽·아래·오른쪽, 9칸: 0은 서 있기), 베기 4~7줄(6칸), 다침 8줄(6칸)
-  // 그 아래(y 576부터): 장검 베기 128점 칸 6칸 × 4줄 (칼과 칼바람이 그려져 있음)
+  // 그 아래: 장검 동작 3가지, 128점 칸 × 4줄(칼과 칼바람이 그려져 있음). ⚔️를 연달아 누르면 차례로 나온다
+  // n = 칸 수, len = 걸리는 시간(ms), hit = 칼이 닿는 순간(ms), hold = 끝 칸에 멈춰 있는 비율
+  const HERO_MOVES = [
+    { y: 576, n: 6, len: 460, hit: 210, hold: 0.15 },    // 1. 베기: 뒤에서 앞으로 크게
+    { y: 1088, n: 3, len: 400, hit: 190, hold: 0.4 },    // 2. 내려찍기: 위에서 아래로 짧고 세게
+    { y: 1600, n: 8, len: 640, hit: 240, hold: 0.1 },    // 3. 왕복 베기: 베고 다시 되돌려 벤다
+  ];
+  const COMBO_GAP = 700;   // 칼질이 끝나고 이 시간(ms) 안에 다시 누르면 다음 동작
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
@@ -265,8 +272,9 @@ window.RPG = (function () {
       const lpc = heroImg(lk); if (!lpc) return;
       const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.25; R(px + 2, py + 14, 12, 2, '#000'); ctx.globalAlpha = ga;
       if (o.slash != null && lpc.height > 576) {   // 장검 베기: 128점 칸을 64칸으로 (몸은 같은 자리)
-        const f = Math.min(5, Math.floor(o.slash * 6)), r = HERO_ROW[o.dir] ?? 2;
-        ctx.drawImage(lpc, f * 128, 576 + r * 128, 128, 128, px - 24, py - 32, 64, 64);
+        const M = lpc.height > 1088 ? HERO_MOVES[o.move || 0] : HERO_MOVES[0], r = HERO_ROW[o.dir] ?? 2;
+        const f = Math.min(M.n - 1, Math.floor(o.slash / (1 - M.hold) * M.n));
+        ctx.drawImage(lpc, f * 128, M.y + r * 128, 128, 128, px - 24, py - 32, 64, 64);
       } else {
         const [f, r] = heroFrame(o);
         ctx.drawImage(lpc, f * 64, r * 64, 64, 64, px - 8, py - 16 + (o.sit ? 2 : 0), 32, 32);
@@ -746,15 +754,19 @@ window.RPG = (function () {
   function fight() {
     if (!canMove() || !fightData() || fx.swing) return false;
     me.path = []; me.autoTalk = null;
-    fx.swing = performance.now();
+    const t0 = performance.now();
+    fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % HERO_MOVES.length : 0;
+    const M = HERO_MOVES[fx.move];
+    fx.swing = t0; fx.swingLen = M.len;
     if (window.Sound) window.Sound.play('swish');
-        // 맞았는지는 칼이 닿는 순간(0.13초)에, 그때 내 앞 부채꼴 안에 있는지로 판단한다
+    if (fx.move === 2) setTimeout(() => { if (fx.swing === t0 && window.Sound) window.Sound.play('swish'); }, M.len * 0.5);   // 되돌려 벨 때 한 번 더 휙
+    // 맞았는지는 칼이 닿는 순간(동작마다 0.19~0.24초)에, 그때 내 앞 부채꼴 안에 있는지로 판단한다
     setTimeout(() => {
       if (!fx.swing) return;
       const h = swingHit();
       if (h && h.raider) repel(h.raider); else if (h && h.home) repelHome(h.home); else if (h) hitDone(h.v); else gatherFront();
-    }, STAB_HIT);
-    setTimeout(() => { fx.swing = 0; }, STAB_LEN);
+    }, M.hit);
+    setTimeout(() => { if (fx.swing === t0) { fx.swing = 0; fx.swingEnd = performance.now(); } }, M.len);
     return true;
   }
   function hitDone(v) {
@@ -1903,11 +1915,11 @@ window.RPG = (function () {
     const now = performance.now();
     if (fx.meHit && now - fx.meHit < 450 && tick(60) % 2) return;   // 습격당하면 깜빡
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
-    const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / STAB_LEN) : 0, [ux, uy] = DIRS[me.dir];
+    const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / (fx.swingLen || STAB_LEN)) : 0, [ux, uy] = DIRS[me.dir];
     const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
     const crouch = !!(fx.busy && canMove()) || !!fx.sleep;   // 따기·마시기·잠: 쪼그려 앉음
     if (fx.sleep) emo(px, py, 'z');
-    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null,
+    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
   // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
