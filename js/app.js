@@ -463,6 +463,7 @@
     }
     else if (e.kind === 'homeRepel') { who = '나'; text = e.visitor && F.home.visitor ? F.home.visitor.repel : F.home.repel; }
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
+    else if (e.kind === 'kill') { who = '☠️ ' + e.name; hearts = e.fought ? (F.kill.gain || 0) : 0; text = josa((e.fought ? F.kill.fought : F.kill.text).replace(/\{name\}/g, e.name)); }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
     else if (e.kind === 'thirst') { hearts = -F.thirst.loss; who = '나'; text = F.thirst.text; }
@@ -482,6 +483,7 @@
     else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
     else if (e.kind === 'hunger' || e.kind === 'thirst') L.hunger += 1;
     else if (e.kind === 'death') L.dead += 1;
+    else if (e.kind === 'kill') L.killed += 1;
     // 🧺 먹을 것을 구하면 주머니에도 하나 모아 둔다
     let full = false;
     if (F.pouch && ok && (e.kind === 'hunt' || e.kind === 'gather')) { if (L.pouch < F.pouch.max) L.pouch += 1; else full = true; }
@@ -489,7 +491,7 @@
     save(); renderGauge();
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
     const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
-      counter: 'nasty', strike: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', death: 'short' };
+      counter: 'nasty', strike: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', kill: 'brute', death: 'short' };
     const MS = F.misery && F.misery.short, why = e.kind === 'death' && MS && MS.death ? josa(MS.death.replace('{name}', e.name)) + ' ' : '';
     if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind], why), 2600);
     if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && MS) setTimeout(() => stampOf('short', (MS.low || '') + ' '), 2600);
@@ -501,7 +503,7 @@
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
     if (ok) missionStep(mk);
-    const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null }[e.kind];
+    const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     return { ok, d: -r.hearts * 10 };
   });
@@ -512,7 +514,7 @@
   }
   function natlog() {
     const L = state.natlog || (state.natlog = {});
-    ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead', 'pouch'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
+    ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead', 'pouch', 'killed'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
     if (!L.mission) L.mission = { day: 1, got: {}, done: false, cleared: 0 };
     if (!L.stamps) L.stamps = {};
     return L;
@@ -861,7 +863,7 @@
       window.RPG.faint(); cardEl.classList.add('hidden'); $('btn-next').classList.add('hidden');
       $('screen-card').classList.add('fainted');
       setTimeout(() => window.Sound.play('hurt'), 80);
-      setTimeout(() => overPanel(true), 1500);
+      setTimeout(() => overPanel(true), 2300);
       return;
     }
     window.RPG.stop();
@@ -871,7 +873,7 @@
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;
-    $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? `${data.stake.name}(♥)을 모두 잃었어요` : `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? (data.stake.overTitle || `${data.stake.name}(♥)을 모두 잃었어요`) : `${data.gauge.name} 게이지가 100이 되었어요`;
     $('over-text').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
     $('btn-retry').classList.toggle('hidden', !state.snap);
     setTimeout(() => window.Sound.play('over'), 120);
@@ -916,7 +918,7 @@
     $('end-log-panel').classList.toggle('hidden', !LG);
     if (LG) {
       const L = natlog(), M = window.FIGHT[state.islandId].misery;
-      const row = k => `<div class="log-item"><span class="log-ico">${LG.items[k][0]}</span><span class="log-name">${LG.items[k][1]}</span><b class="log-n">${L[k]}${k === 'dead' ? '명' : '번'}</b></div>`;
+      const row = k => `<div class="log-item"><span class="log-ico">${LG.items[k][0]}</span><span class="log-name">${LG.items[k][1]}</span><b class="log-n">${L[k] || 0}${k === 'dead' || k === 'killed' ? '명' : '번'}</b></div>`;
       // 📜 다섯 도장과 원전 문장 (data/quotes.js 의 hobbes-1 보충 문장)
       const q = window.QUOTES['hobbes-1'];
       const stamps = M ? `<p><b>📜 ${M.title}: 도장 ${Object.keys(L.stamps).length} / 5</b></p><div class="end-stamps">${['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${L.stamps[k] ? 'got' : ''}">${M[k].word}</span>`).join('')}</div>`

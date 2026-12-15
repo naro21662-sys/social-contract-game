@@ -448,10 +448,17 @@ window.RPG = (function () {
     'ggggpggggg',
     'ggggpggggg',
     'TgggpggggT'];
-  // 이웃 오두막 (왼쪽 위 칸, 지붕 색)
-  const HOUSES = { hobbes: [{ x: -14, y: 0, roof: 'grey' }, { x: -14, y: 6, roof: 'grey' }, { x: -9, y: 7, roof: 'red' }] };
+  // 섬 넓히기: 마을(이야기 무대)은 그대로 두고, 마을 밖의 모든 것을 섬 가운데(4.5, 3.5)에서 GROW배 멀리 둔다.
+  // 넓은 땅에 사람들이 뿔뿔이 흩어져 산다 (자연상태: 서로 모여 사는 '사회'가 아님)
+  const GROW = 1.6, GC = [4.5, 3.5];
+  const gx = x => Math.round(GC[0] + (x - GC[0]) * GROW), gy = y => Math.round(GC[1] + (y - GC[1]) * GROW);
+  const gp = ([x, y]) => [gx(x), gy(y)];
+  // 이웃 오두막 (왼쪽 위 칸, 지붕 색): 셋이 한 무리로 서쪽 멀리 (서로의 자리 관계는 그대로 옮김)
+  const WEST = gx(-13) + 13;
+  const HOUSES = { hobbes: [{ x: -14 + WEST, y: 0, roof: 'grey' }, { x: -14 + WEST, y: 6, roof: 'grey' }, { x: -9 + WEST, y: 7, roof: 'red' }] };
   function makeIsland() {
-    const x0 = -20, y0 = -14, cols = 50, rows = 36, cx = 4.5, cy = 3.5, rx = 22, ry = 15;
+    const cx = 4.5, cy = 3.5, rx = 22 * GROW, ry = 15 * GROW;
+    const x0 = Math.floor(cx - rx - 4), y0 = Math.floor(cy - ry - 4), cols = Math.ceil(2 * rx + 9), rows = Math.ceil(2 * ry + 9);
     const g = [];
     for (let j = 0; j < rows; j++) {
       const row = [];
@@ -459,35 +466,45 @@ window.RPG = (function () {
         const x = x0 + i, y = y0 + j, a = Math.atan2(y - cy, x - cx);
         const wob = 1 + 0.06 * Math.sin(a * 3 + 1.3) + 0.04 * Math.sin(a * 5 + 0.4);
         const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2) / wob;
-        row.push(d > 1 ? 'w' : d > 0.9 ? 's' : 'g');
+        row.push(d > 1 ? 'w' : d > 0.94 ? 's' : 'g');
       }
       g.push(row);
     }
     const put = (x, y, ch, only) => { const r = g[y - y0]; if (r && r[x - x0] !== undefined && (!only || only.includes(r[x - x0]))) r[x - x0] = ch; };
-    const blob = (cx2, cy2, rx2, ry2, ch, only = 'g') => {
+    const get = (x, y) => (g[y - y0] || [])[x - x0];
+    const blob = (cx2, cy2, rx2, ry2, ch, only = 'g') => {   // 자리는 멀리, 크기는 조금(√GROW배) 크게
+      cx2 = GC[0] + (cx2 - GC[0]) * GROW; cy2 = GC[1] + (cy2 - GC[1]) * GROW; rx2 *= Math.sqrt(GROW); ry2 *= Math.sqrt(GROW);
       for (let y = Math.floor(cy2 - ry2); y <= Math.ceil(cy2 + ry2); y++) for (let x = Math.floor(cx2 - rx2); x <= Math.ceil(cx2 + rx2); x++)
         if (((x - cx2) / rx2) ** 2 + ((y - cy2) / ry2) ** 2 <= 1) put(x, y, ch, only);
     };
-    const line = (xa, ya, xb, yb, ch, only = 'gTos') => {   // 가로·세로 길
+    const pts = (list, ch, only) => list.forEach(q => { const [x, y] = gp(q); put(x, y, ch, only); });
+    const line = (xa, ya, xb, yb, ch, only = 'gTos') => {   // 가로·세로 길 (좌표는 이미 옮긴 값)
       for (let x = Math.min(xa, xb); x <= Math.max(xa, xb); x++) for (let y = Math.min(ya, yb); y <= Math.max(ya, yb); y++) put(x, y, ch, only);
     };
     // 북쪽 큰 숲 (가운데에 벌목터 빈터), 동서 숲 조각
     blob(4.5, -8.5, 14, 3.6, 'T'); blob(-12, -6, 4, 2.6, 'T'); blob(20, -5, 4, 3, 'T');
     blob(4.5, -7.5, 3, 1.8, 'g', 'T');                       // 벌목터
     blob(21, 13, 2.5, 2, 'T'); blob(-13, 13, 2.2, 1.6, 'T'); blob(16, 1.5, 1.5, 1.2, 'T');
-    [[-6, 0], [13, 8], [-3, 13], [11, -2], [-4, -3], [18, 9], [0, 16], [9, 16]].forEach(([x, y]) => put(x, y, 'T', 'g'));
+    blob(-17, -1, 2, 1.5, 'T'); blob(24, 0, 1.8, 2, 'T'); blob(10, 17, 2.4, 1.2, 'T'); blob(-6, 17, 2, 1.2, 'T');   // 넓어진 땅을 채우는 숲 조각
+    pts([[-6, 0], [13, 8], [-3, 13], [11, -2], [-4, -3], [18, 9], [0, 16], [9, 16]], 'T', 'g');
     // 북서쪽 연못, 바위, 꽃밭
     blob(-6, -2.5, 2.6, 1.8, 'w');
-    [[13, -3], [14, -2], [-2, -6], [19, 2], [-16, 3], [2, 12], [15, 15], [-9, 15], [22, 6]].forEach(([x, y]) => put(x, y, 'r', 'g'));
+    pts([[13, -3], [14, -2], [-2, -6], [19, 2], [-16, 3], [2, 12], [15, 15], [-9, 15], [22, 6]], 'r', 'g');
     blob(12, 11, 1.6, 0.8, 'o'); blob(-10, 10, 1.2, 0.8, 'o'); blob(17, -2, 1, 0.8, 'o'); blob(-2, 9, 1, 0.6, 'o');
     // 남쪽 밭 (걸어 다닐 수 있음)
     blob(1, 12, 2.6, 1.2, 'c'); blob(8, 12.5, 2.6, 1.2, 'c'); blob(4.5, 15, 2.2, 0.9, 'c');
     // 열매 덤불 (칼로 베면 열매를 딴다)
-    [[-4, 10], [-6, 12], [-16, 10], [14, 12], [17, 6], [-11, -8], [10, -11], [-3, -10], [21, 9]].forEach(([x, y]) => put(x, y, 'b', 'gT'));
-    // 길: 마을에서 네 방향으로
-    line(5, -1, 5, -6, 'p'); line(4, 8, 4, 16, 'p', 'gTosc'); line(-1, 4, -13, 4, 'p'); line(-13, 3, -13, 3, 'p'); line(-13, 5, -13, 5, 'p'); line(-8, 5, -8, 6, 'p'); line(10, 4, 22, 4, 'p');
+    pts([[-4, 10], [-6, 12], [-16, 10], [14, 12], [17, 6], [-11, -8], [10, -11], [-3, -10], [21, 9], [-14, -2], [12, 15], [24, 7], [-8, 16]], 'b', 'gT');
+    // 빈 들판에 흩어진 나무·바위 (몇 칸에 하나 꼴, 마을 둘레 6칸 안은 비움)
+    for (let y = y0; y < y0 + rows; y++) for (let x = x0; x < x0 + cols; x++) {
+      const h = ((x * 73856093) ^ (y * 19349663)) >>> 0, far = Math.hypot((x - cx) / 1.3, y - cy) > 9;
+      if (far && get(x, y) === 'g') { if (h % 37 === 0) put(x, y, 'T'); else if (h % 97 === 0) put(x, y, 'r'); }
+    }
+    // 길: 마을에서 네 방향으로 (마을 쪽 끝은 그대로, 바깥 끝만 멀리)
+    line(5, -1, 5, gy(-6), 'p'); line(4, 8, 4, gy(16), 'p', 'gTosc'); line(-1, 4, -13 + WEST, 4, 'p');
+    line(-13 + WEST, 3, -13 + WEST, 3, 'p'); line(-13 + WEST, 5, -13 + WEST, 5, 'p'); line(-8 + WEST, 5, -8 + WEST, 6, 'p'); line(10, 4, gx(22), 4, 'p');
     // 동쪽 바닷가 부두 (바다로 나간 나무다리, 끝에서 낚시)
-    line(23, 4, 26, 4, 's', 'gs'); line(27, 4, 29, 4, 'k', 'ws');
+    line(gx(22), 4, gx(29), 4, 's', 'gs'); line(gx(27) + 1, 4, gx(29) + 3, 4, 'k', 'ws');
     // 마을
     VILLAGE.forEach((r, y) => [...r].forEach((ch, x) => put(x, y, ch)));
     return { x0, y0, rows: g.map(r => r.join('')) };
@@ -782,15 +799,15 @@ window.RPG = (function () {
       { id: 'carpenter', at: [11, -5], roam: 2, dir: 'left', look: look('#6b3e22', '#c9a227', { beard: '#6b3e22', pants: '#5c5346', lpc: 'carpenter' }) },          // 숲 가 (남)
       { id: 'herbalist', at: [-12, -5], roam: 2, dir: 'right', look: look('#b0a8a0', '#2a9d8f', { pants: '#4a5a3a', lpc: 'herbalist' }) },     // 연못가 (남)
       { id: 'potter', at: [-2, 14], roam: 2, dir: 'up', look: look('#5a3418', '#c06a4a', { style: 'tail', skirt: '#8a4a3a', lpc: 'potter' }) }   // 남쪽 들판 (여)
-    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))
+    ].map(v => Object.assign(v, { at: ['grandma', 'child', 'mother'].includes(v.id) ? [v.at[0] + WEST, v.at[1]] : gp(v.at), roam: Math.round(v.roam * 1.5) })).map(v => Object.assign(v, { x: v.at[0], y: v.at[1], wait: 1 + Math.random() * 3 }))   // 서쪽 이웃 셋은 오두막과 함께 옮김
   };
   const ANIMALS = {
     hobbes: [
-      { kind: 'deer', at: [2, -7], roam: 2 }, { kind: 'deer', at: [12, 0], roam: 2 }, { kind: 'deer', at: [-10, -2], roam: 2 }, { kind: 'deer', at: [17, 13], roam: 2 },
+      { kind: 'deer', at: [4.5, -7.6], roam: 2 }, { kind: 'deer', at: [12, 0], roam: 2 }, { kind: 'deer', at: [-10, -2], roam: 2 }, { kind: 'deer', at: [17, 13], roam: 2 },
       { kind: 'rabbit', at: [7, -3], roam: 3 }, { kind: 'rabbit', at: [-3, 7], roam: 2 }, { kind: 'rabbit', at: [10, 9], roam: 3 },
       { kind: 'rabbit', at: [20, 0], roam: 2 }, { kind: 'rabbit', at: [0, 10], roam: 2 }, { kind: 'rabbit', at: [13, 6], roam: 2 },
       { kind: 'boar', at: [16, -3], roam: 2 }, { kind: 'boar', at: [-13, -3], roam: 2 }, { kind: 'boar', at: [20, 10], roam: 2 }   // 맞서는 멧돼지
-    ].map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
+    ].map(v => Object.assign(v, { at: gp(v.at), roam: Math.round(v.roam * 1.5) })).map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
   };
   [STR, NB, THIEF, TAX, SOL, AGI].concat(VILL, ...Object.values(FOLK).map(l => l.map(v => v.look))).forEach(npcImg);   // 그림을 미리 받아 둔다
   const folk = () => (FOLK[scene.island] || []).filter(v => !v.dead);   // 쓰러진 주민은 빼고
@@ -957,11 +974,12 @@ window.RPG = (function () {
       return show(r);
     }
     if (lawful()) { v.scare = now + 4000; fx.guard = now; return show(onFight({ kind: 'guarded' })); }   // 계약 뒤: 병사가 막아선다
-    if (fx.robbed[v.id]) { v.scare = now + 4000; return show(onFight({ kind: 'empty', name: talkOf(v).name })); }
+    if (fx.robbed[v.id]) return kill(v, false);   // 이미 빌며 다 내준 사람을 또 치면 죽는다
     // 주민마다 반응이 다르다: 맞서 싸우는 사람은 체력이 남아 있는 동안 반격한다
     const spec = folkSpec(v);
     if (v.hp === undefined) v.hp = spec.hp || 1;
     v.hp -= 1;
+    if (v.hp <= 0 && spec.fight) return kill(v, true);   // 끝까지 맞서던 사람은 쓰러져 죽고, 지니던 먹을 것은 내 차지
     if (v.hp > 0 && spec.fight) {
       const first = !v.fight;
       v.fight = { phase: 'come', t: now, guard: now + 700, first: !!(v.fight && v.fight.first) };   // 먼저 덤빈 사람이면 계속 그 설명
@@ -974,6 +992,23 @@ window.RPG = (function () {
     if (!fx.raidAt) fx.raidAt = now + raidDelay();
     ate();
     show(onFight({ kind: 'rob', name: talkOf(v).name, plead: spec.plead }));
+  }
+  // ☠️ 내가 주민을 죽였을 때: 무덤이 남고, 마을 사람들이 나를 경계하며, 원수 갚기 습격이 앞당겨진다
+  // fought: 맞서 싸우다 죽음(지니던 먹을 것을 얻음) / 아니면 이미 다 내준 사람을 친 것
+  function kill(v, fought) {
+    const now = performance.now();
+    v.dead = true; v.fight = null; fx.deaths += 1;
+    if (fx.claim && fx.claim.v === v) fx.claim = null;
+    if (fx.brawl && (fx.brawl.a === v || fx.brawl.v === v || fx.brawl.h === v)) endBrawl();
+    fx.graves.push({ x: Math.round(v.x), y: Math.round(v.y), t: now });
+    fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
+    fx.raidAt = fx.raidAt ? Math.min(fx.raidAt, now + raidDelay() / 2) : now + raidDelay() / 2;
+    fx.scream = { t: now, x: v.x * T + 8, y: v.y * T + 8 };
+    folk().forEach(o => { if (Math.hypot(o.x - v.x, o.y - v.y) < 8) o.scare = now + 6000; });   // 본 사람들은 달아난다
+    if (window.Sound) window.Sound.play('toll');
+    if (fought) ate();
+    const r = onFight({ kind: 'kill', name: talkOf(v).name, fought });
+    if (r && r.d) pop = { t: now, d: r.d };
   }
   const beastSpec = v => fightData() && fightData().beast && fightData().beast[v.kind];
   // 아무도 안 맞았으면: 앞 칸이 열매 덤불이면 열매를 따고, 물이면 낚싯줄을 드리운다
@@ -1147,7 +1182,7 @@ window.RPG = (function () {
   // 집 지키기: 계약 전에는 내가 아무 짓을 안 해도 가끔 누군가 내 오두막(섬 한가운데)을 노린다.
   // 섬 가장자리에서 나타나 오두막 문으로 걸어가고, 문 앞에서 1.5초 뒤지다가 먹을 것을 들고 달아난다. 그 전에 베면 쫓아낸다.
   // 내가 남의 것을 빼앗았으면 더 자주 온다. ❗ 인물을 찾아 돌아다니는 동안에만 시간이 흐른다
-  const DOOR = [2, 4], THIEF_FROM = [[-16, 4], [26, 4], [4, 17], [4, -8], [-12, -9], [19, 13]];
+  const DOOR = [2, 4], THIEF_FROM = [[-16, 4], [26, 4], [4, 17], [4, -8], [-12, -9], [19, 13]].map(gp);
   const homeData = () => fightData() && fightData().home;
   function homeDelay(first) {
     const H = homeData(), [a, b] = H.every;
@@ -2123,7 +2158,12 @@ window.RPG = (function () {
     if (hidden('me') || has('fled')) return;
     const sit = has('captured');
     const now = performance.now();
-    if (fx.faint) { chara(me.x, me.y, { look: ME, dir: me.dir, faint: Math.min(1, (now - fx.faint) / 900) }); return; }   // 목숨을 다 잃음
+    if (fx.faint) {   // 목숨을 다 잃음: 쓰러진 뒤(0.9초) 그 자리에 내 무덤이 솟는다
+      const k = (now - fx.faint) / 900;
+      if (k < 1.6) chara(me.x, me.y, { look: ME, dir: me.dir, faint: Math.min(1, k) });
+      if (k > 1.2) { const x = me.x, y = me.y, up = Math.round(Math.min(1, (k - 1.2) / 0.5) * 8); add(y + 13, () => { R(x + 3, y + 11, 10, 3, '#6b4a2b'); R(x + 4, y + 10, 8, 1, '#7d5a36'); R(x + 7, y + 12 - up, 2, up, '#8b5a2b'); if (up > 5) R(x + 5, y + 14 - up, 6, 2, '#8b5a2b'); }); }
+      return;
+    }
     if (fx.meHit && now - fx.meHit < 450 && tick(60) % 2) return;   // 습격당하면 깜빡
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / (fx.swingLen || STAB_LEN)) : 0, [ux, uy] = DIRS[me.dir];
@@ -2269,13 +2309,14 @@ window.RPG = (function () {
     return (MINI[scene.island] = c);
   }
   function drawMinimap(map) {
-    const img = miniBase(map), w = img.width, h = img.height, x = CW - w - 4, y = 4;
+    // 섬이 넓어져도 미니맵은 화면 오른쪽 위에 같은 크기(가로 약 52점)로 줄여 그린다 (MZ: 1칸 = MZ점)
+    const img = miniBase(map), MZ = Math.min(1, 52 / img.width), w = Math.round(img.width * MZ), h = Math.round(img.height * MZ), x = CW - w - 4, y = 4;
     ctx.globalAlpha = 0.85; R(x - 2, y - 2, w + 4, h + 4, OUT); ctx.globalAlpha = 1;
-    ctx.drawImage(img, x, y);
-    const dot = (tx, ty, c, sz = 2) => R(x + Math.round(tx - map.x0) - (sz >> 1), y + Math.round(ty - map.y0) - (sz >> 1), sz, sz, c);
+    ctx.drawImage(img, x, y, w, h);
+    const dot = (tx, ty, c, sz = 2) => R(x + Math.round((tx - map.x0) * MZ) - (sz >> 1), y + Math.round((ty - map.y0) * MZ) - (sz >> 1), sz, sz, c);
     // 지금 화면에 보이는 곳
     ctx.globalAlpha = 0.6; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
-    ctx.strokeRect(x + Math.round(camX / T - map.x0) + 0.5, y + Math.round(camY / T - map.y0) + 0.5, Math.round(CW / T), Math.round(VH / T));
+    ctx.strokeRect(x + Math.round((camX / T - map.x0) * MZ) + 0.5, y + Math.round((camY / T - map.y0) * MZ) + 0.5, Math.round(CW / T * MZ), Math.round(VH / T * MZ));
     ctx.globalAlpha = 1;
     if (target && mode === 'explore') { const [nx, ny] = npcAt(); if (tick(300) % 2) dot(nx + 0.5, ny + 0.5, '#ffd43b', 3); }
     if (fx.raider && tick(150) % 2) dot(fx.raider.x / T + 0.5, fx.raider.y / T + 0.5, '#ff4d4d', 3);
