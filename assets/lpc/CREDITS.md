@@ -58,3 +58,8 @@
 - 덤불·풀: Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling), Hyptosis — OGA-BY 3.0. Tropical bush, small tree, shrub, and first tall grasses by Hyptosis. All other plants by Eliza Wyatt.
 - 꽃: Lanea Zimmerman (Sharm), Hyptosis, Eliza Wyatt (DeathsDarling), BlueCarrot16 — OGA-BY 3.0. Flowers by Sharm and Hyptosis, edited and recolored by Eliza Wyatt.
 - 바위: Eliza Wyatt (DeathsDarling) — OGA-BY 3.0. Original by Eliza Wyatt.
+
+## 동물 (animal-*.png, 오른쪽 보는 줄만 잘라 모음)
+- 사슴 (`animal-deer.png`): tapatilorenzo, "LPC Bears, Deer, Lions, and More" — CC-BY 4.0 — https://opengameart.org/content/lpc-bears-deer-lions-and-more
+- 멧돼지 (`animal-boar.png`): Benjamin K. Smith (BenCreating), Daniel Eddeland (daneeklu), Lanea Zimmerman (Sharm), "LPC Wild Boar" (Castelonia 의뢰) — CC-BY-SA 3.0 / GPL 3.0 — https://opengameart.org/content/lpc-wild-boar
+- 토끼 (`animal-rabbit.png`): Redshrike, Evert 재배열 — CC-BY-SA 3.0 / CC-BY 3.0 — https://opengameart.org/content/reorganised-lpc-rabbit

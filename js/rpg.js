@@ -87,6 +87,26 @@ window.RPG = (function () {
     if (!NPC[k]) { const im = new Image(); im.src = 'assets/lpc/npc-' + k + '.png'; NPC[k] = im; }
     return ready(NPC[k]) ? NPC[k] : null;
   }
+  // 동물 그림판 (LPC, 모두 오른쪽을 봄. 왼쪽은 뒤집어 그린다): assets/lpc/animal-이름.png
+  //   deer 64×96 칸: 0줄 수사슴 걷기 4, 1줄 암사슴 걷기 4 / boar 64×64 칸: 0줄 걷기 4, 1줄 들이받기 6, 2줄 쓰러짐 4
+  //   rabbit 72×72 칸: 0줄 뛰기 4, 1줄 쉬며 풀 뜯기 4
+  const BEAST_ART = { deer: { w: 64, h: 96, cx: 32, foot: 89 }, boar: { w: 64, h: 64, cx: 32, foot: 52 }, rabbit: { w: 72, h: 72, cx: 36, foot: 50 } };
+  const BEAST = {};
+  function beastImg(kind) {
+    if (!BEAST_ART[kind]) return null;
+    if (!BEAST[kind]) { const im = new Image(); im.src = 'assets/lpc/animal-' + kind + '.png'; BEAST[kind] = im; }
+    return ready(BEAST[kind]) ? BEAST[kind] : null;
+  }
+  // 동물 한 칸을 절반 크기로: (px, py) 칸의 가운데 아래에 발이 오게. 그림이 아직 없으면 false
+  function beastArt(kind, px, py, row, col, left) {
+    const im = beastImg(kind); if (!im) return false;
+    const A = BEAST_ART[kind], w = A.w / 2, h = A.h / 2, x = px + 8 - A.cx / 2, y = py + 15 - A.foot / 2;
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.22; R(px + 8 - w * 0.32, py + 14, Math.round(w * 0.64), 2, '#000'); ctx.globalAlpha = ga;
+    if (left) { ctx.save(); ctx.translate(px + 16, 0); ctx.scale(-1, 1); ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x - px, y, w, h); ctx.restore(); }   // px+8 을 축으로 좌우 뒤집기
+    else ctx.drawImage(im, col * A.w, row * A.h, A.w, A.h, x, y, w, h);
+    return true;
+  }
+  ['deer', 'boar', 'rabbit'].forEach(beastImg);   // 미리 받아 둔다
   // 남녀마다 머리 모양이 다르다. 다른 성별의 머리를 고른 채 성별을 바꾸면 같은 순서의 머리로
   const HERO_STYLES = { m: ['short', 'messy', 'spiky', 'parted'], f: ['long', 'bob', 'tail', 'buns'] }, OLD_STYLES = ['short', 'bob', 'long', 'tail'];
   function heroStyle(sex, style) {
@@ -154,15 +174,19 @@ window.RPG = (function () {
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
   // 주민·습격자의 칼: 몸 없이 칼만 있는 그림판 (동작 m마다 y = m*1024 뒤층, +512 앞층)
   const SWORD = new Image(); SWORD.src = 'assets/lpc/sword.png';
+  // 사람 걸음 빠르기(1초에 몇 칸). 나는 4칸. 다른 사람은 모두 나보다 느리게, 네 단계로만
+  const PACE = { stroll: 1.3, go: 2, hurry: 2.6, flee: 3.2 };
+  // 다리 움직임을 실제 빠르기에 맞춘다: 걸음 한 칸(8장)에 약 2.4칸을 간다 → 1장 = 300ms ÷ 빠르기
+  const stepMs = spd => Math.round(300 / (spd || PACE.go));
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
     if (o.faint != null) return [Math.min(5, Math.floor(o.faint * 6)), 8];   // 쓰러짐: 넘어지는 6칸을 차례로, 마지막 칸(누운 모습)에서 멈춤
     if (o.sit) return [2, 8];
     if (o.slash != null) return [Math.min(5, Math.floor(o.slash * 6)), 4 + r];
-    if (o.kid) return [o.walk ? 1 + tick(75) % 8 : 0, r];   // 아이 그림은 걷기만 있다
+    if (o.kid) return [o.walk ? 1 + tick(stepMs(o.spd)) % 8 : 0, r];   // 아이 그림은 걷기만 있다
     if (o.raise) return [1, 4 + r];   // 팔(칼)을 치켜듦: 베기 첫 동작
     if (o.bow) return [1, 8];         // 고개 숙여 빎: 다침 첫 칸(몸을 숙임)
-    return [o.walk ? 1 + tick(75) % 8 : 0, r];
+    return [o.walk ? 1 + tick(stepMs(o.spd)) % 8 : 0, r];
   }
 
   // 땅: 섬 전체를 한 번 큰 그림(32점 칸)으로 미리 그려 두고, 매번 보이는 부분만 옮겨 그린다
@@ -597,9 +621,9 @@ window.RPG = (function () {
     const x = tx * T, y = ty * T;
     add(y + 15, () => tile('dun', 66, x, y + 2));
   }
-  function deer(px, py, left) { add(py + 14, () => ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3)); }
+  function deer(px, py, left) { add(py + 14, () => beastArt('deer', px, py, 0, 0, left) || ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3)); }
   function deerDown(px, py) { add(py + 14, () => { R(px + 1, py + 9, 14, 6, OUT); R(px + 2, py + 10, 12, 4, '#a0703c'); P(px + 13, py + 9, '#d7c4a3'); }); }
-  function rabbit(px, py) { add(py + 14, () => ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }), px + 3, py + 8)); }
+  function rabbit(px, py) { add(py + 14, () => beastArt('rabbit', px, py, 1, 0, false) || ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }), px + 3, py + 8)); }
   function item(px, py, kind) {
     add(py + 16, () => {
       if (kind === 'meat') { R(px, py, 5, 4, OUT); R(px + 1, py + 1, 3, 2, '#a0522d'); P(px + 4, py + 1, '#fff'); }
@@ -731,7 +755,7 @@ window.RPG = (function () {
     Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
       clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, ripple: null, scream: null, actKind: null });
-    allAnimals().forEach(a => { a.gone = false; a.scare = 0; a.hp = undefined; a.fight = null; });
+    allAnimals().forEach(a => { a.gone = false; a.died = 0; a.scare = 0; a.hp = undefined; a.fight = null; });
     (FOLK[scene.island] || []).forEach(v => {
       if (!v.home) v.home = { at: v.at, roam: v.roam };
       Object.assign(v, { scare: 0, hp: undefined, fight: null, dead: false, claim: false, brawl: null, goPath: null, bag: false, at: v.home.at, roam: v.home.roam, x: v.home.at[0], y: v.home.at[1], to: null });
@@ -869,7 +893,7 @@ window.RPG = (function () {
         v.fight = null;
       }
       const r = onFight({ kind: 'hunt', what: v.kind });
-      if (r && r.ok) { v.gone = true; ate(); fx.drops.push({ x: v.x * T + 5, y: v.y * T + 8, t: now }); } else v.scare = now + 3000;
+      if (r && r.ok) { v.gone = true; v.died = now; ate(); fx.drops.push({ x: v.x * T + 5, y: v.y * T + 8, t: now }); } else v.scare = now + 3000;
       return show(r);
     }
     if (lawful()) { v.scare = now + 4000; fx.guard = now; return show(onFight({ kind: 'guarded' })); }   // 계약 뒤: 병사가 막아선다
@@ -923,7 +947,7 @@ window.RPG = (function () {
     if (f.phase === 'warn') { if (now - f.t > 700) { f.phase = 'come'; f.t = now; } return; }   // 먼저 덤비기 전에 멈칫 (!)
     if (f.phase === 'come') {
       if (d > 1.05) {
-        const s = 2.2 * dt, nx = v.x + dx / d * s, ny = v.y + dy / d * s;
+        const s = PACE.hurry * dt, nx = v.x + dx / d * s, ny = v.y + dy / d * s; v.spd = PACE.hurry;
         if (!blocked(Math.round(nx), Math.round(ny), v)) { v.x = nx; v.y = ny; v.walk = true; }
         else if (!blocked(Math.round(nx), Math.round(v.y), v)) { v.x = nx; v.walk = true; }
         else if (!blocked(Math.round(v.x), Math.round(ny), v)) { v.y = ny; v.walk = true; }
@@ -1021,7 +1045,7 @@ window.RPG = (function () {
     else if (r.phase === 'come') {
       face();
       if (d > 1.1 * T) {   // 물·나무는 피해서 길을 찾아 다가온다 (0.5초마다 길을 다시 찾음)
-        const s = 2.6 * T * dt;
+        const s = PACE.hurry * T * dt;
         if (!r.path || now - (r.pathT || 0) > 500) { r.path = findPath(...tileOf(me.x, me.y), tileOf(r.x, r.y)); r.pathT = now; }
         const goal = r.path.length > 1 ? r.path[0] : [me.x, me.y];
         const gx = goal[0] - r.x, gy = goal[1] - r.y, gd = Math.hypot(gx, gy);
@@ -1042,7 +1066,7 @@ window.RPG = (function () {
     } else if (r.phase === 'stab' && now - r.t > 900) {
       r.phase = 'flee'; r.t = now; r.vx = r.x < me.x ? -1 : 1; r.dir = r.vx < 0 ? 'left' : 'right';
     } else if (r.phase === 'flee') {
-      r.x += r.vx * 3.5 * T * dt;
+      r.x += r.vx * PACE.flee * T * dt;
       if (now - r.t > 2200) {   // 쫓아냈으면 빼앗긴 게 없으니 언젠가 다시 온다
         fx.raider = null; quiet();
         if (!r.night) {
@@ -1088,12 +1112,12 @@ window.RPG = (function () {
       if (d <= s) { h.x = gx; h.y = gy; h.path.shift(); } else { h.x += dx / d * s; h.y += dy / d * s; }
       return !h.path.length;
     };
-    if (h.phase === 'come' && walk(1.7)) { h.phase = 'steal'; h.t = now; h.dir = 'up'; }
+    if (h.phase === 'come' && walk(PACE.go)) { h.phase = 'steal'; h.t = now; h.dir = 'up'; }
     else if (h.phase === 'steal' && now - h.t > 1500) {
       h.phase = 'flee'; h.t = now; h.bag = true; h.path = findPath(h.from[0], h.from[1], DOOR);
       const res = onFight && onFight({ kind: 'home', visitor: !!h.visitor });
       if (res && res.d) pop = { t: now, d: res.d };
-    } else if (h.phase === 'flee' && (walk(3) || now - h.t > 9000)) {
+    } else if (h.phase === 'flee' && (walk(PACE.flee) || now - h.t > 9000)) {
       fx.homeThief = null; fx.homeAt = now + homeDelay(); quiet();
     }
   }
@@ -1318,7 +1342,7 @@ window.RPG = (function () {
     if (d < 3.5 && b.phase !== 'flee') { v.walk = false; v.dir = dirTo([v.x, v.y], [a.x, a.y]); }   // 피해자는 얼어붙는다
     if (b.phase === 'come') {
       if (d > 1.05) {
-        const s = 2.4 * dt, nx = a.x + dx / d * s, ny = a.y + dy / d * s;
+        const s = PACE.hurry * dt, nx = a.x + dx / d * s, ny = a.y + dy / d * s; a.spd = PACE.hurry;
         if (!blocked(Math.round(nx), Math.round(ny), a)) { a.x = nx; a.y = ny; a.walk = true; }
         else if (!blocked(Math.round(nx), Math.round(a.y), a)) { a.x = nx; a.walk = true; }
         else if (!blocked(Math.round(a.x), Math.round(ny), a)) { a.y = ny; a.walk = true; }
@@ -1427,7 +1451,7 @@ window.RPG = (function () {
     // 계약 뒤의 밤: 횃불을 든 병사 둘이 마을 큰길을 오가며 지킨다 (자연상태의 밤과 대비)
     if (lawful() && dayData() && dayPhase().dark > 0.2 && scene.island === 'hobbes') [0, 0.5].forEach(o => {
       const k = (t / 26000 + o) % 1, q = k < 0.5 ? k * 2 : 2 - k * 2, x = -6 + q * 20;
-      chara(x * T, 4.6 * T, { look: SOL, dir: k < 0.5 ? 'right' : 'left', walk: true, torch: 1 });
+      chara(x * T, 4.6 * T, { look: SOL, dir: k < 0.5 ? 'right' : 'left', walk: true, spd: 1.5, torch: 1 });
     });
     if (fx.ripple && now - fx.ripple.t < 900) {   // 물 마신 자리에 동그란 물결
       const { x, y } = fx.ripple, k = (now - fx.ripple.t) / 900, rr = 2 + k * 7;
@@ -1438,7 +1462,7 @@ window.RPG = (function () {
       const [ux, uy] = DIRS[r.dir || 'left'], lunge = r.phase === 'stab' ? swingLunge(stab) : 0;
       const blink = (r.phase === 'warn' && !(tick(200) % 2)) || (now - (r.hit || 0) < 400 && tick(60) % 2);
       if (!blink) {   // 경고 중에는 깜빡이며 멀리서 노려본다
-        chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
+        chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', spd: r.phase === 'flee' ? PACE.flee : PACE.hurry, raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
         if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab, r.t / 97);
         else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
@@ -1446,7 +1470,7 @@ window.RPG = (function () {
     }
     const h = fx.homeThief;
     if (h && mode === 'explore' && !(now - (h.hit || 0) < 400 && tick(60) % 2)) {
-      chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase !== 'steal', bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
+      chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase !== 'steal', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
       if (h.phase === 'steal') emo(h.x, h.y, '!');
     }
     if (fx.spark && now - fx.spark.t < 160) {   // 칼이 닿은 곳에 번쩍
@@ -1506,8 +1530,8 @@ window.RPG = (function () {
       if (v.fight) return tickCounter(v, dt, now);
       if (v.brawl) return;   // 주민끼리 싸우는 중 (tickBrawl 이 움직임)
       if (v.goPath && v.goPath.length) {   // 정해진 곳(연못 등)으로 걸어가는 중
-        const [gx, gy] = v.goPath[0], dx = gx - v.x, dy = gy - v.y, d = Math.hypot(dx, dy), s = 2 * dt;
-        v.walk = true; v.dir = dirTo([v.x, v.y], [gx, gy]);
+        const [gx, gy] = v.goPath[0], dx = gx - v.x, dy = gy - v.y, d = Math.hypot(dx, dy), s = PACE.go * dt;
+        v.walk = true; v.spd = PACE.go; v.dir = dirTo([v.x, v.y], [gx, gy]);
         if (d <= s) { v.x = gx; v.y = gy; v.goPath.shift(); if (!v.goPath.length) v.goPath = null; } else { v.x += dx / d * s; v.y += dy / d * s; }
         return;
       }
@@ -1526,9 +1550,9 @@ window.RPG = (function () {
       }
       // 맞았거나, 내가 빼앗은 뒤(계약 전)에는 나를 피해 달아난다
       const flee = canMove() && ((v.scare || 0) > now || (fx.wary && !lawful() && Math.hypot(v.x - p[0], v.y - p[1]) < 2.4));
-      if (flee) return roam(v, dt, 3, p);
+      if (flee) { v.spd = PACE.flee; return roam(v, dt, PACE.flee, p); }
       if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
-      roam(v, dt, 1.2);
+      v.spd = PACE.stroll; roam(v, dt, PACE.stroll);
     });
     animals().forEach(a => {
       if (a.fight && !canMove()) a.fight = null;
@@ -1545,7 +1569,7 @@ window.RPG = (function () {
       const munch = v.munch && now - v.munch < 1300, talking = v.until > now && !munch, hit = now - (v.hit || 0) < 400;
       if (hit && tick(60) % 2) return;   // 맞으면 깜빡
       const f = v.fight, px = v.x * T + shake(hit), py = v.y * T;
-      chara(px, py, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk, slash: f && f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : null, raise: (f && f.phase === 'raise') || (v.brawl === 'atk' && fx.brawl && fx.brawl.phase === 'raise'), bag: v.bag, sit: v.claim && dayPhase().night && !f });
+      chara(px, py, { look: v.look, dir: talking ? v.face : v.dir, walk: v.walk, spd: v.spd, slash: f && f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : null, raise: (f && f.phase === 'raise') || (v.brawl === 'atk' && fx.brawl && fx.brawl.phase === 'raise'), bag: v.bag, sit: v.claim && dayPhase().night && !f });
       if (munch) emo(px, py, 'berry');
       if (v.claim && !f && !v.goPath) { if (dayPhase().night) emo(px, py, 'z'); else if (Math.hypot(v.x - me.x / T, v.y - me.y / T) < 5) emo(px, py, '!'); }
       if (f) {
@@ -1559,19 +1583,29 @@ window.RPG = (function () {
       if (talking) emo(v.x * T, v.y * T, '...');
     });
     animals().forEach(a => {
-      if (a.gone || (now - (a.hit || 0) < 320 && tick(60) % 2)) return;
+      if (a.gone) {   // 쓰러진 멧돼지는 1초 동안 쓰러지는 모습을 보여 주고 사라진다
+        const k = (now - (a.died || 0)) / 1000;
+        if (a.kind === 'boar' && k < 1) { const px = a.x * T, py = a.y * T; add(py + 14, () => { ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; beastArt('boar', px, py, 2, Math.min(3, Math.floor(k * 5)), a.side === 'left'); ctx.globalAlpha = 1; }); }
+        return;
+      }
+      if (now - (a.hit || 0) < 320 && tick(60) % 2) return;
       const px = a.x * T + shake(now - (a.hit || 0) < 320), py = a.y * T, left = a.side === 'left';
       if (a.kind === 'deer') {
         // 쉬는 동안에는 가끔 고개를 숙여 풀을 뜯는다
         const graze = !a.walk && tick(900 + (a.at[0] & 3) * 130) % 3 === 0;
+        const doe = (a.at[0] + a.at[1]) & 1;   // 수사슴·암사슴을 섞어서
         add(py + 14, () => {
+          if (beastArt('deer', px, py, doe, a.walk ? tick(140) % 4 : graze ? 1 : 0, left)) return;
           ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3 + (a.walk ? tick(120) % 2 : 0));
           if (graze) { const hx = left ? px + 1 : px + 10; R(hx, py + 4, 5, 4, '#6b9a4a'); R(hx, py + 8, 5, 3, '#a0703c'); }
         });
       } else if (a.kind === 'boar') {
         const f = a.fight, lunge = f && f.phase === 'stab' ? (left ? -3 : 3) * Math.sin(Math.min(1, (now - f.t) / STAB_LEN) * Math.PI) : 0;
         const paw = f && f.phase === 'raise' ? tick(80) % 2 : 0;   // 돌진 전에 앞발로 땅을 긁는다
-        add(py + 14, () => ctx.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }, left), px - 1 + lunge + paw, py + 5 + (a.walk ? tick(110) % 2 : 0)));
+        // 들이받기: 칼을 휘두르는 시간 동안 6칸을 차례로. 앞발 긁기(raise)는 0·1칸을 오간다
+        const bcol = f && f.phase === 'stab' ? Math.min(5, Math.floor(Math.min(1, (now - f.t) / STAB_LEN) * 6)) : f && f.phase === 'raise' ? tick(120) % 2 : a.walk ? tick(130) % 4 : 0;
+        const brow = f && (f.phase === 'stab' || f.phase === 'raise') ? 1 : 0;
+        add(py + 14, () => beastArt('boar', px + (f && f.phase === 'stab' ? lunge : 0), py, brow, bcol, left) || ctx.drawImage(sprite('boar', BOAR, { B: '#5a3a28', E: '#111', S: '#d9a088', W: '#f5f5f5', K: '#2a1a10' }, left), px - 1 + lunge + paw, py + 5 + (a.walk ? tick(110) % 2 : 0)));
         if (f) {
           const max = (beastSpec(a) || {}).hp || 1;
           add(9998, () => { for (let i = 0; i < max; i++) R(px + 8 - max * 2 + i * 4, py + 1, 3, 2, i < a.hp ? '#e03131' : '#5c5346'); });
@@ -1579,7 +1613,7 @@ window.RPG = (function () {
         }
       } else {
         const hop = a.walk ? Math.round(Math.abs(Math.sin(t / 90)) * 3) : 0;
-        add(py + 14, () => ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }, left), px + 3, py + 8 - hop));
+        add(py + 14, () => beastArt('rabbit', px, py, a.walk ? 0 : 1, a.walk ? tick(100) % 4 : tick(700 + (a.at[0] & 3) * 90) % 4, left) || ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }, left), px + 3, py + 8 - hop));
       }
     });
   }
@@ -2005,7 +2039,7 @@ window.RPG = (function () {
       if (k < 0.86) { emo(dx, dy - 6, 'z'); return; }
       chara(dx, dy, { look: ME, dir: 'down', walk: false }); return;
     }
-    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move,
+    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move, spd: 4,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
   }
   // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
