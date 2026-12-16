@@ -6,7 +6,7 @@ if ! curl -s -o /dev/null http://localhost:8766/; then
   SERVER=$!; sleep 1
 fi
 FAIL=0
-for t in start freeze sleep kill faint days full-run; do
+for t in start freeze sleep kill toast faint days full-run; do
   [ "$1" = quick ] && [ "$t" = full-run ] && continue
   echo "── $t"; node tests/$t.js || FAIL=1
 done

@@ -2,7 +2,7 @@
 const { open, startHobbes, shot, checker } = require('./lib');
 (async () => {
   const { b, p, errs } = await open('iPhone 13'); const c = checker('하루 목표 미션');
-  await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
+  await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
   await startHobbes(p);
   await p.waitForSelector('#dpad:not(.hidden)'); await p.waitForTimeout(800);
   const ms = () => p.textContent('#gauge-mission');

@@ -515,7 +515,9 @@
     const data = E.island(state), parts = [];
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
-    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''));
+    // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
+    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded'].includes(e.kind);
+    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), null, toast);
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
     if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
@@ -653,7 +655,8 @@
   // 차례로 보여 줄 대화창 (앞의 것이 떠 있으면 닫힌 뒤에)
   const sayQ = [];
   function queueSay(name, text, face) { if (sayOpen() || !window.RPG.exploring()) sayQ.push([name, text, face]); else showSay(name, text, face); }
-  const sayOpen = () => !$('say').classList.contains('hidden');
+  // sayOpen: 누르기를 기다리는 대화창이 떠 있는지 (⚔️ 싸움 알림 말풍선 toast 는 세상을 멈추지 않고 저절로 사라지므로 빼고)
+  const sayOpen = () => !$('say').classList.contains('hidden') && !$('say').classList.contains('toast');
   const closeSay = () => { if (sayOpen() && performance.now() - sayAt > 500) { hideSay(); window.Sound.play('tap'); } };
   document.addEventListener('pointerdown', e => { if (sayOpen() && !$('screen-card').classList.contains('hidden') && !e.target.closest('#btn-card-map, .sound-btn')) { e.preventDefault(); e.stopPropagation(); closeSay(); } }, true);
   document.addEventListener('keydown', e => {
@@ -661,15 +664,24 @@
     const x = e.code === 'KeyX' || ['x', 'X', 'ㅌ', 'Enter', ' '].includes(e.key);
     if (x || e.key.startsWith('Arrow')) { e.preventDefault(); e.stopImmediatePropagation(); if (x && !e.repeat) closeSay(); }
   }, true);
-  window.RPG.onSay((name, text) => showSay(name, text));
-  function showSay(name, text, face) {
+  window.RPG.onSay((name, text, toast) => showSay(name, text, null, toast));
+  // toast: 내가 무기를 휘둘러 생긴 일(빼앗기·반격·사냥 등)은 누를 필요 없는 말풍선으로. 세상을 멈추지 않고, 글 길이에 맞춰 몇 초 뒤 저절로 사라진다
+  function showSay(name, text, face, toast) {
+    if (toast && sayOpen()) return;   // 누르기를 기다리는 대화창이 떠 있으면 그것을 덮지 않는다
+    $('say').classList.toggle('toast', !!toast);
     $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
     $('say').querySelector('img').src = window.RPG.faceURL(face || name);
     $('say').querySelector('b').textContent = name;
     $('say').querySelector('span').textContent = text;
+    clearTimeout(sayTimer);
+    if (toast) {
+      $('say').classList.remove('hidden');
+      sayTimer = setTimeout(() => { if ($('say').classList.contains('toast')) hideSay(); }, Math.min(7000, 2200 + String(text).length * 45));
+      return;
+    }
     $('say').insertAdjacentHTML('beforeend', '<i class="say-next">▼ 눌러서 계속</i>');
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
-    clearTimeout(sayTimer); sayAt = performance.now(); held.clear(); window.RPG.stick(0, 0);
+    sayAt = performance.now(); held.clear(); window.RPG.stick(0, 0);
     if (window.RPG.exploring()) window.RPG.freeze(true);
   }
   // 컴퓨터: 선택지에 커서(▶)를 두고 ↑↓로 옮기고, 엔터·스페이스·X 로 고른다 (마우스·터치로 누르는 것도 그대로)
