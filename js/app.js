@@ -593,6 +593,8 @@
         if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`);
         if (learn) queueSay(M.learnHead, learn, E.island(state).thinker);
         window.Sound.play('heal'); renderGauge();
+        // 🌇 할 일을 다 했으면 곧 해가 진다 (남은 낮을 빈손으로 기다리지 않게)
+        if (M.dusk) window.RPG.toDusk(M.dusk);
       }, 2400);
     }
     save(); renderGauge(); seekText();
