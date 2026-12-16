@@ -708,6 +708,7 @@ body.on-night { background: #141a33; }
 .gauge-row4 .ms-head { font-weight: 800; }
 .gauge-row4 .ms { color: #495057; white-space: nowrap; }
 .gauge-row4 .ms.ok { color: #2b8a3e; font-weight: 700; }
+.gauge-row4 .ms.must:not(.ok) { color: #b35c00; font-weight: 700; }
 .gauge-row4 .ms.pouch { margin-left: auto; color: #7c4a03; font-weight: 700; }
 .gauge:has(.gauge-row4:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 생각 잇기 */

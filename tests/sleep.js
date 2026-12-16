@@ -3,8 +3,10 @@ const { open, startHobbes, shot, checker } = require('./lib');
 (async () => {
   const { b, p, errs } = await open(); const c = checker('오두막에서 잠');
   await startHobbes(p);
-  await p.evaluate(() => RPG.skipClock(8)); await p.waitForTimeout(1500);
-  if (!(await p.evaluate(() => RPG.debug().day.night))) { await p.evaluate(() => RPG.skipClock(40)); await p.waitForTimeout(800); }
+  // 밤까지 시간 넘기기 (낮 길이가 바뀌어도 되게: 남은 낮 시간 + 1초)
+  await p.evaluate(() => RPG.skipClock(RPG.debug().day.left + 1)); await p.waitForTimeout(1500);
+  // 그사이 뜬 대화창(주민 싸움 알림 등)은 닫는다 (떠 있으면 세상이 멈춰 잠을 잘 수 없음)
+  for (let k = 0; k < 3 && await p.evaluate(() => !document.getElementById('say').classList.contains('hidden')); k++) { await p.keyboard.press('x'); await p.waitForTimeout(700); }
   const day0 = await p.evaluate(() => RPG.debug().day.n);
   await p.evaluate(() => RPG.warp(2, 4.2, 'up')); await p.waitForTimeout(400);
   console.log('  문 앞 행동:', await p.textContent('#act-label'));

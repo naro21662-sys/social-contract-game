@@ -1263,10 +1263,12 @@ window.RPG = (function () {
     const dark = c < D.day - F ? 0 : c < D.day ? (c - (D.day - F)) / F : c < len - F ? 1 : (len - c) / F;
     return { n, night: c >= D.day, dark, dusk: dark > 0 && dark < 1 ? Math.sin(dark * Math.PI) : 0, c, len, left: c < D.day ? D.day - c : len - c };
   }
-  let onClock = null;
+  let onClock = null, holdDusk = null, onClaim = null;
   function tickClock(dt) {
     const D = dayData();
     if (!D || mode !== 'explore' || fx.sleep) return;
+    // 그날 꼭 만날 ❗ 인물을 아직 못 만났으면 해 질 녘 알림 직전에서 해가 멈춘다 (앱이 holdDusk 로 알려 줌)
+    { const p0 = dayPhase(); if (!p0.night && p0.left - dt < 11 && holdDusk && holdDusk()) { if (fx.holdN !== p0.n) { fx.holdN = p0.n; if (onClock) onClock({ kind: 'hold', n: p0.n, lawful: lawful() }); } return; } }
     fx.clock += dt;
     const ph = dayPhase(), key = ph.n + (ph.night ? 'n' : 'd');
     if (!ph.night && ph.left < 10 && fx.duskN !== ph.n) { fx.duskN = ph.n; if (onClock) onClock({ kind: 'dusk', n: ph.n, lawful: lawful() }); if (window.Sound) window.Sound.play('dusk'); }
@@ -1539,7 +1541,9 @@ window.RPG = (function () {
   function startClaim(n) {
     const C = claimData();
     if (!C || fx.claim || lawful() || n < C.day) return;
-    const v = folk().find(f => f.id === C.who && !fx.robbed[f.id]);
+    // 정한 사람이 이미 털렸거나 쓰러졌으면, 맞서 싸우는 다른 주민이 대신 차지한다
+    const ok = f => !fx.robbed[f.id] && !f.dead;
+    const v = folk().find(f => f.id === C.who && ok(f)) || folk().find(f => ok(f) && folkSpec(f).fight);
     if (!v) return;
     // 연못 가장자리 중 마을에서 가장 가까운 빈칸
     const m = curMap(), spots = [];
@@ -1583,6 +1587,8 @@ window.RPG = (function () {
     if (!c) return;
     if (lawful()) return endClaim('freed');
     if (fx.robbed[c.v.id] || c.v.dead) return endClaim('won');
+    // 연못을 차지한 사람을 만났다 (2.5칸 안까지 다가감, 낮이든 밤이든): 오늘의 미션 한 줄
+    if (!c.met && mode === 'explore' && Math.hypot(c.v.x - me.x / T, c.v.y - me.y / T) < 2.5) { c.met = true; if (onClaim) onClaim(); }
     if (mode === 'explore' && claimAwake() && !c.v.fight && Math.hypot(c.v.x - me.x / T, c.v.y - me.y / T) < 2.4) claimCharge();
   }
 
@@ -2730,14 +2736,13 @@ window.RPG = (function () {
       const s = SPOTS[cardId];
       if (!s) { mode = 'talk'; target = null; cb(); return; }
       target = Object.assign({ cb }, s);
-      // 사건(카드) 하나가 지나면 시간도 흐른다: 곧장 ❗ 인물에게만 가도 밤을 겪게 (FIGHT.day.perCard 초)
-      const D = dayData();
-      if (D && D.perCard && fx.lastCard && fx.lastCard !== cardId) fx.clock += D.perCard;
-      fx.lastCard = cardId;
       me.path = []; me.hold = null; me.autoTalk = null;
       knockOff = 0;
       mode = 'explore';
     },
+    // 오늘 만날 ❗ 인물이 없을 때: 자유롭게 걸어 다니고 시간도 흐른다 (다음 날 아침에 앱이 다시 explore 를 부름)
+    wait() { fx.faint = 0; target = null; me.path = []; me.hold = null; me.autoTalk = null; knockOff = 0; mode = 'explore'; },
+    waiting() { return mode === 'explore' && !target; },
     exploring() { return canMove(); },
     // 💬 말 걸기 (가까이 있는 사람에게). 말을 걸었으면 true
     talk() { return talk(); },
@@ -2754,6 +2759,20 @@ window.RPG = (function () {
     // 선택 결과로 배고픔 막대를 채운다 (예: 먹을 것을 나눠 줌 → 내 몫이 줄어 배가 고파짐)
     addHunger(x) { if (!x || lawful()) return; fx.hunger = Math.min(0.95, (fx.hunger || 0) + x); if (fx.hunger > 0.7) fx.hungerWarned = false; },
     day() { return dayPhase().n; },
+    // 며칠째 아침으로 맞춘다 (다시 들어오거나 '이 장면부터 다시 하기' 뒤 시계가 1일째로 돌아가지 않게, 미션 날짜에 맞춤)
+    setDay(n) {
+      const D = dayData();
+      if (!D || dayPhase().n >= n) return;
+      fx.clock = (n - 1) * (D.day + D.night) + (D.start || 0); fx.phaseKey = ''; fx.duskN = n - 1; fx.holdN = 0;
+      startClaim(n);
+    },
+    // 해 질 녘에 멈출지 물어볼 함수: fn() → true 면 아직 해가 지지 않는다
+    holdDusk(fn) { holdDusk = fn; },
+    // 연못을 차지한 사람을 만났을 때 fn()
+    onClaim(fn) { onClaim = fn; },
+    claimOn() { return !!fx.claim; },
+    // 시험용: 다음 날 아침으로 (멈춤도 건너뜀)
+    nextDay() { const D = dayData(); if (D) fx.clock = dayPhase().n * (D.day + D.night) + 1; },
     // 시험용: 시계를 앞으로 돌림 (초)
     skipClock(sec) { fx.clock += sec; },
     testBrawl(id) { if (fx.brawl) endBrawl(); fx.testA = id; return startBrawl(); },   // 시험용

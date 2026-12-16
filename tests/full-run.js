@@ -21,6 +21,8 @@ const nextPg = async p => {
     const id = 'h' + (i + 1);
     await p.waitForSelector('#dpad:not(.hidden), #card .choices:not(.hidden)'); await p.waitForTimeout(400);
     await p.locator('#scene-rpg').scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
+    // 📋 하루 목표 미션: 오늘 만날 ❗ 인물이 없으면(카드의 day 가 내일 이후) 다음 날 아침으로 넘긴다
+    for (let k = 0; k < 3 && await p.evaluate(() => RPG.waiting()); k++) { console.log('  ', id, '다음 날로 넘김'); await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(4500); }
     const box = await p.locator('#scene-rpg').boundingBox(), [nx, ny] = NPC[id];
     const clickNpc = async () => {
       await p.waitForFunction(() => document.getElementById('say').classList.contains('hidden'), null, { timeout: 8000 }).catch(() => {});
@@ -30,7 +32,7 @@ const nextPg = async p => {
     await clickNpc();
     try {
       await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }).catch(async () => {
-        console.log('  ', id, '밤이라 아침까지 넘김'); await p.evaluate(() => RPG.skipClock(35)); await p.waitForTimeout(2500); await clickNpc();
+        console.log('  ', id, '밤이라 아침까지 넘김'); await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(2500); await clickNpc();
         await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 });
       });
     } catch (e) { await shot(p, 'full-stuck'); console.log('  멈춘 곳:', id, '(화면: tests/out/full-stuck.png)'); break; }

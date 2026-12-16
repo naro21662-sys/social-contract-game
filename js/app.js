@@ -349,19 +349,29 @@
     const token = ++pickToken;
     $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
     cardEl.classList.remove('hidden');
-    updateScene(card, state.index === 0 || forceInstant); forceInstant = false;
-    if (view() === window.RPG) {
+    // 📋 하루 목표 미션(홉스 섬): 카드의 day 가 오늘보다 뒤면 아직 ❗ 인물이 나타나지 않는다
+    const rpg = view() === window.RPG, MS = rpg && missionData(), gated = !!(MS && card.day && card.day > natlog().mission.day);
+    updateScene(gated ? null : card, state.index === 0 || forceInstant); forceInstant = false;
+    if (rpg) {
+      if (MS) window.RPG.setDay(natlog().mission.day);   // 다시 들어왔을 때 시계를 미션 날짜에 맞춘다
+      if (gated) { window.RPG.wait(); showSeek(null); return; }
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
-      showSeek(card);
       window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
+      showSeek(card);
     } else { window.RPG.stop(); showDialog(card); }   // 다른 섬: 홉스 섬 지도는 멈춰 둔다
   }
 
   // 찾아가는 동안 위쪽 안내 한 줄. 밤에는 ❗ 인물이 잠들어 아침에 다시 찾아가라고 바꿔 보여 준다
   let seekCard = null;
   function seekText() {
+    const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day, MS = missionData();
+    // 오늘 만날 ❗ 인물이 없을 때: 꼭 할 일(연못 등)이 남았으면 그쪽으로, 아니면 '자고 나면 내일' 안내
+    if (MS && window.RPG.waiting()) {
+      const t = mustLeft().find(x => x.seek);
+      $('seek').innerHTML = t ? `<b>!</b> ${t.seek}` : MS.wait;
+      return;
+    }
     const card = seekCard; if (!card) return;
-    const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
     if (D && D.seekNight && window.RPG.asleep && window.RPG.asleep()) {
       $('seek').innerHTML = D.seekNight.replace('{who}', card.speaker || '찾아갈 사람');
       return;
@@ -376,6 +386,8 @@
     cardEl.classList.add('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
     seekCard = card; seekText();
+    // 기다리던 대화창(미션 성공·깨달음 등)이 있으면 지도로 돌아온 뒤에 보여 준다
+    if (sayQ.length) setTimeout(() => { if (!sayOpen() && sayQ.length && window.RPG.exploring()) showSay(...sayQ.shift()); }, 400);
     $('seek').classList.remove('hidden');
     $('dpad').classList.remove('hidden');
     $('btn-fight').classList.toggle('hidden', !window.RPG.canFight(state.islandId));
@@ -506,7 +518,7 @@
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''));
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
-    if (ok) missionStep(mk);
+    if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     return { ok, d: -r.hearts * 10 };
@@ -520,49 +532,73 @@
     const L = state.natlog || (state.natlog = {});
     ['rob', 'food', 'hit', 'repel', 'hunger', 'night', 'dead', 'pouch', 'killed'].forEach(k => { if (typeof L[k] !== 'number') L[k] = 0; });
     if (!L.mission) L.mission = { day: 1, got: {}, done: false, cleared: 0 };
+    if (!L.mission.learned) L.mission.learned = {};
     if (!L.stamps) L.stamps = {};
     return L;
   }
   // 📋 오늘의 생존 미션 (계약 전에만): 하루에 2~3가지. 모두 해내면 목숨 ♥ 회복. 문장은 data/cards.js 의 FIGHT.hobbes.mission
   const missionData = () => { const F = state && window.FIGHT && window.FIGHT[state.islandId]; return F && F.mission; };
   const lawfulNow = () => (state.flags || []).includes('leviathan');
-  function missionToday() {
-    const M = missionData(), m = natlog().mission;
-    return M.days[(m.day - 1) % M.days.length];
+  // 오늘(며칠째)의 미션 한 묶음. 마지막 날을 넘기면 마지막 묶음 그대로
+  function missionDay(n) {
+    const M = missionData();
+    return M.days[Math.min(n, M.days.length) - 1] || { tasks: [] };
+  }
+  const missionToday = () => missionDay(natlog().mission.day).tasks;
+  const taskKey = t => t.kind === 'meet' ? 'meet:' + t.card : t.kind;
+  const taskDone = (t, got) => (got[taskKey(t)] || 0) >= (t.n || 1);
+  const MUST = ['meet', 'claim', 'chain'];
+  // 오늘 꼭 할 일(❗ 만나기·연못·생각 잇기) 중 아직 못 한 것
+  function mustLeft() {
+    if (!missionData()) return [];
+    const m = natlog().mission;
+    return missionToday().filter(t => MUST.includes(t.kind) && !taskDone(t, m.got));
   }
   function missionStep(kind) {
     const M = missionData();
-    if (!M || lawfulNow()) return;
-    const m = natlog().mission, list = missionToday(), task = list.find(t => t.kind === kind);
-    if (m.done || !task || (m.got[kind] || 0) >= task.n) return;
+    if (!M) return;
+    const m = natlog().mission, list = missionToday(), task = list.find(t => taskKey(t) === kind);
+    if (m.done || !task || taskDone(task, m.got)) return;
+    // 계약 뒤에는 생존 할 일(물·먹을 것)은 세지 않고, ❗ 만나기만 센다
+    if (lawfulNow() && !MUST.includes(task.kind)) return;
     m.got[kind] = (m.got[kind] || 0) + 1;
-    if (list.every(t => (m.got[t.kind] || 0) >= t.n)) {
+    if (list.every(t => taskDone(t, m.got) || (lawfulNow() && !MUST.includes(t.kind)))) {
       m.done = true; m.cleared += 1;
-      const r = E.adjust(state, M.reward, 0);
+      const day = m.day, learn = missionDay(day).learn, r = !lawfulNow() ? E.adjust(state, M.reward, 0) : { hearts: 0 };
+      if (learn) m.learned[day] = 1;
       setTimeout(() => {
-        showSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`);
+        if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`);
+        if (learn) queueSay(M.learnHead, learn, E.island(state).thinker);
         window.Sound.play('heal'); renderGauge();
       }, 2400);
     }
-    save(); renderGauge();
+    save(); renderGauge(); seekText();
   }
   function missionNewDay(n) {
     const M = missionData();
     if (!M) return;
     const m = natlog().mission;
-    if (n > m.day) { m.day = n; m.got = {}; m.done = false; save(); renderGauge(); }
+    if (n <= m.day) return;
+    // 어제 겪은 일의 이름을 아직 못 들었으면 아침에 들려준다
+    const learn = missionDay(m.day).learn;
+    if (learn && !m.learned[m.day]) { m.learned[m.day] = 1; setTimeout(() => queueSay(M.learnHeadLate, learn, E.island(state).thinker), 3400); }
+    m.day = n; m.got = {}; m.done = false;
+    // 연못을 차지할 사람이 없어 연못 사건이 안 생겼으면 그 줄은 해낸 것으로
+    if (missionToday().some(t => t.kind === 'claim') && !window.RPG.claimOn()) m.got.claim = 1;
+    save(); renderGauge();
+    if (window.RPG.waiting()) renderCard();   // 오늘 만날 ❗ 인물이 생겼는지 다시 본다
   }
   function missionHTML() {
     const M = missionData();
     if (!M) return '';
-    const L = natlog(), F = window.FIGHT[state.islandId];
-    if (lawfulNow()) return `<span class="ms-goal">${M.lawful}</span>`;
-    const m = L.mission, items = missionToday().map(t => {
-      const c = Math.min(m.got[t.kind] || 0, t.n), ok = c >= t.n;
-      return `<span class="ms ${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t.text}${t.n > 1 ? ` ${c}/${t.n}` : ''}</span>`;
+    const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow();
+    const items = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
+      const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
+      return `<span class="ms ${ok ? 'ok' : ''} ${MUST.includes(t.kind) ? 'must' : ''}">${ok ? '✅' : '⬜'} ${t.text}${n > 1 ? ` ${c}/${n}` : ''}</span>`;
     }).join('');
-    return `<span class="ms-goal">${M.goal}</span><span class="ms-head">${M.title.replace('{n}', m.day)}${m.done ? ' 🎉' : ''}</span>${items}`
-      + (F.pouch ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
+    const goal = law ? M.lawful : (m.learned[1] && M.goal2) || M.goal;
+    return `<span class="ms-goal">${goal}</span><span class="ms-head">${M.title.replace('{n}', m.day)}${m.done ? ' 🎉' : ''}</span>${items}`
+      + (F.pouch && !law ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
   // 도장 찍기: 처음 겪었을 때만, 지도 위쪽에 쾅 (저절로 닫히고, 떠 있는 동안에도 계속 움직일 수 있음)
   let stampQ = [], stampOn = false;
@@ -586,11 +622,15 @@
     const close = () => { clearTimeout(el._t); el.classList.add('hidden'); setTimeout(nextStamp, 300); };
     el._t = setTimeout(close, 3600);   // 누를 필요 없이 저절로 닫힌다 (그동안에도 계속 움직일 수 있음)
   }
+  // 📋 그날 꼭 할 일(❗ 만나기 등)이 남았으면 해가 지지 않는다 / 연못을 차지한 사람을 만나면 미션 한 줄
+  window.RPG.holdDusk(() => !!(state && missionData() && mustLeft().length));
+  window.RPG.onClaim(() => missionStep('claim'));
   // 🌗 낮·밤이 바뀌면 지도 가운데에 크게 알림
   window.RPG.onClock(ev => {
     const F = state && window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
     if (!D) return;
     if (ev.kind === 'dusk') { if (!ev.lawful) showSay('나', D.dusk); return; }
+    if (ev.kind === 'hold') { const MS = missionData(); if (MS) showSay('나', MS.hold); return; }
     if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
     if (ev.kind === 'dawn') missionNewDay(ev.n);
     if (ev.kind === 'night' || ev.kind === 'dawn') seekText();
@@ -600,13 +640,19 @@
     b.innerHTML = `${head}${tip ? `<small>${tip}</small>` : ''}`;
     b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');
     clearTimeout(b._t); b._t = setTimeout(() => b.classList.add('hidden'), 3300);
-    if (ev.claim && F.claim) setTimeout(() => showSay('❗ 소문', josa(F.claim.news.replace('{name}', ev.claim))), 3400);
+    if (ev.claim && F.claim) setTimeout(() => queueSay('❗ 소문', josa(F.claim.news.replace('{name}', ev.claim))), 3400);
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
   let sayTimer = null;
   // 대화창(말풍선)이 떠 있는 동안 세상이 멈추고 조작이 막힌다. 화면을 누르거나 X·엔터·스페이스로 닫는다 (뜨자마자 0.5초는 실수로 닫히지 않게)
   let sayAt = 0;
-  function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); window.RPG.freeze(false); }
+  function hideSay() {
+    clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); window.RPG.freeze(false);
+    if (sayQ.length) setTimeout(() => { if (!sayOpen() && sayQ.length && window.RPG.exploring()) showSay(...sayQ.shift()); }, 250);
+  }
+  // 차례로 보여 줄 대화창 (앞의 것이 떠 있으면 닫힌 뒤에)
+  const sayQ = [];
+  function queueSay(name, text, face) { if (sayOpen() || !window.RPG.exploring()) sayQ.push([name, text, face]); else showSay(name, text, face); }
   const sayOpen = () => !$('say').classList.contains('hidden');
   const closeSay = () => { if (sayOpen() && performance.now() - sayAt > 500) { hideSay(); window.Sound.play('tap'); } };
   document.addEventListener('pointerdown', e => { if (sayOpen() && !$('screen-card').classList.contains('hidden') && !e.target.closest('#btn-card-map, .sound-btn')) { e.preventDefault(); e.stopPropagation(); closeSay(); } }, true);
@@ -616,9 +662,9 @@
     if (x || e.key.startsWith('Arrow')) { e.preventDefault(); e.stopImmediatePropagation(); if (x && !e.repeat) closeSay(); }
   }, true);
   window.RPG.onSay((name, text) => showSay(name, text));
-  function showSay(name, text) {
+  function showSay(name, text, face) {
     $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
-    $('say').querySelector('img').src = window.RPG.faceURL(name);
+    $('say').querySelector('img').src = window.RPG.faceURL(face || name);
     $('say').querySelector('b').textContent = name;
     $('say').querySelector('span').textContent = text;
     $('say').insertAdjacentHTML('beforeend', '<i class="say-next">▼ 눌러서 계속</i>');
@@ -751,7 +797,8 @@
       if (res.over) return showGameOver();
       if (done) return showIslandEnd();
       // 🧩 생각 잇기: 정한 카드(chain.after) 뒤에 한 번
-      if (data.chain && res.card && res.card.id === data.chain.after) return showChain(data, renderCard);
+      if (res.card) missionStep('meet:' + res.card.id);   // 📋 오늘의 ❗ 인물을 만났다
+      if (data.chain && res.card && res.card.id === data.chain.after) return showChain(data, () => { missionStep('chain'); renderCard(); });
       renderCard();
     };
     pages = [{ who: res.label, text: res.result, chg, face: '나' }];
