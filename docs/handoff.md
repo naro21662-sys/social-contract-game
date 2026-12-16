@@ -76,3 +76,4 @@
 - 배고픔 자동 먹기는 물 마시는 중(`fx.busy`)이거나 대화창을 닫은 지 3초 안(`fx.unfrozeAt`)이면 미룬다. toast(싸움 말풍선)는 세상을 멈추지 않으므로 `unfrozeAt`을 바꾸지 않는다.
 - 잠자는 동안 `#screen-card`에 `sleeping` 클래스(`rpg.js` `loop`) → css가 조이스틱·행동 버튼을 숨긴다.
 - 창 찌르기는 `drawAttack`에서 앞 상대까지(`stabStop`) 잘라 그린다. 시험용 `RPG.debug().stab`.
+- 맞는 거리 = `hitReach(dir)` = max(data `reach`, 무기 그림 끝 `tipReach` + 6점). `tipReach`는 무기 그림판을 한 번 읽어 동작·방향마다 잰다(부채꼴 안 점만). 창끝을 자르는 거리(`stabStop`)도 같은 범위라 잘려 보이면 꼭 맞는다. 시험용 `RPG.debugReach(dir)`. 지금 옆으로: 장검 29·단검 21·창 47·몽둥이 27점(1칸=16점).

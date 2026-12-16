@@ -215,11 +215,11 @@ window.RPG = (function () {
   }
   // 창을 찌르는 쪽(dir) 앞에 있는 가장 가까운 상대까지의 거리(점). 창끝은 그 상대 몸 가운데쯤에서 멈춘다. 없으면 null
   function stabStop(dir, px, py) {
-    const [ux, uy] = DIRS[dir] || [0, 1], cx = px + 8, cy = py + 9, reach = weaponReach()[0] * T + 8;
+    const [ux, uy] = DIRS[dir] || [0, 1], cx = px + 8, cy = py + 9, reach = hitReach(dir);
     let best = null;
     swingList().forEach(o => {
       const dx = o.x + 8 - cx, dy = o.y + 9 - cy, along = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
-      if (along < 4 || along > reach || side > 9) return;   // 창이 지나가는 줄 위에 있는 상대만
+      if (along < 4 || side > 9 || inFront(o, dir, cx, cy, reach) === null) return;   // 창이 지나가는 줄 위, 맞는 범위 안의 상대만 (잘려 보이면 꼭 맞는다)
       if (best === null || along < best) best = along;
     });
     return best === null ? null : Math.max(8, best + 1);
@@ -902,16 +902,52 @@ window.RPG = (function () {
     me.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   }
   function swingHit() {
-    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9, [reach, cosA] = weaponReach();
-    const list = swingList();
+    const reach = hitReach(me.dir), cx = me.x + 8, cy = me.y + 9;
     let best = null, bd = 1e9;
-    list.forEach(o => {
-      const dx = o.x + 8 - cx, dy = o.y + 9 - cy, d = Math.hypot(dx, dy);
-      if (d > reach * T) return;
-      if (d > 0.6 * T && (dx * ux + dy * uy) / d < cosA) return;   // 부채꼴 밖(옆·등 뒤)은 안 맞음
-      if (d < bd) { bd = d; best = o; }
+    swingList().forEach(o => {
+      const d = inFront(o, me.dir, cx, cy, reach);
+      if (d !== null && d < bd) { bd = d; best = o; }
     });
     return best;
+  }
+  // o 가 (cx, cy)에서 dir 쪽 부채꼴 안, reach 점 안에 있으면 그 거리(점), 아니면 null. 아주 가까우면(0.6칸) 어느 쪽이든 들어온다
+  function inFront(o, dir, cx, cy, reach) {
+    const [ux, uy] = DIRS[dir] || [0, 1], cosA = weaponReach()[1];
+    const dx = o.x + 8 - cx, dy = o.y + 9 - cy, d = Math.hypot(dx, dy);
+    if (d > reach) return null;
+    if (d > 0.6 * T && (dx * ux + dy * uy) / d < cosA) return null;   // 부채꼴 밖(옆·등 뒤)은 안 맞음
+    return d;
+  }
+  // 맞는 거리(점): data/cards.js 의 reach 와, 무기 그림 끝이 실제로 나가는 거리(+ 상대 몸 반쪽 6점) 중 큰 쪽.
+  // 그림에서 무기가 상대 몸에 닿아 보이는데 안 맞던 문제 (창은 그림이 reach 보다 10점쯤 더 길었다)
+  const hitReach = dir => Math.max(weaponReach()[0] * T, tipReach(ME.weapon, fx.move || 0, dir) + 6);
+  // 무기 그림의 끝: 이 동작의 모든 칸에서, 바라보는 쪽 부채꼴 안에 그려진 점 가운데 몸 가운데(+8, +9)에서 가장 먼 거리. 한 번 재면 기억
+  const TIP = {}, PIX = new Map();
+  function pixelsOf(im) {
+    if (!PIX.has(im)) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); PIX.set(im, { w: c.width, d: g.getImageData(0, 0, c.width, c.height).data }); }
+    return PIX.get(im);
+  }
+  function tipReach(w, m, dir) {
+    const sword = !WEAPON_MOVES[w], ms = movesOf(w), mi = (m || 0) % ms.length, key = w + mi + dir;
+    if (key in TIP) return TIP[key];
+    const im = sword ? (SWORD.complete && SWORD.naturalWidth ? SWORD : null) : weaponImg(w);
+    if (!im) return 0;   // 그림이 아직 안 왔으면 재지 않고 reach 만 쓴다 (다음에 다시 잼)
+    let P; try { P = pixelsOf(im); } catch (e) { return (TIP[key] = 0); }
+    const [ux, uy] = DIRS[dir] || [0, 1], cosA = weaponReach()[1], r = HERO_ROW[dir] ?? 2, M = ms[mi];
+    let best = 0;
+    const scan = (sx, sy, size, ox, oy) => {   // 그림판 (sx, sy)에서 size 점 칸을 반 크기로 (ox, oy)에 그렸을 때
+      for (let j = 0; j < size; j += 2) for (let i = 0; i < size; i += 2) {
+        if (P.d[((sy + j) * P.w + sx + i) * 4 + 3] < 60) continue;
+        const x = ox + i / 2, y = oy + j / 2, d = Math.hypot(x, y), al = x * ux + y * uy;
+        if (al > best && d > 0 && al / d >= cosA) best = al;
+      }
+    };
+    if (sword) for (let k = 0; k < M.n; k++) [0, 512].forEach(l => scan(k * 128, mi * 1024 + l + r * 128, 128, -32, -41));
+    else M.fr.forEach(([bf, wf], k) => {
+      const F = M.F, pu = M.push ? M.push[k] : 0;
+      [r, 4 + r].forEach(row => scan(wf * F, M.wy + row * F, F, -F / 4 + ux * pu, -25 - (F - 64) / 4 + uy * pu));
+    });
+    return (TIP[key] = best);
   }
 
 
@@ -2879,6 +2915,8 @@ window.RPG = (function () {
       g.drawImage(im, 14, HERO_ROW[o.dir || 'down'] * 64 + 23, 36, 40, 0, 0, cvs.width, cvs.height);
       return true;
     },
+    // 시험용: 지금 무기로 dir 쪽 맞는 거리(점) [그림에 맞춘 거리, data 의 reach]
+    debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
     debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },

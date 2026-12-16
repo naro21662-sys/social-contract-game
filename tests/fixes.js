@@ -85,6 +85,19 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   c.ok(typeof stab === 'number' && stab < 1.6 * 16 + 4, `창끝이 앞사람 몸에서 멈춤 (창 길이 ${Math.round(stab)}점까지만 그림)`);
   await wait(p, 1200); for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
 
+  // ── 무기 4가지: 그림에서 무기 끝이 닿는 거리 안이면 맞고, 조금 더 멀면 안 맞음 (창끝이 닿아 보이는데 안 맞던 문제)
+  for (const w of ['sword', 'dagger', 'spear', 'club']) {
+    for (const [extra, want] of [[-3, true], [8, false]]) {
+      await start(p, w, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; });
+      const R = (await p.evaluate(() => RPG.debugReach('right')))[0];
+      const v = await p.evaluate(() => RPG.debug().folk.find(f => f[0] !== 'h1'));
+      await p.evaluate(([x, y]) => RPG.warp(x, y, 'right'), [v[1] - (R + extra) / 16, v[2]]); await wait(p, 30);
+      await p.keyboard.press('x'); await wait(p, 900);
+      const hit = !!(await sayText(p)) || (await D(p)).fights.length > 0;
+      c.ok(hit === want, `${w}: 맞는 거리 ${Math.round(R)}점${extra < 0 ? ' 안에서 맞음' : '보다 8점 멀면 안 맞음'}`);
+    }
+  }
+
   // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
   let over = false;
