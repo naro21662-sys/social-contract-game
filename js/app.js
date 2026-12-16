@@ -160,13 +160,17 @@
   // 선생님 시험용 학번(data/config.js 의 testId): 이름 없이, 이 기기의 기록을 지우고 처음부터
   const isTest = id => !!(window.CONFIG && window.CONFIG.testId) && id === String(window.CONFIG.testId);
   $('input-id').addEventListener('input', () => { $('input-name').required = !isTest($('input-id').value.trim()); });
+  // 학번·이름 칸 끄기 (data/config.js 의 askStudent: false): 칸을 숨기고 선생님 시험용으로 바로 시작
+  const noAsk = !!window.CONFIG && window.CONFIG.askStudent === false;
+  if (noAsk) ['input-id', 'input-name'].forEach(id => { const el = $(id); el.required = false; el.closest('label').classList.add('hidden'); });
 
   $('start-form').addEventListener('submit', e => {
     e.preventDefault();
-    player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
+    player = noAsk ? { id: String((window.CONFIG && window.CONFIG.testId) || '0'), name: '선생님', test: true }
+      : { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
     $('reset-done').classList.add('hidden');
     window.Sound.play('start');
-    if (isTest(player.id)) {
+    if (!noAsk && isTest(player.id)) {
       player.test = true; player.name = player.name || '선생님';
       window.Storage.clear(); state = null;   // 모습(캐릭터)은 그대로 두고 진행 기록만 새로
     }
