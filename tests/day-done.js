@@ -21,6 +21,7 @@ const { open, startHobbes, checker } = require('./lib');
   c.ok(/✅ 연못 물/.test(t) && /✅ 열매/.test(t), '물 마시기·열매 3개 ✅');
   const left0 = (await p.evaluate(() => RPG.debug().day.left));
   // ❗ 낯선 사람 (오두막 문 앞)
+  await p.waitForFunction(() => !RPG.waiting(), null, { timeout: 10000 }).catch(() => {});   // 할 일을 마치면 조금 뒤 ❗ 낯선 사람이 나타난다
   await p.evaluate(() => RPG.warp(2, 4.2, 'right')); await p.waitForTimeout(400);
   const box = await p.locator('#scene-rpg').boundingBox(), D = await p.evaluate(() => RPG.debug());
   await p.mouse.click(box.x + ((2.9) * 16 - D.camX) / D.CW * box.width, box.y + ((4.8) * 16 - D.camY) / 172 * box.height);
