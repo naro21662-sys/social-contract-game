@@ -604,15 +604,27 @@
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
   let sayTimer = null;
-  function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); }
+  // 대화창(말풍선)이 떠 있는 동안 세상이 멈추고 조작이 막힌다. 화면을 누르거나 X·엔터·스페이스로 닫는다 (뜨자마자 0.5초는 실수로 닫히지 않게)
+  let sayAt = 0;
+  function hideSay() { clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); window.RPG.freeze(false); }
+  const sayOpen = () => !$('say').classList.contains('hidden');
+  const closeSay = () => { if (sayOpen() && performance.now() - sayAt > 500) { hideSay(); window.Sound.play('tap'); } };
+  document.addEventListener('pointerdown', e => { if (sayOpen() && !$('screen-card').classList.contains('hidden') && !e.target.closest('#btn-card-map, .sound-btn')) { e.preventDefault(); e.stopPropagation(); closeSay(); } }, true);
+  document.addEventListener('keydown', e => {
+    if (!sayOpen()) return;
+    const x = e.code === 'KeyX' || ['x', 'X', 'ㅌ', 'Enter', ' '].includes(e.key);
+    if (x || e.key.startsWith('Arrow')) { e.preventDefault(); e.stopImmediatePropagation(); if (x && !e.repeat) closeSay(); }
+  }, true);
   window.RPG.onSay((name, text) => showSay(name, text));
   function showSay(name, text) {
     $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
     $('say').querySelector('img').src = window.RPG.faceURL(name);
     $('say').querySelector('b').textContent = name;
     $('say').querySelector('span').textContent = text;
+    $('say').insertAdjacentHTML('beforeend', '<i class="say-next">▼ 눌러서 계속</i>');
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
-    clearTimeout(sayTimer); sayTimer = setTimeout(hideSay, Math.max(4000, text.length * 90));
+    clearTimeout(sayTimer); sayAt = performance.now(); held.clear(); window.RPG.stick(0, 0);
+    if (window.RPG.exploring()) window.RPG.freeze(true);
   }
   // 컴퓨터: 선택지에 커서(▶)를 두고 ↑↓로 옮기고, 엔터·스페이스·X 로 고른다 (마우스·터치로 누르는 것도 그대로)
   const CHOICES = ['left', 'right'];   // 위·아래 순서

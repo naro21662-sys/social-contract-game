@@ -386,8 +386,12 @@ window.RPG = (function () {
       }
       const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
       if (o.rope) R(px + 3, py + 9, 10, 1, '#c8a060');
-      if (o.spear) { R(ax(14), py - 8, 1, 21, '#8b5a2b'); R(ax(14), py - 11, 1, 3, '#e0e6ee'); }
-      if (o.torch) { R(ax(14), py, 1, 8, '#6b4226'); light(() => flame(ax(13), py - 3, 1)); glow(ax(13), py, 44); }
+      // 창·횃불은 손에 쥔 자리(몸 가운데에서 4칸 옆, 허리 높이)에 세우고, 손(살색)이 자루를 감싸게 덧그린다. 등을 보일 때는 손이 안 보임
+      const hx = o.dir === 'up' ? ax(3) : ax(12), hand = () => { if (o.dir !== 'up') R(hx - 1, py + 6, 3, 2, '#e8b48a'); };
+      if (o.spear && lk.me) o = Object.assign({}, o, { spear: false });   // 나는 고른 무기만 쓴다 (경계·감시 뒤 창이 따로 붙어 몽둥이와 둘이 보이던 문제)
+      if (o.spear) { R(hx, py - 9, 1, 21, '#8b5a2b'); R(hx, py - 12, 1, 3, '#e0e6ee'); P(hx, py - 13, '#c8d0dc'); hand(); }
+      if (o.torch && !o.spear) { R(hx, py + 1, 1, 8, '#6b4226'); light(() => flame(hx - 1, py - 2, 1)); glow(hx - 1, py + 1, 44); hand(); }
+      if (o.torch && o.spear) { const tx = o.dir === 'left' ? px + 13 : o.dir === 'right' ? px + 2 : ax(4); R(tx, py + 3, 1, 7, '#6b4226'); light(() => flame(tx - 1, py, 1)); glow(tx - 1, py + 3, 44); if (o.dir !== 'up') R(tx - 1, py + 7, 3, 2, '#e8b48a'); }
       // (목숨이 적을 때 머리에 감던 붕대는 LPC 그림과 어울리지 않아 뺐다: 하트·심장 소리로 알 수 있음)
       // 들고 있는 것들 (손 높이에 맞춤)
       const y = py + 1;
@@ -845,13 +849,27 @@ window.RPG = (function () {
     const w = ((window.WEAPONS && window.WEAPONS.list) || []).find(x => x.id === ME.weapon) || {};
     return [w.reach || 1.45, Math.cos((w.arc || 80) * Math.PI / 180)];
   }
-  function swingHit() {
-    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9, [reach, cosA] = weaponReach();
+  function swingList() {
     const r = fx.raider, raiderOk = r && (r.phase === 'come' || r.phase === 'raise' || (r.phase === 'stab' && !r.done));
     const list = [...animals().filter(a => !a.gone).map(v => ({ v, x: v.x * T, y: v.y * T })), ...folk().map(v => ({ v, x: v.x * T, y: v.y * T }))];
     if (raiderOk) list.push({ raider: r, x: r.x, y: r.y });
     const h = fx.homeThief;
     if (h && h.phase !== 'flee') list.push({ home: h, x: h.x, y: h.y });
+    return list;
+  }
+  // 앞에 아무도 없는데 바로 옆·뒤(1.3칸 안)에 누가 있으면 그쪽으로 돌아서서 휘두른다 (옆에 붙은 토끼를 아무리 쳐도 안 맞던 문제)
+  function autoFace() {
+    if (swingHit()) return;
+    const cx = me.x + 8, cy = me.y + 9;
+    let best = null, bd = 1.3 * T;
+    swingList().forEach(o => { const d = Math.hypot(o.x + 8 - cx, o.y + 9 - cy); if (d < bd) { bd = d; best = o; } });
+    if (!best) return;
+    const dx = best.x + 8 - cx, dy = best.y + 9 - cy;
+    me.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  }
+  function swingHit() {
+    const [ux, uy] = DIRS[me.dir], cx = me.x + 8, cy = me.y + 9, [reach, cosA] = weaponReach();
+    const list = swingList();
     let best = null, bd = 1e9;
     list.forEach(o => {
       const dx = o.x + 8 - cx, dy = o.y + 9 - cy, d = Math.hypot(dx, dy);
@@ -928,6 +946,7 @@ window.RPG = (function () {
   function fight() {
     if (!canMove() || !fightData() || fx.swing) return false;
     me.path = []; me.autoTalk = null;
+    autoFace();
     const t0 = performance.now();
     fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % movesOf(ME.weapon).length : 0;
     const ms = movesOf(ME.weapon), M = ms[fx.move % ms.length];
@@ -1364,7 +1383,7 @@ window.RPG = (function () {
 
   // ---------- 😴 집에 들어가 자기 (밤, 내 오두막 문 앞) ----------
   // 화면이 까매졌다가 아침이 된다. 계약 전에는 자는 사이 털릴 수도 있다 (문을 잠갔으면 덜)
-  const SLEEP_LEN = 3200;
+  const SLEEP_LEN = 6400;   // 문으로 들어감 → 오두막 안(밤, 침대에서 잠) → 아침(일어나 앉음) → 문으로 나옴
   function sleep() {
     if (!canMove()) return false;
     const now = performance.now(), ph = dayPhase();
@@ -2003,7 +2022,9 @@ window.RPG = (function () {
   // idle: 멈춤, free: 자유롭게 걷기(찾아갈 사람 없음), explore: 자유롭게 걷기(❗ 인물 있음),
   // approach: 💬를 눌러 대화 자리로 가는 중, talk: 대화 중, act: 선택 동작
   let mode = 'idle';
-  const canMove = () => mode === 'free' || mode === 'explore';
+  // 💬 대화창이 떠 있는 동안은 세상이 멈춘다(frozen): 나도 못 움직이고, 주민·동물·시간·배고픔도 그대로 (글을 다 읽을 수 있게)
+  let frozen = false;
+  const canMove = () => !frozen && (mode === 'free' || mode === 'explore');
   // 밤에는 ❗ 이야기 인물도 잠든다: 말을 걸 수 없고 💤만 뜬다 (밤에 사냥하자고 찾아오는 일이 없게)
   const targetAsleep = () => !!dayData() && dayPhase().night;
   // 가까이 있어서 말을 걸 수 있는 상대: 'target'(❗ 인물) 또는 주민
@@ -2172,8 +2193,8 @@ window.RPG = (function () {
     // 😴 집에 들어가 자기: 문으로 걸어 들어가 사라졌다가(문 위에 Zz), 아침에 문에서 나온다
     if (fx.sleep) {
       const k = (now - fx.sleep.t) / SLEEP_LEN, dx = DOOR[0] * T, dy = DOOR[1] * T;
-      if (k < 0.14) { const e = k / 0.14; chara(me.x + (dx - me.x) * e, me.y + (dy - me.y) * e, { look: ME, dir: 'up', walk: true }); return; }
-      if (k < 0.86) { emo(dx, dy - 6, 'z'); return; }
+      if (k < 0.1) { const e = k / 0.1; chara(me.x + (dx - me.x) * e, me.y + (dy - me.y) * e, { look: ME, dir: 'up', walk: true }); return; }
+      if (k < 0.86) return;
       chara(dx, dy, { look: ME, dir: 'down', walk: false }); return;
     }
     chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move, spd: 4,
@@ -2602,23 +2623,54 @@ window.RPG = (function () {
       if (Math.sin(k * 2 + i) > 0.3) { ctx.globalAlpha = 0.8 * ph.dark; R(x, y, 1, 1, '#e9f99d'); ctx.globalAlpha = 1; }
     }
   }
-  // 잠: 화면이 까매졌다가 다시 밝아진다
+  // 잠: 문으로 들어가면 화면이 어두워졌다가 오두막 안이 보인다. 밤에는 침대에 누워 자고(Zz), 아주 까매지는 순간 아침이 되며,
+  // 아침에는 창으로 햇빛이 들고 일어나 앉는다. 다시 어두워졌다가 문 앞으로 나온다
   function drawSleep() {
     if (!fx.sleep) return;
-    const k = (performance.now() - fx.sleep.t) / SLEEP_LEN, a = k < 0.5 ? Math.min(1, k * 2.4) : Math.max(0, (1 - k) * 2.4);
-    ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; ctx.fillRect(0, 0, CW, VH);
-    if (a > 0.6) {
-      ctx.globalAlpha = (a - 0.6) / 0.4;
-      const zz = [[CW / 2 - 10, VH / 2], [CW / 2, VH / 2 - 9], [CW / 2 + 10, VH / 2 - 18]];
-      zz.forEach(([x, y], i) => { if (tick(300) % 3 >= i) GLYPH.z.forEach((row, j) => [...row].forEach((c, q) => { if (c === '#') R(x + q * 2, y + j * 2, 2, 2, '#bac8ff'); })); });
-      ctx.globalAlpha = 1;
+    const now = performance.now(), k = (now - fx.sleep.t) / SLEEP_LEN;
+    // 안이 보이는 정도(room)와 까만 막(black)
+    const room = k < 0.12 ? 0 : k < 0.2 ? (k - 0.12) / 0.08 : k < 0.8 ? 1 : k < 0.88 ? (0.88 - k) / 0.08 : 0;
+    const black = k < 0.1 ? 0 : k < 0.14 ? (k - 0.1) / 0.04 : k < 0.44 ? 0 : k < 0.5 ? (k - 0.44) / 0.06 : k < 0.56 ? (0.56 - k) / 0.06 : k < 0.86 ? 0 : k < 0.9 ? (0.9 - k) / 0.04 : 0;
+    if (room > 0) { ctx.globalAlpha = room; drawRoom(k >= 0.5, k, now); ctx.globalAlpha = 1; }
+    if (black > 0 || (k >= 0.12 && k < 0.2 && room < 1)) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(black, k >= 0.12 && k < 0.2 ? 1 - room : 0))})`; ctx.fillRect(0, 0, CW, VH); }
+  }
+  // 오두막 안 (화면 가운데, 게임 칸 기준 96×64): 나무 벽·바닥, 창, 화덕, 침대. morning이면 햇빛
+  function drawRoom(morning, k, now) {
+    ctx.fillStyle = '#0b0a12'; ctx.fillRect(0, 0, CW, VH);
+    const w = 96, h = 64, x = Math.round(CW / 2 - w / 2), y = Math.round(VH / 2 - h / 2) - 4;
+    R(x - 3, y - 3, w + 6, h + 6, OUT);
+    for (let j = 0; j < 30; j += 6) R(x, y + j, w, 6, j % 12 ? '#7a5236' : '#6b4a2b');            // 통나무 벽
+    for (let i = 0; i < w; i += 12) R(x + i, y + 30, 12, h - 30, (i / 12) % 2 ? '#9a6b42' : '#8b5f3a'); // 마루
+    R(x, y + 30, w, 1, '#4a3020');
+    // 창: 밤엔 별과 달, 아침엔 하늘과 햇빛
+    const wx = x + 12, wy = y + 6;
+    R(wx - 2, wy - 2, 24, 18, '#4a3020'); R(wx, wy, 20, 14, morning ? '#9fd3ff' : '#1b2340');
+    if (morning) { R(wx + 13, wy + 2, 5, 5, '#ffe066'); ctx.globalAlpha *= 0.25; R(wx, wy + 14, 28, 30, '#fff3bf'); ctx.globalAlpha /= 0.25; }
+    else { R(wx + 13, wy + 2, 4, 4, '#ffe8a3'); [[3, 3], [7, 8], [10, 2]].forEach(([a, b2]) => P(wx + a, wy + b2, '#ffffff')); }
+    R(wx + 9, wy, 2, 14, '#4a3020'); R(wx, wy + 6, 20, 2, '#4a3020');
+    // 화덕: 밤엔 불씨가 깜빡
+    const fx0 = x + w - 22, fy0 = y + 14;
+    R(fx0, fy0, 16, 16, '#6c6f7a'); R(fx0 + 3, fy0 + 6, 10, 10, '#2b2b33');
+    if (!morning) { const f = tick(160) % 2; R(fx0 + 5, fy0 + 11 - f, 6, 4 + f, '#f08c00'); R(fx0 + 6, fy0 + 12, 4, 3, '#ffd43b'); }
+    // 침대 (왼쪽 아래): 나무틀·베개·이불
+    const bx = x + 34, by = y + 38;
+    R(bx - 1, by - 1, 38, 18, OUT); R(bx, by, 36, 16, '#5a3a20'); R(bx + 2, by + 2, 9, 7, '#f1efea');
+    // 나: 밤엔 누워 자고(쓰러진 마지막 칸 = 누운 모습), 아침엔 일어나 앉음
+    if (!morning) {
+      drawChara(bx + 4, by - 9, { look: ME, dir: 'down', faint: 1 });
+      R(bx + 12, by + 4, 23, 11, '#3f7cac'); R(bx + 12, by + 4, 23, 2, '#5c95c4');   // 이불 덮음
+      const zz = [[bx + 6, by - 8], [bx + 12, by - 16], [bx + 18, by - 24]];
+      zz.forEach(([zx, zy], i) => { if (tick(380) % 4 > i) GLYPH.z.forEach((row, j) => [...row].forEach((c, q) => { if (c === '#') P(zx + q, zy + j, '#bac8ff'); })); });
+    } else {
+      R(bx + 12, by + 8, 23, 7, '#3f7cac');
+      drawChara(bx + 10, by - 6, { look: ME, dir: 'down', sit: true });
     }
   }
   function loop(now) {
     if (!running) return;
     const dt = Math.min(0.05, ((now || 0) - lastT) / 1000);
     lastT = now || 0; t = now || 0;
-    if (ctx) { update(dt); draw(); }
+    if (ctx) { if (!frozen) update(dt); draw(); }
     requestAnimationFrame(loop);
   }
 
@@ -2732,6 +2784,18 @@ window.RPG = (function () {
       act = { def, start: performance.now(), cb };
     },
     portrait, faceURL,
+    // 대화창이 떠 있는 동안 세상 멈추기 (true/false). 멈춘 동안의 시간만큼 주민·습격자의 동작 시각을 뒤로 미뤄, 풀리자마자 한꺼번에 덤비지 않게
+    freeze(on) {
+      if (on === frozen) return;
+      frozen = on; me.hold = null; me.path = [];
+      if (on) { fx.frozeAt = performance.now(); return; }
+      const d = performance.now() - (fx.frozeAt || performance.now());
+      const push = o => { if (o && typeof o.t === 'number') o.t += d; };
+      [fx.raider, fx.homeThief, fx.brawl, fx.claim].forEach(push);
+      [...folk(), ...allAnimals()].forEach(v => { push(v.fight); if (v.fight && v.fight.guard) v.fight.guard += d; if (v.scare) v.scare += d; });
+      ['raidAt', 'waryAt', 'homeAt', 'calmUntil', 'faint'].forEach(k => { if (fx[k]) fx[k] += d; });
+    },
+    frozen: () => frozen,
     // 내 캐릭터 모습 바꾸기: sex(m 남/f 여), style(short/long/bob/tail), shirt(옷 색)
     setMe(o) { if (o.sex) ME.sex = o.sex; if (o.style) ME.style = o.style; if (o.shirt) ME.shirt = o.shirt; ME.weapon = WEAPON_MOVES[o.weapon] ? o.weapon : 'sword'; if (ME.weapon !== 'sword') weaponImg(ME.weapon); },
     preloadHero, heroStyle,
