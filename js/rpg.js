@@ -1005,7 +1005,7 @@ window.RPG = (function () {
         if (v.hp > 0) {
           const first = !v.fight;
           v.fight = { phase: 'come', t: now, guard: now + 600 };
-          if (first && bs.line && onSay) onSay(bs.name, bs.line);
+          if (first && bs.line && onSay) onSay(bs.name, bs.line, true);
           return;
         }
         v.fight = null;
@@ -1024,10 +1024,10 @@ window.RPG = (function () {
     if (v.hp > 0 && spec.fight) {
       const first = !v.fight;
       v.fight = { phase: 'come', t: now, guard: now + 700, first: !!(v.fight && v.fight.first) };   // 먼저 덤빈 사람이면 계속 그 설명
-      if (first && spec.line && onSay) onSay(talkOf(v).name, spec.line);
+      if (first && spec.line && onSay) onSay(talkOf(v).name, spec.line, true);
       return;
     }
-    if (v.hp > 0) { v.scare = now + 2500; const F = fightData(); if (F.fleeLine && onSay) onSay(talkOf(v).name, F.fleeLine); return; }   // 처음엔 달아난다 (다시 맞으면 빌며 내준다)
+    if (v.hp > 0) { v.scare = now + 2500; const F = fightData(); if (F.fleeLine && onSay) onSay(talkOf(v).name, F.fleeLine, true); return; }   // 처음엔 달아난다 (다시 맞으면 빌며 내준다)
     v.fight = null; v.scare = now + 4000;
     fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
     if (!fx.raidAt) fx.raidAt = now + raidDelay();

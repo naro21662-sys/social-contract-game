@@ -18,6 +18,7 @@ node tests/freeze.js           # 하나만
 | `sleep.js` | 밤에 오두막에서 자면 다음 날 아침이 되는지 (화면 `sleep-a~e.png`) |
 | `kill.js` | 주민을 계속 치면 쓰러지는지 (도공·농부) |
 | `faint.js` | 내 캐릭터가 쓰러지면 끝 안내가 나오는지 |
+| `toast.js` | 사람을 칠 때 말풍선이 저절로 사라지고 세상이 멈추지 않는지 (화면 `toast.png`) |
 | `days.js` | 하루 목표 미션: 날마다 미션 줄, ❗ 못 만나면 해가 안 짐, 2일째 연못·3일째 이웃 (화면 `days-1~3.png`) |
 | `fixes.js` | 검사 보고서 고침: 물 마신 뒤 식량 말풍선은 "🧺 식량 주머니"로 3초 뒤에, 말풍선 중 미니맵 보임, 무기 이름 글, 자는 동안 배고픔 멈춤·버튼 숨김, 창끝이 상대 몸에서 멈춤 (화면 `fixes-drink.png`, `fixes-spear.png`) |
 | `full-run.js` | 카드 12장을 처음부터 끝까지 걸어 다니며 진행 (`node tests/full-run.js rrrrrrrrrrrr`처럼 고르는 쪽 지정 가능) |

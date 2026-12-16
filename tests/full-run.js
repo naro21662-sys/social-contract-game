@@ -14,7 +14,7 @@ const nextPg = async p => {
 (async () => {
   const { b, p, errs } = await open('iPhone 13'); const c = checker('카드 12장 끝까지');
   // 대화창은 자동으로 닫는다 (사람이 X 누르는 것 대신)
-  await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
+  await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
   await startHobbes(p);
   const t0 = Date.now(); let done = 0, last = '';
   for (let i = 0; i < 12; i++) {
