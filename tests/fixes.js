@@ -85,6 +85,26 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   c.ok(typeof stab === 'number' && stab < 1.6 * 16 + 4, `창끝이 앞사람 몸에서 멈춤 (창 길이 ${Math.round(stab)}점까지만 그림)`);
   await wait(p, 1200); for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
 
+  // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
+  let over = false;
+  for (let i = 0; i < 40 && !over; i++) {
+    await wait(p, 500);
+    over = await p.isVisible('#screen-over');
+    if (!over && await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast')))) await closeSay(p);
+  }
+  c.ok(over && await p.evaluate(() => document.getElementById('screen-card').classList.contains('fainted')), '굶주림으로 목숨이 0이 되면 쓰러지고 실패 창');
+  await shot(p, 'fixes-starve');
+  await p.click(await p.isVisible('#btn-retry') ? '#btn-retry' : '#btn-retry-island'); await wait(p, 900);   // 첫 카드 전이면 '섬 처음부터'만 있음
+  c.ok(!(await p.isVisible('#screen-over')), '실패 창에서 다시 하기가 눌림');
+
+  // ── 계약 전 오두막 옆 밭은 잡초밭 (곡식 이삭 노란 점이 없음)
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; });
+  await p.evaluate(() => RPG.warp(7, 5, 'up')); await wait(p, 400);
+  await shot(p, 'fixes-weeds');
+  const gold = await p.evaluate(() => { const c = document.getElementById('scene-rpg'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 0xf2 && d[i + 1] === 0xd1 && d[i + 2] === 0x4b) n++; return n; });
+  c.ok(gold === 0, `계약 전 밭에 곡식 이삭 없음 (노란 이삭 점 ${gold}개)`);
+
   // ── 9 섬 결과 글, 받침 맞추기
   const t = await p.evaluate(() => FIGHT.hobbes.log.read.hunger);
   c.ok(/굶주리거나 목말랐지/.test(t), '섬 결과: "굶주리거나 목말랐지"');

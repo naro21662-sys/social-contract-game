@@ -523,6 +523,11 @@
     if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
+    // 💀 목숨 ♥이 0이 되면 그 자리에서 쓰러진다 (굶주림·목마름·반격·습격·도둑 모두). 무엇 때문인지 말풍선은 남겨 둔 채로
+    if (data.stake && state.gauge >= 100 && !state.over) {
+      state.over = true; state.overBy = 'gauge'; save();
+      showGameOver();
+    }
     return { ok, d: -r.hearts * 10 };
   });
   // 받침에 따라 이(가)·을(를) 고르기
@@ -968,6 +973,7 @@
     overPanel(false);
   }
   function overPanel(pop) {
+    hideSay();   // 쓰러진 까닭을 보여 주던 말풍선은 실패 창이 뜰 때 닫는다 (떠 있으면 버튼 누르기를 가로챔)
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
     const byFree = state.overBy === 'free' && data.stake2;

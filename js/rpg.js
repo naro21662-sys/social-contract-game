@@ -680,7 +680,19 @@ window.RPG = (function () {
   function field() {
     const x = 6 * T, y = 4 * T, trampled = has('raided') || has('field-lost');
     add(-1e4, () => {   // 밭은 땅바닥이라 언제나 인물 밑에 그린다
-      if (!lpcReady()) return;   // LPC 흙 위에 갈아 놓은 밭
+      if (!lpcReady()) return;
+      // 홉스 섬 계약 전: 애써 일궈도 빼앗기니 버려진 잡초밭 (먹을 것이 없다). 리바이어던 뒤에야 곡식이 자란다 (docs/content.md)
+      if (scene.island === 'hobbes' && !lawful()) {
+        if (!ready(LPC.plants)) return;
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+          const k = (c * 7 + r * 13) % 3;
+          ctx.globalAlpha = 0.55; ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T); ctx.globalAlpha = 1;   // 흐릿하게 남은 옛 밭 흙
+          ctx.drawImage(LPC.plants, 256 + k * 32, 64, 32, 32, x + c * T, y + r * T, T, T);                                                  // 잡초
+        }
+        R(x, y, 3 * T, 1, 'rgba(75,46,23,.45)'); R(x, y + 2 * T - 1, 3 * T, 1, 'rgba(75,46,23,.45)');   // 무너진 밭둑
+        return;
+      }
+      // LPC 흙 위에 갈아 놓은 밭
       for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T);
       R(x, y, 3 * T, 1, '#4b2e17'); R(x, y + 2 * T - 1, 3 * T, 1, '#4b2e17'); R(x, y, 1, 2 * T, '#4b2e17'); R(x + 3 * T - 1, y, 1, 2 * T, '#4b2e17');
       for (let r = 0; r < 3; r++) {
