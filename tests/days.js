@@ -9,8 +9,13 @@ const { open, startHobbes, shot, checker } = require('./lib');
 
   // 1일째: 미션 줄에 ❗ 낯선 사람 만나기가 들어 있다
   let t = await ms();
-  c.ok(/1일째/.test(t) && /낯선 사람/.test(t), '1일째 미션 줄에 ❗ 낯선 사람 만나기가 있음');
+  c.ok(/1일째/.test(t) && /연못 물/.test(t), '1일째 미션 줄에 오늘 할 일이 있음');
   await shot(p, 'days-1');
+
+  // 생존 할 일(물·열매)을 하기 전에는 ❗ 낯선 사람이 오지 않고, 미션 줄에 🔒
+  c.ok(await p.evaluate(() => RPG.waiting()) && /🔒/.test(await ms()), '할 일을 하기 전에는 ❗ 인물이 없고 🔒 표시');
+  await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3500);
+  c.ok(!(await p.evaluate(() => RPG.waiting())) && /낯선 사람/.test(await ms()), '할 일을 마치면 ❗ 낯선 사람이 나타남');
 
   // 해 질 녘 직전까지 시간을 넘겨도, ❗를 아직 안 만났으면 해가 지지 않는다
   await p.evaluate(() => RPG.skipClock(RPG.debug().day.left - 13)); await p.waitForTimeout(4000);
@@ -28,8 +33,8 @@ const { open, startHobbes, shot, checker } = require('./lib');
   t = await ms();
   c.ok(/✅ ❗ 문 두드리는/.test(t), '낯선 사람을 만나면 미션 줄에 ✅');
   c.ok(await p.evaluate(() => RPG.waiting()), '1일째에는 더 만날 ❗ 인물이 없음 (h2는 3일째)');
-  // 이제 해가 진다
-  await p.waitForTimeout(4000);
+  // 이제 해가 진다 (그날 할 일을 다 해서 '미션 성공'·'오늘을 돌아보며' 대화창이 먼저 뜨고 닫히는 시간까지 기다림)
+  await p.waitForTimeout(10000);
   d = await p.evaluate(() => RPG.debug().day);
   c.ok(d.night || d.left < 9, '❗를 만나면 다시 해가 짐');
 

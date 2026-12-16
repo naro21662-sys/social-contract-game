@@ -100,6 +100,19 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     }
   }
 
+  // ── 밤: 자는 사이 도둑은 목숨이 아니라 주머니 식량을 털어 감
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; H.day.sleep.rob = 1; H.day.sleep.robLocked = 1; H.day.raid.after = [999, 999]; });
+  await standBy(p, 'b', [0, 0]); await p.keyboard.press('x'); await wait(p, 900); await closeSay(p);   // 열매 → 주머니 1개
+  await p.evaluate(() => RPG.skipClock(RPG.debug().day.left + 1)); await wait(p, 1500);
+  for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
+  await p.evaluate(() => RPG.warp(2, 4.2, 'up')); await wait(p, 400);
+  await p.keyboard.press('x');
+  let robbed = '';
+  for (let i = 0; i < 50 && !/식량/.test(robbed); i++) { await wait(p, 200); robbed = await sayText(p); }
+  c.ok(/식량을 쓸어 갔어요/.test(robbed) && !/목숨/.test(robbed), `자는 사이 도둑은 식량만 털어 감 (${robbed.slice(0, 40)})`);
+  c.ok(/식량 0\//.test(await p.textContent('#gauge')), '주머니 식량이 0이 됨');
+  await closeSay(p);
+
   // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
   let over = false;

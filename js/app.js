@@ -350,7 +350,7 @@
     $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
     cardEl.classList.remove('hidden');
     // 📋 하루 목표 미션(홉스 섬): 카드의 day 가 오늘보다 뒤면 아직 ❗ 인물이 나타나지 않는다
-    const rpg = view() === window.RPG, MS = rpg && missionData(), gated = !!(MS && card.day && card.day > natlog().mission.day);
+    const rpg = view() === window.RPG, MS = rpg && missionData(), gated = !!(MS && ((card.day && card.day > natlog().mission.day) || survivalLeft().length));
     updateScene(gated ? null : card, state.index === 0 || forceInstant); forceInstant = false;
     if (rpg) {
       if (MS) window.RPG.setDay(natlog().mission.day);   // 다시 들어왔을 때 시계를 미션 날짜에 맞춘다
@@ -367,8 +367,8 @@
     const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day, MS = missionData();
     // 오늘 만날 ❗ 인물이 없을 때: 꼭 할 일(연못 등)이 남았으면 그쪽으로, 아니면 '자고 나면 내일' 안내
     if (MS && window.RPG.waiting()) {
-      const t = mustLeft().find(x => x.seek);
-      $('seek').innerHTML = t ? `<b>!</b> ${t.seek}` : MS.wait;
+      const g = survivalLeft()[0], t = mustLeft().find(x => x.seek);
+      $('seek').innerHTML = g && mustLeft().some(x => x.kind === 'meet') ? MS.gate.replace('{task}', g.text) : t ? `<b>!</b> ${t.seek}` : MS.wait;
       return;
     }
     const card = seekCard; if (!card) return;
@@ -487,7 +487,10 @@
     else if (e.kind === 'herb') { text = F.gather.herbText; }
     else if (e.kind === 'nightRaid') { hearts = -F.day.raid.loss; who = F.day.raid.who; text = F.day.raid.text; }
     else if (e.kind === 'sleep') { hearts = F.day.sleep.gain; text = F.day.sleep.text; }
-    else if (e.kind === 'sleepRobbed') { hearts = -F.day.sleep.loss; who = F.day.raid.who; text = F.day.sleep.robbed; }
+    else if (e.kind === 'sleepRobbed') {   // 자는 사이 도둑: 목숨이 아니라 모아 둔 식량을 털어 간다. 주머니가 비었으면 가져갈 것이 없다
+      who = F.day.raid.who;
+      if (F.pouch && natlog().pouch > 0) { natlog().pouch = 0; text = F.day.sleep.robbed; } else text = F.day.sleep.robbedEmpty || F.day.sleep.robbed;
+    }
     else if (e.kind === 'sleepSafe') { hearts = F.day.sleep.lawGain; text = F.day.sleep.safe; }
     else if (e.kind === 'brawl' || e.kind === 'death') { who = '❗ ' + (e.kind === 'death' ? '🪦' : '소문'); text = josa((e.kind === 'death' ? F.brawl.death : (e.how && F.brawl[e.how]) || F.brawl.text).replace(/\{a\}/g, e.a).replace(/\{h\}/g, e.h || '').replace(/\{v\}/g, e.name)); }   // how: sneak(몰래)·team(손잡고)
     else if (e.kind === 'lonely') { stampOf('lonely'); return { ok: true, d: 0 }; }
@@ -560,6 +563,14 @@
   const taskKey = t => t.kind === 'meet' ? 'meet:' + t.card : t.kind;
   const taskDone = (t, got) => (got[taskKey(t)] || 0) >= (t.n || 1);
   const MUST = ['meet', 'claim', 'chain'];
+  // 🔒 그날 생존 할 일(물·먹을 것)을 다 해야 그날 ❗ 인물이 나타난다 (선생님: "미션은 왜 필요?" → 살아남아야 다음 일이 생긴다)
+  // 쫓아내기(repel)는 사건이 와야 할 수 있어서 세지 않는다. 계약 뒤에는 생존 할 일이 없다
+  const GATE = ['drink', 'berry', 'food', 'hunt', 'fish'];
+  function survivalLeft() {
+    if (!missionData() || lawfulNow()) return [];
+    const m = natlog().mission;
+    return missionToday().filter(t => GATE.includes(t.kind) && !taskDone(t, m.got));
+  }
   // 오늘 꼭 할 일(❗ 만나기·연못·생각 잇기) 중 아직 못 한 것
   function mustLeft() {
     if (!missionData()) return [];
@@ -585,7 +596,11 @@
       }, 2400);
     }
     save(); renderGauge(); seekText();
+    // 생존 할 일을 막 다 했으면: 기다리던 ❗ 인물이 나타난다
+    if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(); }, 2600);
   }
+  // 시험용 (브라우저 콘솔·tests/): 오늘 생존 할 일을 모두 해낸 것으로
+  window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind) };
   function missionNewDay(n) {
     const M = missionData();
     if (!M) return;
@@ -603,9 +618,10 @@
   function missionHTML() {
     const M = missionData();
     if (!M) return '';
-    const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow();
+    const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow(), locked = survivalLeft().length > 0;
     const items = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
       const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
+      if (t.kind === 'meet' && !ok && locked) return `<span class="ms locked">🔒 ${M.locked}</span>`;   // 할 일을 마치기 전에는 누가 올지 모른다
       return `<span class="ms ${ok ? 'ok' : ''} ${MUST.includes(t.kind) ? 'must' : ''}">${ok ? '✅' : '⬜'} ${t.text}${n > 1 ? ` ${c}/${n}` : ''}</span>`;
     }).join('');
     const goal = law ? M.lawful : (m.learned[1] && M.goal2) || M.goal;

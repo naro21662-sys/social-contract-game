@@ -1357,6 +1357,12 @@ window.RPG = (function () {
       if (window.Sound) window.Sound.play('howl');
     } else {
       if (window.Sound) window.Sound.play('dawn');
+      // 😌 아침(자고 일어났든 밤을 버텼든) 20초는 아무도 덤비지 않는다 (깨자마자 또 쫓기던 문제)
+      const now = performance.now(), calmMs = ((D.morningCalm || 20) * 1000);
+      fx.calmUntil = Math.max(fx.calmUntil || 0, now + calmMs);
+      ['waryAt', 'raidAt', 'homeAt'].forEach(k => { if (fx[k]) fx[k] = Math.max(fx[k], now + calmMs); });
+      if (!fx.waryAt) fx.waryAt = now + calmMs;
+      folk().forEach(v => { if (v.fight && v.fight.phase === 'warn') v.fight = null; });
       startClaim(ph.n);
     }
     if (onClock) onClock({ kind: ph.night ? 'night' : 'dawn', n: ph.n, lawful: lawful(), claim: fx.claim && fx.claim.day === ph.n ? talkOf(fx.claim.v).name : null });
