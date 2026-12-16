@@ -899,9 +899,26 @@
   }
 
   // ---------- 섬 처음 안내 ----------
+  let howHTML = null;   // '이렇게 해요' 원래 모양 (다른 섬에서 되돌릴 때)
   function showIntro(data) {
     $('intro-island').textContent = `${data.name} · ${data.emoji} ${data.thinker}`;
     $('intro-text').textContent = data.intro;
+    // 홉스 섬처럼 짧은 안내(FIGHT.how)가 있으면: 사상가 얼굴 + 한마디, 목표 한 줄, 지킬 것 짧게, 조작 네 칸
+    const F = window.FIGHT && window.FIGHT[state.islandId], howBox = $('intro-how1').closest('.intro-rule') || $('intro').querySelector('.how-rule');
+    if (howHTML === null) { howBox.classList.add('how-rule'); howHTML = howBox.innerHTML; }
+    $('intro').classList.toggle('compact', !!(F && F.how));
+    if (F && F.how) {
+      $('intro-text').innerHTML = `<img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}"><span>${esc(data.intro)}</span>`;
+      const st = data.stake, s2 = data.stake2, row = (ic, name, txt) => `<dt>${ic} ${name}</dt><dd>${txt}</dd>`;
+      $('intro-label').innerHTML = `<span class="intro-goal">${F.goal || ''}</span>`;
+      $('intro-stakes').innerHTML = row('♥', st.name, st.short || st.desc) + (s2 ? row('🕊', s2.name, s2.short || s2.desc) : '');
+      howBox.innerHTML = '<p class="intro-head">이렇게 해요</p><div class="how-grid">'
+        + F.how.map(([ic, b, t]) => `<div class="how-card"><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`).join('') + '</div>';
+      $('intro').classList.remove('hidden');
+      $('btn-intro').focus();
+      return;
+    }
+    howBox.innerHTML = howHTML;
     // 1) 지킬 것: 한 줄에 하나씩 (이름 + 뜻풀이)
     const st = data.stake, s2 = st && data.stake2;
     $('intro-label').textContent = st ? '이 섬에서 지킬 것' : '이 섬의 문제';

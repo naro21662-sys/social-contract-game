@@ -255,6 +255,19 @@ p { margin: 0; }
 .intro-stakes { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
 .intro-stakes dt { font-weight: 700; white-space: nowrap; }
 .intro-stakes dd { margin: 0; color: var(--ink-2); line-height: 1.6; }
+/* 짧은 섬 안내 (홉스 섬): 얼굴 + 한마디, 목표 한 줄, 지킬 것 두 줄, 조작 네 칸 */
+#intro.compact .panel { gap: 12px; }
+#intro.compact .speech { display: flex; gap: 10px; align-items: center; padding: 12px; line-height: 1.5; }
+#intro.compact .speech .face { width: 44px; height: 44px; flex: none; image-rendering: pixelated; border-radius: 10px; background: #fff; }
+#intro.compact .intro-rule { padding: 12px; }
+.intro-goal { display: block; text-align: center; font-size: 1.15rem; color: #1864ab; margin-bottom: 2px; }
+#intro.compact .intro-stakes { gap: 6px 10px; }
+#intro.compact .intro-stakes dd { line-height: 1.45; font-size: .92rem; }
+.how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.how-card { background: #fff; border-radius: 12px; padding: 9px 10px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 6px; font-size: .84rem; line-height: 1.4; color: var(--ink-2); }
+.how-card .ic { font-size: 1.3rem; line-height: 1; }
+.how-card b { color: var(--ink); font-size: .95rem; }
+.how-card > span:last-child { grid-column: 1 / -1; }
 
 /* ===== 결과 창 ===== */
 .overlay {
