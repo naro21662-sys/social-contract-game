@@ -36,7 +36,8 @@
 ## 4. 선생님 확인용 링크(아티팩트) 올리기
 - 링크: https://claude.ai/artifact/1yAg2orbMHHBC5y4EnSiKi (slug `07d79cbe-e791-4dde-ad89-748ed4239a99`, 나만 보기 owner)
 - 커밋·푸시 뒤 `publish_files`로 **바뀐 파일만** 올린다(patch). `base_version`은 먼저 `get_artifact`로 확인.
-- 마지막으로 올린 버전: `1797381192-c760` (커밋 bec7513 내용)
+- 마지막으로 올린 버전: `1797388021-c2b4` (브랜치 plan-daily-mission, 커밋 63bdc79 내용: 하루 목표 미션 1단계)
+- 이 대화에서는 Artifact 도구로 올렸다: `url` 에 위 링크, `file_path` 는 index.html, 바뀐 파일만 `files` 로.
 
 ## 5. 시험 도구 (`tests/`)
 - 전부: `bash tests/run-all.sh` (약 5분) / 빠르게: `bash tests/run-all.sh quick` (약 1분, 카드 12장 시험 제외)
