@@ -48,7 +48,10 @@
 ## 4. 공유·확인 방법 — ⛔ 아티팩트에 올리지 않는다 (선생님 지시 2026-12-16)
 - 선생님: "이 프로젝트를 아티팩트로 만들지 말아줘. 공유해야 되잖아." → **publish_files·publish_version 등 아티팩트 올리기 금지.** 커밋·푸시까지만 한다.
 - 예전 확인용 아티팩트(slug `07d79cbe-…`)는 더 고치지 않는다(지울지는 선생님이 정함).
-- 학생 공유 방법은 메인 세션이 선생님과 정하는 중(GitHub Pages 또는 Vercel). 정해지면 여기 적는다.
+- **공유·확인 주소: GitHub Pages https://naro21662-sys.github.io/social-contract-game/** (2026-12-16 결정)
+  - 지금은 Pages가 `2-6단계-완성` 브랜치를 보여 준다(선생님 시험용). 푸시하면 1~3분 뒤 저절로 반영된다. 따로 올리는 일은 없다.
+  - 학생에게 나눠 줄 때: `askStudent: true`로 되돌리고 시험 모두 통과 → main에 합침(PR naro21662-sys/social-contract-game#2) → 선생님이 Settings → Pages → Branch를 `main`으로 바꿈. 주소는 그대로.
+  - 저장소가 공개라 주소를 아는 사람은 시험용 판도 볼 수 있다.
 
 ## 5. 시험 도구 (`tests/`)
 - 전부: `bash tests/run-all.sh` (약 5분) / 빠르게: `bash tests/run-all.sh quick` (약 1분, 카드 12장 시험 제외)
