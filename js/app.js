@@ -306,14 +306,16 @@
       }
       // 📜 다섯 도장 (홉스 섬): 찍힌 것은 빨갛게
       const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
-      $('gauge-stamps').classList.toggle('hidden', !M);
+      // 도장 줄은 늘 보이지 않고(얻을 때 가운데에 잠깐 쾅), 목숨 칸 ? 도움말에 모아 보여 준다
+      $('gauge-stamps').classList.add('hidden');
       if (M) {
         const got = (state.natlog && state.natlog.stamps) || {};
-        $('gauge-stamps').innerHTML = `<span class="st-head">📜</span>` + ['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${got[k] ? 'got' : ''}">${M[k].word}</span>`).join('');
+        $('gauge-help').textContent += `\n📜 ${M.title}: ` + ['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `${M[k].word}${got[k] ? '(찍힘)' : ''}`).join(' · ');
       }
       const MS = missionData();
       $('gauge-mission').classList.toggle('hidden', !MS);
       if (MS) $('gauge-mission').innerHTML = missionHTML();
+      if (MS && !$('seek').classList.contains('hidden') && window.RPG.exploring()) seekText();   // 할 일 칩도 함께 새로
       // 목숨이 얼마 안 남으면 심장 소리 (지도를 걷는 동안)
       window.Sound.heartbeat(n <= 2.5 && !$('screen-card').classList.contains('hidden'));
       return;
@@ -366,18 +368,34 @@
   function seekText() {
     const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day, MS = missionData();
     // 오늘 만날 ❗ 인물이 없을 때: 꼭 할 일(연못 등)이 남았으면 그쪽으로, 아니면 '자고 나면 내일' 안내
+    $('seek').classList.toggle('banner', !!MS);
     if (MS && window.RPG.waiting()) {
-      const g = survivalLeft()[0], t = mustLeft().find(x => x.seek);
-      $('seek').innerHTML = g && mustLeft().some(x => x.kind === 'meet') ? MS.gate.replace('{task}', g.text) : t ? `<b>!</b> ${t.seek}` : MS.wait;
+      const g = survivalLeft()[0], t = mustLeft().find(x => x.seek), m = natlog().mission;
+      if (g && mustLeft().some(x => x.kind === 'meet')) { const n = g.n || 1, c = Math.min(m.got[taskKey(g)] || 0, n); $('seek').innerHTML = banner(MS.gate.replace('{task}', `${taskIcon(g)} ${g.text}${n > 1 ? ` ${c}/${n}` : ''}`)); }
+      else $('seek').innerHTML = banner(t ? `<b>!</b> ${t.seek}` : MS.wait);
       return;
     }
     const card = seekCard; if (!card) return;
     if (D && D.seekNight && window.RPG.asleep && window.RPG.asleep()) {
-      $('seek').innerHTML = D.seekNight.replace('{who}', card.speaker || '찾아갈 사람');
+      $('seek').innerHTML = banner(D.seekNight.replace('{who}', card.speaker || '찾아갈 사람'));
       return;
     }
     const who = card.speaker ? `${card.speaker}에게 가세요` : '! 표시가 있는 곳으로 가세요';
-    $('seek').innerHTML = `<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : '');
+    $('seek').innerHTML = banner(`<b>!</b> ${card.seek || who}` + (state.index <= 1 ? '<small>섬을 자유롭게 걸어 다니다가, 가까이 가서 💬 말 걸기를 눌러요</small>' : ''));
+  }
+  // 🎯 화면 위 가운데 '지금 할 일' 띠 (홉스 섬): 머리줄(며칠째) + 지금 할 일 하나를 크게 + 오늘 할 일 전체를 작은 칩으로
+  const TASK_ICON = { drink: '💧', berry: '🫐', food: '🍖', hunt: '🍖', fish: '🎣', repel: '🛡️', chain: '🧩' };
+  const taskIcon = t => TASK_ICON[t.kind] || '';
+  function banner(main) {
+    const MS = missionData();
+    if (!MS) return main;
+    const m = natlog().mission, law = lawfulNow(), locked = survivalLeft().length > 0;
+    const chips = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
+      const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
+      if (t.kind === 'meet' && !ok && locked) return `<span class="skc lock">🔒 ???</span>`;
+      return `<span class="skc ${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t.chip || t.text.replace(/^❗ /, '❗')}${n > 1 && !ok ? ` ${c}/${n}` : ''}</span>`;
+    }).join('');
+    return `<span class="sk-head">${MS.title.replace('{n}', m.day)} · ${MS.now}${m.done ? ' 🎉' : ''}</span><span class="sk-main">${main}</span>${chips ? `<span class="sk-chips">${chips}</span>` : ''}`;
   }
 
   // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
@@ -620,14 +638,10 @@
   function missionHTML() {
     const M = missionData();
     if (!M) return '';
-    const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow(), locked = survivalLeft().length > 0;
-    const items = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
-      const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
-      if (t.kind === 'meet' && !ok && locked) return `<span class="ms locked">🔒 ${M.locked}</span>`;   // 할 일을 마치기 전에는 누가 올지 모른다
-      return `<span class="ms ${ok ? 'ok' : ''} ${MUST.includes(t.kind) ? 'must' : ''}">${ok ? '✅' : '⬜'} ${t.text}${n > 1 ? ` ${c}/${n}` : ''}</span>`;
-    }).join('');
+    const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow();
+    // 오늘 할 일 목록은 화면 위 '지금 할 일' 띠(banner)로 옮김. 여기에는 목표와 식량만 (선생님: 한 칸에 몰려 눈에 안 들어옴)
     const goal = law ? M.lawful : (m.learned[1] && M.goal2) || M.goal;
-    return `<span class="ms-goal">${goal}</span><span class="ms-head">${M.title.replace('{n}', m.day)}${m.done ? ' 🎉' : ''}</span>${items}`
+    return `<span class="ms-goal">${goal}</span>`
       + (F.pouch && !law ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
   // 도장 찍기: 처음 겪었을 때만, 지도 위쪽에 쾅 (저절로 닫히고, 떠 있는 동안에도 계속 움직일 수 있음)

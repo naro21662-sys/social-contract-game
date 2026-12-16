@@ -5,7 +5,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
   await startHobbes(p);
   await p.waitForSelector('#dpad:not(.hidden)'); await p.waitForTimeout(800);
-  const ms = () => p.textContent('#gauge-mission');
+  const ms = () => p.evaluate(() => document.getElementById('gauge-mission').textContent + ' ' + document.getElementById('seek').textContent)   /* 오늘 할 일은 화면 위 '지금 할 일' 띠(#seek)에 */;
 
   // 1일째: 미션 줄에 ❗ 낯선 사람 만나기가 들어 있다
   let t = await ms();
@@ -31,7 +31,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   await p.waitForSelector('#btn-next:not(.hidden)'); while (!(await p.isHidden('#btn-next'))) { await p.click('#btn-next'); await p.waitForTimeout(250); }
   await p.waitForTimeout(1500);
   t = await ms();
-  c.ok(/✅ ❗ 문 두드리는/.test(t), '낯선 사람을 만나면 미션 줄에 ✅');
+  c.ok(/✅ ❗ ?낯선 사람/.test(t), '낯선 사람을 만나면 미션 줄에 ✅');
   c.ok(await p.evaluate(() => RPG.waiting()), '1일째에는 더 만날 ❗ 인물이 없음 (h2는 3일째)');
   // 이제 해가 진다 (그날 할 일을 다 해서 '미션 성공'·'오늘을 돌아보며' 대화창이 먼저 뜨고 닫히는 시간까지 기다림)
   await p.waitForTimeout(10000);
@@ -41,7 +41,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   // 2일째: 연못을 막아선 사람 만나기, ❗ 카드 없음
   await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
   t = await ms();
-  c.ok(/2일째/.test(t) && /연못을 막아선/.test(t), '2일째 미션 줄에 연못을 막아선 사람 만나기');
+  c.ok(/2일째/.test(t) && /연못/.test(t), '2일째 미션 줄에 연못을 막아선 사람 만나기');
   c.ok(await p.evaluate(() => RPG.waiting()), '2일째에는 ❗ 카드 인물이 없음');
   c.ok(/연못/.test(await p.textContent('#seek')), '위쪽 안내가 연못으로 가라고 함');
   await shot(p, 'days-2');
