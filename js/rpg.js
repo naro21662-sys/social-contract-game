@@ -197,10 +197,32 @@ window.RPG = (function () {
     const n = M.fr.length, k = Math.min(n - 1, Math.floor(q / (1 - M.hold) * n)), [bf, wf] = M.fr[k];
     const [ux, uy] = DIRS[dir] || [0, 1], pu = M.push ? M.push[k] : 0;   // 찌를 때 무기만 앞으로 쭉
     const F = M.F, S = F / 2, dx = px + 8 - F / 4 + ux * pu, dy = py - 16 - (F - 64) / 4 + uy * pu;
-    g.drawImage(W, wf * F, M.wy + r * F, F, F, dx, dy, S, S);                                                       // 몸 뒤 무기
+    // 긴 창으로 앞의 사람·동물을 찌르면 창끝이 상대 몸을 뚫고 뒤로 나와 보이지 않게, 상대 몸 안에서 창을 잘라 그린다
+    const stop = w === 'spear' && g === ctx ? stabStop(dir, px, py) : null;
+    if (g === ctx) fx.stab = stop;   // 시험용 (RPG.debug().stab)
+    const weapon = sy => {
+      if (stop === null) { g.drawImage(W, wf * F, sy, F, F, dx, dy, S, S); return; }
+      const cx = px + 8, cy = py + 9, L = 200;
+      g.save(); g.beginPath();
+      if (ux > 0) g.rect(cx - L, cy - L, L + stop, 2 * L); else if (ux < 0) g.rect(cx - stop, cy - L, L + stop, 2 * L);
+      else if (uy > 0) g.rect(cx - L, cy - L, 2 * L, L + stop); else g.rect(cx - L, cy - stop, 2 * L, L + stop);
+      g.clip(); g.drawImage(W, wf * F, sy, F, F, dx, dy, S, S); g.restore();
+    };
+    weapon(M.wy + r * F);                                                                                            // 몸 뒤 무기
     g.drawImage(lpc, bf * 64, M.body === 'thrust' ? 2112 + r * 64 : (4 + r) * 64, 64, 64, px - 8, py - 16, 32, 32);   // 몸
-    g.drawImage(W, wf * F, M.wy + (4 + r) * F, F, F, dx, dy, S, S);                                                 // 몸 앞 무기
+    weapon(M.wy + (4 + r) * F);                                                                                      // 몸 앞 무기
     return true;
+  }
+  // 창을 찌르는 쪽(dir) 앞에 있는 가장 가까운 상대까지의 거리(점). 창끝은 그 상대 몸 가운데쯤에서 멈춘다. 없으면 null
+  function stabStop(dir, px, py) {
+    const [ux, uy] = DIRS[dir] || [0, 1], cx = px + 8, cy = py + 9, reach = weaponReach()[0] * T + 8;
+    let best = null;
+    swingList().forEach(o => {
+      const dx = o.x + 8 - cx, dy = o.y + 9 - cy, along = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
+      if (along < 4 || along > reach || side > 9) return;   // 창이 지나가는 줄 위에 있는 상대만
+      if (best === null || along < best) best = along;
+    });
+    return best === null ? null : Math.max(8, best + 1);
   }
   const HERO_ROW = { up: 0, left: 1, down: 2, right: 3 };
   // 주민·습격자의 칼: 몸 없이 칼만 있는 그림판 (동작 m마다 y = m*1024 뒤층, +512 앞층)
@@ -1095,11 +1117,13 @@ window.RPG = (function () {
   }
   function tickHunger(dt) {
     const H = hungerData();
-    if (!H || lawful() || mode !== 'explore') return;
+    if (!H || lawful() || mode !== 'explore' || fx.sleep) return;   // 자는 동안은 배고픔도 멈춤
     fx.hungerT = (fx.hungerT || 0) + dt; if (fx.hungerT < (H.delay || 0)) return;   // 처음 delay 초는 차지 않는다
     fx.hunger += dt / H.every;
     if (!fx.hungerWarned && fx.hunger > 0.8 && needSayOk()) { fx.hungerWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
     if (fx.hunger >= 1) {
+      // 물 마시는 중이거나 말풍선을 닫은 지 3초 안이면 잠깐 미룬다 (물 마신 결과처럼 보이지 않게)
+      if (fx.busy || performance.now() - (fx.unfrozeAt || -1e9) < 3000) { fx.hunger = 1; return; }
       fx.hunger = 0; fx.hungerWarned = false;
       const now = performance.now(), r = onFight && onFight({ kind: 'hunger' });
       if (r && r.saved) return;   // 식량 주머니에서 꺼내 먹었으면 다치지 않는다
@@ -2576,7 +2600,7 @@ window.RPG = (function () {
     marks.forEach(m => { if (!emotes.some(e => Math.abs(e.x - m.x) < 6 && Math.abs(e.y - m.y) < 8)) drawMark(m); });
     ctx.restore();
     if (has('leviathan')) drawGiant();
-    if (!act && canMove() || mode === 'approach') drawMinimap(map);
+    if (!act && (mode === 'free' || mode === 'explore') || mode === 'approach') drawMinimap(map);   // 대화창으로 멈춘 동안에도 미니맵·배고픔·목마름 막대는 보이게
     drawSleep();
     if (scene.gauge >= 60) { ctx.fillStyle = `rgba(170,20,30,${Math.min(0.26, (scene.gauge - 60) / 40 * 0.26)})`; ctx.fillRect(0, 0, CW, VH); }
     if (act && k >= 1 && act.cb) {
@@ -2672,11 +2696,14 @@ window.RPG = (function () {
       drawChara(bx + 10, by - 6, { look: ME, dir: 'down', sit: true });
     }
   }
+  let sceneEl = null;
   function loop(now) {
     if (!running) return;
     const dt = Math.min(0.05, ((now || 0) - lastT) / 1000);
     lastT = now || 0; t = now || 0;
     if (ctx) { if (!frozen) update(dt); draw(); }
+    sceneEl = sceneEl || document.getElementById('screen-card');
+    if (sceneEl) sceneEl.classList.toggle('sleeping', !!fx.sleep);   // 자는 장면 위에 조이스틱·행동 버튼을 숨김 (css)
     requestAnimationFrame(loop);
   }
 
@@ -2808,6 +2835,7 @@ window.RPG = (function () {
       if (on === frozen) return;
       frozen = on; me.hold = null; me.path = [];
       if (on) { fx.frozeAt = performance.now(); return; }
+      fx.unfrozeAt = performance.now();
       const d = performance.now() - (fx.frozeAt || performance.now());
       const push = o => { if (o && typeof o.t === 'number') o.t += d; };
       [fx.raider, fx.homeThief, fx.brawl, fx.claim].forEach(push);
@@ -2841,7 +2869,7 @@ window.RPG = (function () {
     },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();

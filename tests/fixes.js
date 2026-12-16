@@ -1,0 +1,93 @@
+// 검사 보고서(qa/report.md) 문제 1·3·4·7·8·9를 고친 것이 그대로인지
+// 1 물 마신 뒤 식량 말풍선: 이름 '🧺 식량 주머니', 물 말풍선 닫고 3초 안에는 안 뜸
+// 3 말풍선이 떠 있어도 미니맵이 보임 / 4 고른 무기 이름이 글에 나옴 / 7 자는 동안 배고픔 그대로 / 8 자는 동안 조작 버튼 숨김 / 9 섬 결과 글
+const { open, sayText, checker, shot, URL } = require('./lib');
+const wait = (p, ms) => p.waitForTimeout(ms);
+const sayName = p => p.evaluate(() => { const s = document.getElementById('say'); return s.classList.contains('hidden') ? '' : s.querySelector('b').textContent; });
+const closeSay = async p => { if (await sayText(p)) { await wait(p, 550); await p.keyboard.press('x'); await wait(p, 250); } };
+const D = p => p.evaluate(() => RPG.debug());
+async function start(p, weapon, tweak) {
+  await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await wait(p, 500);
+  if (await p.isVisible('#input-id')) await p.fill('#input-id', '0');
+  await p.click('#btn-start'); await wait(p, 600);
+  if (weapon) await p.click(`.me-weapon[data-weapon=${weapon}]`);
+  if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
+  await wait(p, 300);
+  if (tweak) await p.evaluate(tweak);
+  await p.click('.island[data-id=hobbes]'); await p.click('#btn-intro'); await wait(p, 900);
+  await closeSay(p);
+}
+// 지도에서 글자 ch 인 칸을 바라보는 풀밭 자리로 순간 이동
+async function standBy(p, ch, near) {
+  const spot = await p.evaluate(([ch, nx, ny]) => {
+    const d = RPG.debugMap(); let best = null, bd = 1e9;
+    for (let y = 1; y < d.rows.length - 1; y++) for (let x = 1; x < d.rows[0].length - 1; x++) {
+      if (d.rows[y][x] !== ch) continue;
+      for (const [dx, dy, dir] of [[1, 0, 'left'], [-1, 0, 'right'], [0, 1, 'up'], [0, -1, 'down']]) {
+        if (d.rows[y + dy][x + dx] !== 'g') continue;
+        const gx = x + dx + d.x0, gy = y + dy + d.y0, dd = Math.hypot(gx - nx, gy - ny);
+        if (dd < bd) { bd = dd; best = [gx, gy, dir]; }
+      }
+    }
+    return best;
+  }, [ch, ...near]);
+  await p.evaluate(([x, y, dir]) => RPG.warp(x, y, dir), spot); await wait(p, 300);
+}
+// 지도 오른쪽 위(미니맵 자리)의 그림 조각
+const corner = p => p.evaluate(() => { const c = document.getElementById('scene-rpg'), w = 70, h = 50; return Array.from(c.getContext('2d').getImageData(c.width - w, 0, w, h).data); });
+const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+
+(async () => {
+  const { b, p, errs } = await open(); const c = checker('검사 보고서 고침');
+
+  // ── 1·3: 물 마시기와 식량 주머니, 멈춘 동안 미니맵
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 20; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
+  await standBy(p, 'b', [0, 0]); await p.keyboard.press('x'); await wait(p, 900); await closeSay(p);   // 열매 → 주머니 1개
+  await standBy(p, 'w', [-5, -4]);
+  await p.evaluate(() => RPG.addHunger(1)); await wait(p, 100);                      // 배고픔 0.95 → 약 1초 뒤 가득
+  const free = await corner(p);
+  await p.keyboard.press('x'); await wait(p, 1300);                                   // 물 마시기 (마시는 사이 배고픔이 가득 참)
+  c.ok(/연못물/.test(await sayText(p)), '물을 마시면 "연못물" 말풍선이 먼저');
+  c.ok(diff(free, await corner(p)) < 25, '말풍선이 떠 있어도 미니맵·막대가 보임');
+  await shot(p, 'fixes-drink');
+  await p.keyboard.press('x'); await wait(p, 1500);
+  c.ok((await sayText(p)) === '', '물 말풍선을 닫고 1.5초 동안은 식량 말풍선 없음');
+  let name = '';
+  for (let i = 0; i < 30 && !name; i++) { await wait(p, 200); name = await sayName(p); }
+  const txt = await sayText(p);
+  c.ok(name === '🧺 식량 주머니' && /배고픔이 가득 차서/.test(txt), `조금 뒤 '🧺 식량 주머니' 말풍선 (${name} / ${txt.slice(0, 30)})`);
+  await closeSay(p);
+
+  // ── 4·7·8: 몽둥이를 골라 밤에 자기
+  await start(p, 'club', () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 8; H.hunger.warn = ''; H.day.sleep.rob = 0; H.day.sleep.robBad = 0; H.day.raid.after = [999, 999]; });
+  c.ok(!/칼/.test(await p.getAttribute('#btn-fight', 'aria-label')), '행동 버튼 이름에 "칼" 없음');
+  await p.evaluate(() => RPG.skipClock(RPG.debug().day.left + 1)); await wait(p, 1500);
+  for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
+  await p.evaluate(() => RPG.warp(2, 4.2, 'up')); await wait(p, 400);
+  await p.keyboard.press('x'); await wait(p, 300);
+  const h0 = (await D(p)).hunger;
+  await wait(p, 2000);
+  const s1 = await D(p);
+  c.ok(s1.sleep && Math.abs(s1.hunger - h0) < 0.001, '자는 동안 배고픔이 차지 않음');
+  c.ok(await p.evaluate(() => document.getElementById('screen-card').classList.contains('sleeping')) && !(await p.isVisible('#dpad')) && !(await p.isVisible('#btn-fight')), '자는 동안 조이스틱·행동 버튼 숨김');
+  let morning = '';
+  for (let i = 0; i < 40 && !/아침/.test(morning); i++) { await wait(p, 200); morning = await sayText(p); }
+  c.ok(/몽둥이를 쥔 채/.test(morning) && !/칼/.test(morning), `아침 글에 "몽둥이를 쥔 채" (${morning.slice(0, 40)})`);
+  c.ok(await p.isVisible('#dpad'), '깨어나면 조이스틱 다시 보임');
+
+  // ── 창으로 사람을 찌르면 창끝이 그 사람 몸 안에서 멈춤 (뚫고 뒤로 나오지 않게)
+  await start(p, 'spear', () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; });
+  const f = await p.evaluate(() => RPG.debug().folk.find(v => v[0] !== 'h1'));
+  await p.evaluate(([x, y]) => RPG.warp(x - 1.3, y, 'right'), [f[1], f[2]]); await wait(p, 100);
+  await p.keyboard.press('x'); await wait(p, 260);
+  const stab = (await D(p)).stab;
+  await shot(p, 'fixes-spear');
+  c.ok(typeof stab === 'number' && stab < 1.6 * 16 + 4, `창끝이 앞사람 몸에서 멈춤 (창 길이 ${Math.round(stab)}점까지만 그림)`);
+  await wait(p, 1200); for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
+
+  // ── 9 섬 결과 글, 받침 맞추기
+  const t = await p.evaluate(() => FIGHT.hobbes.log.read.hunger);
+  c.ok(/굶주리거나 목말랐지/.test(t), '섬 결과: "굶주리거나 목말랐지"');
+  c.ok(await p.evaluate(() => !/칼(로|을|에)/.test(JSON.stringify(FIGHT.hobbes))), 'FIGHT.hobbes 글에 "칼로·칼을" 없음');
+  c.end(errs, b);
+})();

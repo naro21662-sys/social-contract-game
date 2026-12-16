@@ -422,7 +422,7 @@
     // 행동 버튼(왼쪽 아래 둥근 버튼): ❗ 이야기 인물 옆이면 말풍선 그림(말 걸기), 아니면 창 그림(공격)
     const talkMode = !!n && n.kind === 'target';
     $('btn-fight').classList.toggle('talk', talkMode);
-    $('btn-fight').setAttribute('aria-label', talkMode ? '말 걸기 (키보드 X)' : '칼 휘두르기 (키보드 X)');
+    $('btn-fight').setAttribute('aria-label', talkMode ? '말 걸기 (키보드 X)' : `${weaponName()} 휘두르기 (키보드 X)`);
     $('btn-talk').classList.toggle('hidden', !n);
     if (n) $('btn-talk').textContent = n.kind === 'target' ? '💬 말 걸기' : `💬 ${n.name}에게 말 걸기`;
   });
@@ -441,7 +441,7 @@
     b.classList.toggle('emo', !!ACT_EMO[k]);
     b.querySelector('.ico-emo').textContent = ACT_EMO[k] || '';
     $('act-label').textContent = k && names[k] ? names[k] : '';
-    b.setAttribute('aria-label', `${(k && names[k]) || '칼 휘두르기'} (키보드 X)`);
+    b.setAttribute('aria-label', `${(k && names[k]) || weaponName() + ' 휘두르기'} (키보드 X)`);
   });
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
   let hunts = 0, gathers = 0;   // 이번에 섬을 도는 동안 사냥·채집한 횟수 (기기에 저장 안 함)
@@ -461,7 +461,7 @@
     else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = F.wary.text.replace('{name}이(가)', e.name + ((e.name.charCodeAt(e.name.length - 1) - 0xac00) % 28 ? '이' : '가')).replace('{name}', e.name); }
     else if (e.kind === 'hunger' && F.pouch && natlog().pouch > 0) {
       // 🧺 주머니에 모아 둔 식량을 먼저 꺼내 먹는다: 하트는 그대로
-      natlog().pouch -= 1; save(); renderGauge(); showSay('나', F.hunger.pouch); window.Sound.play('eat');
+      natlog().pouch -= 1; save(); renderGauge(); showSay(F.hunger.pouchWho || '나', F.hunger.pouch, '나'); window.Sound.play('eat');
       return { ok: true, d: 0, saved: true };
     }
     else if (e.kind === 'hunger') { hearts = -F.hunger.loss; who = '나'; text = F.hunger.text; }
@@ -524,8 +524,13 @@
     return { ok, d: -r.hearts * 10 };
   });
   // 받침에 따라 이(가)·을(를) 고르기
+  // 고른 무기 이름 (data/cards.js 의 WEAPONS). 글 속 {weapon} 자리에 들어간다
+  const weaponName = () => { const L = (window.WEAPONS && window.WEAPONS.list) || []; return (L.find(w => w.id === me.weapon) || L[0] || { name: '무기' }).name; };
+  const withWeapon = t => (t && t.includes('{weapon}') ? josa(t.replace(/\{weapon\}/g, weaponName())) : t);
   function josa(t) {
     const has = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0;
+    const ro = w => { const j = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return j > 0 && j !== 8 ? '으로' : '로'; };   // 받침 ㄹ(8)은 '로'
+    t = t.replace(/([가-힣]+)\(으\)로/g, (m, w) => w + ro(w));
     return t.replace(/([가-힣]+)이\(가\)/g, (m, w) => w + (has(w) ? '이' : '가')).replace(/([가-힣]+)을\(를\)/g, (m, w) => w + (has(w) ? '을' : '를')).replace(/([가-힣]+)와\(과\)/g, (m, w) => w + (has(w) ? '과' : '와'));
   }
   function natlog() {
@@ -666,7 +671,7 @@
     $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
     $('say').querySelector('img').src = window.RPG.faceURL(face || name);
     $('say').querySelector('b').textContent = name;
-    $('say').querySelector('span').textContent = text;
+    $('say').querySelector('span').textContent = withWeapon(text);
     $('say').insertAdjacentHTML('beforeend', '<i class="say-next">▼ 눌러서 계속</i>');
     $('say').classList.remove('hidden'); $('say').parentElement.classList.add('saying');
     clearTimeout(sayTimer); sayAt = performance.now(); held.clear(); window.RPG.stick(0, 0);
@@ -986,7 +991,7 @@
       const q = window.QUOTES['hobbes-1'];
       const stamps = M ? `<p><b>📜 ${M.title}: 도장 ${Object.keys(L.stamps).length} / 5</b></p><div class="end-stamps">${['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `<span class="st ${L.stamps[k] ? 'got' : ''}">${M[k].word}</span>`).join('')}</div>`
         + (q && q.extra ? `<p class="hint">“${esc(q.extra)}” — ${q.source}</p>` : '') : '';
-      const say = Object.keys(LG.read).filter(k => k === 'end' || (k.endsWith('0') ? !L[k.slice(0, -1)] : L[k]) ).map(k => `<li>${LG.read[k].replace('{n}', L[k.replace(/0$/, '')])}</li>`);
+      const say = Object.keys(LG.read).filter(k => k === 'end' || (k.endsWith('0') ? !L[k.slice(0, -1)] : L[k]) ).map(k => `<li>${withWeapon(LG.read[k].replace('{n}', L[k.replace(/0$/, '')]))}</li>`);
       $('end-log').innerHTML = stamps + `<div class="log-grid">${Object.keys(LG.items).map(row).join('')}</div>
         <div class="speech"><span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span><ul class="log-read">${say.join('')}</ul></div>`;
     }
