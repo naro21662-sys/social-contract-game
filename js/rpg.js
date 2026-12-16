@@ -1154,7 +1154,7 @@ window.RPG = (function () {
   }
 
   // ---------- 배고픔 (계약 전) ----------
-  // ❗ 인물을 찾아 돌아다니는 동안 배고픔 막대가 차오른다. 가득 차면 하트가 줄고 다시 0부터. 무엇이든 먹으면(사냥·채집·빼앗기) 0으로
+  // ❗ 인물을 찾아 돌아다니는 동안 배고픔 막대가 차오른다. 가득 차면 하트가 줄고 다시 0부터. 무엇이든 먹으면(사냥·채집·빼앗기) 0으로 (화면에는 거꾸로 "남은 배부름 = 1 - fx.hunger" 막대가 줄어든다)
   const hungerData = () => fightData() && fightData().hunger;
   function ate() { fx.hunger = 0; fx.hungerWarned = false; }
   // 배고픔·목마름 알림이 연달아 뜨지 않게: 마지막 알림 뒤 needGap 초가 지나야 다음 알림
@@ -1434,7 +1434,7 @@ window.RPG = (function () {
       return true;
     }
     if (k === 'drink' && claimBlocks()) return true;
-    fx.busy = { t: now, kind: k, dur: k === 'drink' ? 900 : 550 };
+    fx.busy = { t: now, kind: k, dur: k === 'drink' ? 900 : 550, gx, gy };
     if (window.Sound) window.Sound.play(k === 'drink' ? 'drink' : 'pick');
     let r = null;
     if (k === 'pick') {
@@ -1449,7 +1449,9 @@ window.RPG = (function () {
     } else if (k === 'drink') {
       fx.thirst = 0; fx.thirstWarned = false;
       fx.ripple = { t: now, x: gx * T + 8, y: gy * T + 8 };
-      r = onFight({ kind: 'drink' });
+      // 마시는 모습을 먼저 다 보여 주고 말풍선을 띄운다 (바로 띄우면 세상이 멈춰 숙인 몸이 굳어 보였다)
+      const t0 = fx.busy.t;
+      setTimeout(() => { if (fx.busy && fx.busy.t === t0 && mode === 'explore') onFight({ kind: 'drink' }); }, fx.busy.dur - 60);
     }
     if (r && r.d) pop = { t: now, d: r.d };
     return true;
@@ -2267,7 +2269,7 @@ window.RPG = (function () {
     // 칼 베기: 몸도 베는 쪽으로 살짝 나간다
     const sw = fx.swing && canMove(), q = sw ? Math.min(1, (now - fx.swing) / (fx.swingLen || STAB_LEN)) : 0, [ux, uy] = DIRS[me.dir];
     const lunge = sw ? swingLunge(q) : 0, px = me.x + ux * lunge, py = me.y + uy * lunge;
-    const crouch = !!(fx.busy && canMove());   // 따기·마시기: 쪼그려 앉음
+    const crouch = !!(fx.busy && canMove());   // 따기·마시기: 그쪽을 보고 몸을 숙였다 폈다 (다침 그림으로 앉히면 넘어지는 것처럼 보였다)
     // 😴 집에 들어가 자기: 문으로 걸어 들어가 사라졌다가(문 위에 Zz), 아침에 문에서 나온다
     if (fx.sleep) {
       const k = (now - fx.sleep.t) / SLEEP_LEN, dx = DOOR[0] * T, dy = DOOR[1] * T;
@@ -2275,8 +2277,20 @@ window.RPG = (function () {
       if (k < 0.86) return;
       chara(dx, dy, { look: ME, dir: 'down', walk: false }); return;
     }
-    chara(px, py, { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk, sit: sit || crouch, rope: sit, slash: sw ? q : null, move: fx.move, spd: 4,
+    if (crouch && fx.busy.kind === 'drink') drinkFx(fx.busy, now);
+    chara(px, py + (crouch ? 1 + (tick(180) % 2) : 0), { look: ME, dir: sit ? 'down' : me.dir, walk: me.walk && !crouch, sit, rope: sit, slash: sw ? q : null, move: fx.move, spd: 4,
       spear: !sw && (has('lookout') || has('watch')), torch: has('lookout') && !has('leviathan'), hurt: (scene.gauge || 0) >= 70 });
+  }
+  // 💧 물 마시기: 바라보는 물 칸에 물결이 퍼지고, 두 손으로 떠 올린 물방울이 튄다
+  function drinkFx(b, now) {
+    const k = Math.min(1, (now - b.t) / b.dur), wx = b.gx * T + 8, wy = b.gy * T + 9;
+    add(-1e4 + 1, () => {
+      ctx.strokeStyle = '#e7f5ff'; ctx.lineWidth = 1;
+      [0, 0.35].forEach(d => { const q = (k + d) % 1; ctx.globalAlpha = 0.8 * (1 - q); ctx.beginPath(); ctx.ellipse(wx, wy, 2 + q * 6, 1 + q * 3, 0, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.globalAlpha = 1;
+    });
+    const hx = me.x + 8 + DIRS[me.dir][0] * 5, hy = me.y + 8;
+    add(me.y + 20, () => { for (let i = 0; i < 3; i++) { const q = (k * 2 + i / 3) % 1; P(Math.round(hx + (i - 1) * 2), Math.round(hy - q * 4), q < 0.7 ? '#a5d8ff' : '#e7f5ff'); } });
   }
   // 하트가 줄거나 늘 때 캐릭터 머리 위로 하트가 떠오른다 (하트 1칸 = 게이지 10)
   let pop = null;
@@ -2421,17 +2435,17 @@ window.RPG = (function () {
     if (fx.raider && tick(150) % 2) dot(fx.raider.x / T + 0.5, fx.raider.y / T + 0.5, '#ff4d4d', 3);
     if (fx.homeThief && tick(150) % 2) dot(fx.homeThief.x / T + 0.5, fx.homeThief.y / T + 0.5, '#ff4d4d', 3);
     dot(me.x / T + 0.5, me.y / T + 0.5, tick(400) % 2 ? '#ffffff' : '#74c0fc', 3);
-    // 배고픔 막대 (계약 전에만): 고기 그림 + 막대. 70%를 넘으면 빨갛게 깜빡
+    // 배부름 막대 (계약 전에만): 고기 그림 + 막대. 남은 배부름이 줄어들고, 30% 아래면 빨갛게 깜빡 (먹으면 가득)
     if (hungerData() && !lawful()) {
-      const by = y + h + 5, bw = w - 9, q = Math.min(1, fx.hunger || 0), red = q > 0.7;
+      const by = y + h + 5, bw = w - 9, q = Math.max(0, 1 - (fx.hunger || 0)), red = q < 0.3;
       R(x - 2, by - 2, w + 4, 9, OUT);
       R(x, by + 1, 4, 3, '#c0603a'); R(x + 1, by, 2, 1, '#e07a4a'); R(x + 4, by + 2, 2, 1, '#f5f5f5');   // 고기
       R(x + 8, by, bw, 5, '#3a3448');
       R(x + 8, by, Math.round(bw * q), 5, red && tick(250) % 2 ? '#ff6b6b' : red ? '#e03131' : '#f59f00');
     }
-    // 목마름 막대: 물방울 그림 + 막대 (파랑, 70%를 넘으면 빨갛게 깜빡)
+    // 물 막대: 물방울 그림 + 막대 (파랑). 남은 물이 줄어들고, 30% 아래면 빨갛게 깜빡 (마시면 가득)
     if (thirstData() && !lawful()) {
-      const by = y + h + 5 + (hungerData() ? 10 : 0), bw = w - 9, q = Math.min(1, fx.thirst || 0), red = q > 0.7;
+      const by = y + h + 5 + (hungerData() ? 10 : 0), bw = w - 9, q = Math.max(0, 1 - (fx.thirst || 0)), red = q < 0.3;
       R(x - 2, by - 2, w + 4, 9, OUT);
       R(x + 1, by, 2, 1, '#74c0fc'); R(x, by + 1, 4, 3, '#339af0'); P(x + 1, by + 1, '#d0ebff');   // 물방울
       R(x + 8, by, bw, 5, '#3a3448');

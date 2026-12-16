@@ -774,7 +774,7 @@
     $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);
-    if (res.hunger) window.RPG.addHunger(res.hunger);   // 먹을 것을 나눠 줌 → 배고픔 막대가 차오름
+    if (res.hunger) window.RPG.addHunger(res.hunger);   // 먹을 것을 나눠 줌 → 배부름 막대가 줄어듦
     // 마지막 카드였으면 바로 클리어를 기록한다 (동작·결과를 보는 중에 지도로 나가거나 새로고침해도 남도록)
     if (E.isIslandDone(state)) E.finishIsland(state);
     save();

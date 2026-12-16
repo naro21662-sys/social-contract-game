@@ -46,7 +46,9 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   await standBy(p, 'w', [-5, -4]);
   await p.evaluate(() => RPG.addHunger(1)); await wait(p, 100);                      // 배고픔 0.95 → 약 1초 뒤 가득
   const free = await corner(p);
-  await p.keyboard.press('x'); await wait(p, 1300);                                   // 물 마시기 (마시는 사이 배고픔이 가득 참)
+  await p.keyboard.press('x'); await wait(p, 350);                                    // 물 마시기 (마시는 사이 배부름이 바닥남)
+  c.ok((await sayText(p)) === '' && !(await p.evaluate(() => RPG.frozen())), '마시는 모습을 먼저 보여 줌 (0.35초에는 말풍선 없음)');
+  await wait(p, 950);
   c.ok(/연못물/.test(await sayText(p)), '물을 마시면 "연못물" 말풍선이 먼저');
   c.ok(diff(free, await corner(p)) < 25, '말풍선이 떠 있어도 미니맵·막대가 보임');
   await shot(p, 'fixes-drink');
@@ -55,7 +57,7 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   let name = '';
   for (let i = 0; i < 30 && !name; i++) { await wait(p, 200); name = await sayName(p); }
   const txt = await sayText(p);
-  c.ok(name === '🧺 식량 주머니' && /배고픔이 가득 차서/.test(txt), `조금 뒤 '🧺 식량 주머니' 말풍선 (${name} / ${txt.slice(0, 30)})`);
+  c.ok(name === '🧺 식량 주머니' && /배부름 막대가 바닥나서/.test(txt), `조금 뒤 '🧺 식량 주머니' 말풍선 (${name} / ${txt.slice(0, 30)})`);
   await closeSay(p);
 
   // ── 4·7·8: 몽둥이를 골라 밤에 자기
