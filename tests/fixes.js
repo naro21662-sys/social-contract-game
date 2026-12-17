@@ -113,6 +113,24 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   c.ok(/식량 0\//.test(await p.textContent('#gauge')), '주머니 식량이 0이 됨');
   await closeSay(p);
 
+  // ── 오두막 도둑과 마주치면 그냥 지나치지 않음: 가만히 있으면 덤비고, 먼저 베면 쫓아냄
+  for (const strike of [false, true]) {
+    await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 1; H.home.every = [999, 999]; H.hunger.delay = 999; H.thirst.delay = 999; H.calm = 0; });
+    let th = null;
+    for (let i = 0; i < 40 && !th; i++) { await wait(p, 250); const d = await D(p); if (d.home === 'come') th = d; }
+    for (let k = 0; k < 3 && await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast'))); k++) await closeSay(p);
+    th = await D(p);
+    await p.evaluate(([x, y]) => RPG.warp(x + 1.1, y, 'left'), [th.hx, th.hy]); await wait(p, 120);
+    const ph = (await D(p)).home;
+    if (strike) { await p.keyboard.press('x'); await wait(p, 600); }
+    else await wait(p, 1500);
+    let said = '';
+    for (let i = 0; i < 10 && !said; i++) { said = await sayText(p); if (!said) await wait(p, 200); }
+    if (strike) c.ok(/쫓아냈어요/.test(said), `먼저 베면 도둑을 쫓아냄 (멈춰 선 모습: ${ph})`);
+    else c.ok(ph === 'raise' && /먼저 무기를 휘둘렀어요/.test(said), `마주치면 도둑이 멈춰 덤빔 (${ph} → ${said.slice(0, 30)})`);
+    await closeSay(p);
+  }
+
   // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
   let over = false;

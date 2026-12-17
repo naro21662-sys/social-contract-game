@@ -392,10 +392,10 @@
     const m = natlog().mission, law = lawfulNow(), locked = survivalLeft().length > 0;
     const chips = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
       const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
-      if (t.kind === 'meet' && !ok && locked) return `<span class="skc lock">🔒 ???</span>`;
+      if (t.kind === 'meet' && !ok && locked) return '';   // 아직 나타나지 않은 ❗ 인물은 미리 보여 주지 않는다
       return `<span class="skc ${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${t.chip || t.text.replace(/^❗ /, '❗')}${n > 1 && !ok ? ` ${c}/${n}` : ''}</span>`;
     }).join('');
-    return `<span class="sk-head">${MS.title.replace('{n}', m.day)} · ${MS.now}${m.done ? ' 🎉' : ''}</span><span class="sk-main">${main}</span>${chips ? `<span class="sk-chips">${chips}</span>` : ''}`;
+    return `<span class="sk-head">${law ? '' : (MS.head || '') + ' · '}${MS.title.replace('{n}', m.day)} ${MS.now}${m.done ? ' 🎉' : ''}</span><span class="sk-main">${main}</span>${chips ? `<span class="sk-chips">${chips}</span>` : ''}`;
   }
 
   // 찾아가는 동안: 대화창은 숨기고, 지도 위에 목표 한 줄과 방향키를 띄운다
@@ -496,6 +496,7 @@
       else { hearts = -F.home.loss; text = V ? V.text : F.home.text; }
     }
     else if (e.kind === 'homeRepel') { who = '나'; text = e.visitor && F.home.visitor ? F.home.visitor.repel : F.home.repel; }
+    else if (e.kind === 'homeClash') { hearts = -F.home.clash.loss; who = e.visitor && F.home.visitor ? F.home.visitor.who : F.home.who; text = F.home.clash.text; }   // 오두막 도둑과 마주쳐 먼저 맞음
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'kill') { who = '☠️ ' + e.name; hearts = e.fought ? (F.kill.gain || 0) : 0; text = josa((e.fought ? F.kill.fought : F.kill.text).replace(/\{name\}/g, e.name)); }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
@@ -516,7 +517,7 @@
     const L = natlog();
     if (e.kind === 'rob') L.rob += 1;
     else if ((e.kind === 'hunt' || e.kind === 'gather' || e.kind === 'herb') && ok) L.food += 1;
-    else if (['counter', 'strike', 'revenge', 'home', 'nightRaid', 'sleepRobbed'].includes(e.kind)) L.hit += 1;
+    else if (['counter', 'strike', 'revenge', 'home', 'homeClash', 'nightRaid', 'sleepRobbed'].includes(e.kind)) L.hit += 1;
     else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
     else if (e.kind === 'hunger' || e.kind === 'thirst') L.hunger += 1;
     else if (e.kind === 'death') L.dead += 1;
@@ -528,7 +529,7 @@
     save(); renderGauge();
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
     const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
-      counter: 'nasty', strike: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', kill: 'brute', death: 'short' };
+      counter: 'nasty', strike: 'nasty', homeClash: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', kill: 'brute', death: 'short' };
     const MS = F.misery && F.misery.short, why = e.kind === 'death' && MS && MS.death ? josa(MS.death.replace('{name}', e.name)) + ' ' : '';
     if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind], why), 2600);
     if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && MS) setTimeout(() => stampOf('short', (MS.low || '') + ' '), 2600);
@@ -540,7 +541,7 @@
     const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), null, toast);
     // 📋 오늘의 생존 미션
-    const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
+    const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
     if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));

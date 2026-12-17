@@ -1306,6 +1306,28 @@ window.RPG = (function () {
       if (d <= s) { h.x = gx; h.y = gy; h.path.shift(); } else { h.x += dx / d * s; h.y += dy / d * s; }
       return !h.path.length;
     };
+    // 🗡️ 오두막 주인(나)과 마주치면 그냥 지나치지 않는다: 멈춰 무기를 치켜들고(이때 먼저 베면 쫓아냄) 덤빈 뒤 달아난다
+    const mdx = me.x - h.x, mdy = me.y - h.y, md = Math.hypot(mdx, mdy);
+    const faceMe = () => { h.dir = Math.abs(mdx) >= Math.abs(mdy) ? (mdx > 0 ? 'right' : 'left') : (mdy > 0 ? 'down' : 'up'); };
+    if ((h.phase === 'come' || h.phase === 'steal') && md < 1.6 * T && !fx.sleep) {
+      h.phase = 'raise'; h.t = now; faceMe();
+      if (window.Sound) window.Sound.play('swish');
+      return;
+    }
+    if (h.phase === 'raise') { faceMe(); if (now - h.t > 650) { h.phase = 'stab'; h.t = now; if (window.Sound) window.Sound.play('swish'); } return; }
+    if (h.phase === 'stab') {
+      if (!h.done && now - h.t > STAB_HIT) {
+        h.done = true;
+        if (md < 1.9 * T) {
+          fx.shake = now; fx.meHit = now; fx.spark = { t: now, x: me.x + 8, y: me.y + 8 };
+          if (window.Sound) window.Sound.play('hit');
+          const res = onFight && onFight({ kind: 'homeClash', visitor: !!h.visitor });
+          if (res && res.d) pop = { t: now, d: res.d };
+        }
+      }
+      if (now - h.t > 700) { h.phase = 'flee'; h.t = now; h.bag = false; h.path = findPath(h.from[0], h.from[1], tileOf(h.x, h.y)); }
+      return;
+    }
     if (h.phase === 'come' && walk(PACE.go)) { h.phase = 'steal'; h.t = now; h.dir = 'up'; }
     else if (h.phase === 'steal' && now - h.t > 1500) {
       h.phase = 'flee'; h.t = now; h.bag = true; h.path = findPath(h.from[0], h.from[1], DOOR);
@@ -1697,8 +1719,10 @@ window.RPG = (function () {
     }
     const h = fx.homeThief;
     if (h && mode === 'explore' && !(now - (h.hit || 0) < 400 && tick(60) % 2)) {
-      chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase !== 'steal', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
-      if (h.phase === 'steal') emo(h.x, h.y, '!');
+      const fight = h.phase === 'raise' || h.phase === 'stab';
+      chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase === 'come' || h.phase === 'flee', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
+      if (fight) swordAt(h.x, h.y, h.dir, h.phase === 'stab' ? Math.min(1, (now - h.t) / STAB_LEN) : 'raise', h.t / 91);
+      if (h.phase === 'steal' || h.phase === 'raise') emo(h.x, h.y, '!');
     }
     if (fx.spark && now - fx.spark.t < 160) {   // 칼이 닿은 곳에 번쩍
       const { x, y } = fx.spark, k = (now - fx.spark.t) < 80 ? 3 : 2;
