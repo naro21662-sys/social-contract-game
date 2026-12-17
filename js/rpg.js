@@ -1845,6 +1845,7 @@ window.RPG = (function () {
       if (knockMove(v)) return;
       if (v.fight) return tickCounter(v, dt, now);
       if (v.brawl) return;   // 주민끼리 싸우는 중 (tickBrawl 이 움직임)
+      if (now < (fx.stillUntil || 0)) { v.walk = false; return; }   // 시험용 RPG.debugStill: 잠깐 제자리에 세움
       if (v.goPath && v.goPath.length) {   // 정해진 곳(연못 등)으로 걸어가는 중
         const [gx, gy] = v.goPath[0], dx = gx - v.x, dy = gy - v.y, d = Math.hypot(dx, dy), s = PACE.go * dt;
         v.walk = true; v.spd = PACE.go; v.dir = dirTo([v.x, v.y], [gx, gy]);
@@ -3035,6 +3036,8 @@ window.RPG = (function () {
       return true;
     },
     // 시험용: 지금 무기로 dir 쪽 맞는 거리(점) [그림에 맞춘 거리, data 의 reach]
+    // 시험용: sec 초 동안 주민이 제자리에 선다 (싸움·밀려남은 그대로)
+    debugStill(sec) { fx.stillUntil = performance.now() + sec * 1000; },
     debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },

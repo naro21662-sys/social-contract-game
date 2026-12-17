@@ -92,6 +92,7 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     for (const [extra, want] of [[-3, true], [8, false]]) {
       await start(p, w, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; });
       const R = (await p.evaluate(() => RPG.debugReach('right')))[0];
+      await p.evaluate(() => RPG.debugStill(3));   // 휘두르는 동안 대상이 걸어서 비켜 가지 않게 (시험만)
       const v = await p.evaluate(() => RPG.debug().folk.find(f => f[0] !== 'h1'));
       await p.evaluate(([x, y]) => RPG.warp(x, y, 'right'), [v[1] - (R + extra) / 16, v[2]]); await wait(p, 30);
       await p.keyboard.press('x'); await wait(p, 900);
@@ -154,11 +155,12 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   for (let i = 0; i < 40 && !rd; i++) { await wait(p, 250); if (await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast')))) await closeSay(p); const d = await D(p); if (d.deadly) rd = d; }
   c.ok(!!rd && rd.deadly === 2, '3일째 밤 습격자는 목숨을 노림 (체력 2)');
   const gr0 = (await D(p)).graves;
-  for (let i = 0; i < 6 && (await D(p)).deadly; i++) {
+  const openSay = () => p.evaluate(() => { const e = document.getElementById('say'); return !e.classList.contains('hidden') && !e.classList.contains('toast'); });
+  for (let i = 0; i < 12 && (await D(p)).deadly; i++) {
+    for (let k = 0; k < 3 && await openSay(); k++) await closeSay(p);   // 경고 대화창이 떠 있으면 세상이 멈춰 X가 닫기로 쓰인다
     const d = await D(p); if (d.rx == null) break;
     await p.evaluate(([x, y]) => RPG.warp(x + 1.1, y, 'left'), [d.rx, d.ry]); await wait(p, 40);
     await p.keyboard.press('x'); await wait(p, 900);
-    if (await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast')))) await closeSay(p);
   }
   const gr1 = await D(p);
   c.ok(gr1.graves > gr0 && !gr1.deadly, '두 번 베면 습격자가 쓰러져 죽음 (무덤)');
