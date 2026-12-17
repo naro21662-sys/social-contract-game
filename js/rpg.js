@@ -465,12 +465,14 @@ window.RPG = (function () {
   // 칸 글자: T 나무, g 풀, o 꽃밭, p 흙길, r 바위, s 모래, w 물, k 나무다리(부두), b 열매 덤불, c 밭. 칸 번호는 마을 왼쪽 위가 (0, 0)
   // 섬은 바다로 둘러싸인 둥근 섬이고, 이야기 무대인 마을(가로 10칸 × 세로 8칸)이 섬 한가운데에 있다(내 오두막이 어디서든 노려질 수 있는 자리).
   // 마을 밖: 북쪽 숲과 벌목터, 동쪽 바닷가 부두, 남쪽 밭, 서쪽 이웃 오두막들, 북서쪽 연못
+  // 길이 마을 안에서 끊기지 않게 (선생님: "뚝뚝 이어붙인 느낌"): 서쪽 길(4줄)·북쪽 길(5열)·동쪽 길이 마을 안 길과 이어진다.
+  // 오두막 옆 밭(6~8열, 4~5줄)은 피해 동쪽 길은 3줄로 돌아간다
   const VILLAGE = [
-    'TTTTgggTTT',
-    'TggggggrgT',
-    'TgggoggggT',
-    'TggggggggT',
-    'ggpppggggg',
+    'TTTTgpgTTT',
+    'TggggpgrgT',
+    'TgggopgggT',
+    'Tgggpppppp',
+    'pppppggggp',
     'ggggpggggg',
     'ggggpggggg',
     'TgggpggggT'];
@@ -684,12 +686,14 @@ window.RPG = (function () {
       // 홉스 섬 계약 전: 애써 일궈도 빼앗기니 버려진 잡초밭 (먹을 것이 없다). 리바이어던 뒤에야 곡식이 자란다 (docs/content.md)
       if (scene.island === 'hobbes' && !lawful()) {
         if (!ready(LPC.plants)) return;
-        for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-          const k = (c * 7 + r * 13) % 3;
-          ctx.globalAlpha = 0.55; ctx.drawImage(LPC.terrain, 96 + (c % 2) * 32, 96, 32, 32, x + c * T, y + r * T, T, T); ctx.globalAlpha = 1;   // 흐릿하게 남은 옛 밭 흙
-          ctx.drawImage(LPC.plants, 256 + k * 32, 64, 32, 32, x + c * T, y + r * T, T, T);                                                  // 잡초
-        }
-        R(x, y, 3 * T, 1, 'rgba(75,46,23,.45)'); R(x, y + 2 * T - 1, 3 * T, 1, 'rgba(75,46,23,.45)');   // 무너진 밭둑
+        // 네모난 흙바닥·밭둑 없이 잡초 포기를 들쭉날쭉 흩어 풀밭과 이어지게 (네모 칸이 덧붙인 것처럼 보였다)
+        const tufts = [[0.1, 0.0], [1.0, -0.15], [1.9, 0.05], [0.45, 0.85], [1.45, 0.95], [2.3, 0.8], [-0.4, 0.45], [2.75, 0.3], [0.9, 1.45], [1.95, 1.4]];
+        tufts.forEach(([tx, ty], i) => {
+          const k = i % 3, sz = i < 6 ? T : T * 0.75, ox = x + tx * T + (T - sz) / 2, oy = y + ty * T + (T - sz);
+          ctx.globalAlpha = i < 6 ? 1 : 0.85; ctx.drawImage(LPC.plants, 256 + k * 32, 64, 32, 32, ox, oy, sz, sz); ctx.globalAlpha = 1;
+        });
+        // 쓰러진 옛 울타리 말뚝 두 개 (여기가 예전엔 밭이었다는 흔적)
+        R(x + 1, y + 2 * T - 6, 2, 5, '#6b4a2b'); R(x + 3 * T - 4, y + 3, 5, 2, '#6b4a2b');
         return;
       }
       // LPC 흙 위에 갈아 놓은 밭
@@ -1089,7 +1093,7 @@ window.RPG = (function () {
     v.dead = true; v.fight = null; fx.deaths += 1;
     if (fx.claim && fx.claim.v === v) fx.claim = null;
     if (fx.brawl && (fx.brawl.a === v || fx.brawl.v === v || fx.brawl.h === v)) endBrawl();
-    fx.graves.push({ x: Math.round(v.x), y: Math.round(v.y), t: now });
+    fx.graves.push({ x: Math.round(v.x), y: Math.round(v.y), t: now, look: v.look, dir: v.dir, px: v.x * T, py: v.y * T });   // 쓰러진 몸을 잠깐 보여 준 뒤 무덤
     fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
     fx.raidAt = fx.raidAt ? Math.min(fx.raidAt, now + raidDelay() / 2) : now + raidDelay() / 2;
     fx.scream = { t: now, x: v.x * T + 8, y: v.y * T + 8 };
@@ -1628,8 +1632,19 @@ window.RPG = (function () {
       edgeArrow(b.v.x * T + 8, b.v.y * T + 8, '#ff922b');
     }
     // 무덤: 흙더미와 나무 십자가
+    if (fx.blood && fx.blood.length) {   // 다친 사람이 흘린 핏방울 (8초 뒤 사라짐)
+      const now0 = performance.now(); fx.blood = fx.blood.filter(b => now0 - b.t < 8000);
+      fx.blood.forEach(b => add(-1e4 + 2, () => { ctx.globalAlpha = 0.8 * (1 - (now0 - b.t) / 8000); R(Math.round(b.x), Math.round(b.y), 1, 1, '#a61e1e'); ctx.globalAlpha = 1; }));
+    }
     fx.graves.forEach(g => {
-      const x = g.x * T, y = g.y * T;
+      const x = g.x * T, y = g.y * T, k = (performance.now() - g.t) / 1000;
+      // ☠️ 내 손에 죽은 사람: 4초 동안 쓰러져 피를 흘리며 누워 있다가 무덤이 된다 (선생님: 죽음이 보여야 한다)
+      if (g.look && k < 4) {
+        add(g.py + 13, () => { ctx.globalAlpha = 0.75; ctx.fillStyle = '#8a1c1c'; ctx.beginPath(); ctx.ellipse(g.px + 8, g.py + 14, 3 + Math.min(1, k / 2) * 6, 1.5 + Math.min(1, k / 2) * 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; });
+        chara(g.px, g.py, { look: g.look, dir: g.dir, faint: Math.min(1, k / 0.8) });
+        return;
+      }
+      if (g.look) add(y + 11, () => { ctx.globalAlpha = 0.35; ctx.fillStyle = '#8a1c1c'; ctx.beginPath(); ctx.ellipse(x + 8, y + 14, 8, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; });   // 남은 핏자국
       add(y + 12, () => {
         R(x + 3, y + 11, 10, 3, '#6b4a2b'); R(x + 4, y + 10, 8, 1, '#7d5a36');
         R(x + 7, y + 2, 2, 10, '#8b5a2b'); R(x + 5, y + 4, 6, 2, '#8b5a2b'); P(x + 7, y + 2, '#a0703c');
@@ -1801,9 +1816,10 @@ window.RPG = (function () {
       }
       // 맞았거나, 내가 빼앗은 뒤(계약 전)에는 나를 피해 달아난다
       const flee = canMove() && ((v.scare || 0) > now || (fx.wary && !lawful() && Math.hypot(v.x - p[0], v.y - p[1]) < 2.4));
-      if (flee) { v.spd = PACE.flee; return roam(v, dt, PACE.flee, p); }
+      const limp = v.hp !== undefined && v.hp < (folkSpec(v).hp || 1) ? 0.55 : 1;   // 다친 사람은 다리를 절어 느리다
+      if (flee) { v.spd = PACE.flee * limp; return roam(v, dt, PACE.flee * limp, p); }
       if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
-      v.spd = PACE.stroll; roam(v, dt, PACE.stroll);
+      v.spd = PACE.stroll * limp; roam(v, dt, PACE.stroll * limp);
     });
     animals().forEach(a => {
       if (a.fight && !canMove()) a.fight = null;
@@ -1831,6 +1847,13 @@ window.RPG = (function () {
         if (f.phase === 'raise' || f.phase === 'warn') emo(px, py, '!');
       }
       else if (hit) emo(v.x * T, v.y * T, '!');
+      // 🩸 다친 사람은 멀쩡하지 않다: 머리 위 남은 체력, 몸에 핏자국, 걸으면 핏방울을 흘리고 다리를 전다
+      const maxHp = folkSpec(v).hp || 1;
+      if (!f && v.hp !== undefined && v.hp < maxHp) {
+        add(9998, () => { for (let i = 0; i < maxHp; i++) R(px + 8 - maxHp * 2 + i * 4, py - 4, 3, 2, i < v.hp ? '#e03131' : '#5c5346'); });
+        add(py + 16.5, () => { R(px + 6, py + 6, 2, 2, '#c92a2a'); P(px + 9, py + 8, '#a61e1e'); if (v.hp <= 0) { R(px + 5, py + 9, 3, 1, '#c92a2a'); } });
+        if (v.walk && (!v.bleedT || now - v.bleedT > 450)) { v.bleedT = now; (fx.blood = fx.blood || []).push({ x: px + 7 + Math.random() * 2, y: py + 14, t: now }); }
+      }
       if (talking) emo(v.x * T, v.y * T, '...');
     });
     animals().forEach(a => {

@@ -131,6 +131,18 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     await closeSay(p);
   }
 
+  // ── 다친 사람은 멀쩡하지 않음: 빌며 내준 사람은 다리를 절고(느림), 다시 치면 쓰러져 4초 누워 있다가 무덤
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; });
+  const hitG = async () => { const v = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma')); await p.evaluate(([x, y]) => RPG.warp(x - 1, y, 'right'), [v[1], v[2]]); await wait(p, 60); await p.keyboard.press('x'); await wait(p, 900); };
+  await hitG(); await hitG();
+  const g0 = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma')); await wait(p, 3000);
+  const g1 = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma'));
+  c.ok(Math.hypot(g1[1] - g0[1], g1[2] - g0[2]) < 3 * 2.6 * 0.6 + 0.5, '빼앗긴 사람은 다쳐서 느리게 달아남');
+  await hitG();
+  c.ok((await D(p)).dead.includes('grandma'), '다시 치면 쓰러져 죽음');
+  await shot(p, 'fixes-death');
+  for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
+
   // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
   let over = false;

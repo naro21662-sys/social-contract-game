@@ -14,7 +14,11 @@ const { open, startHobbes, shot, checker } = require('./lib');
 
   // 생존 할 일(물·열매)을 하기 전에는 ❗ 낯선 사람이 오지 않고, 온다고 미리 알리지도 않는다
   c.ok(await p.evaluate(() => RPG.waiting()) && !/낯선 사람|찾아와요|🔒/.test(await ms()) && /자기보존/.test(await ms()), '할 일을 하기 전: ❗ 인물 없음, 미리 알리지 않음, 목표는 자기보존');
+  await p.evaluate(() => RPG.warp(9, 9, 'down')); await p.waitForTimeout(300);
+  const pos0 = await p.evaluate(() => RPG.debug());
   await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3500);
+  const pos1 = await p.evaluate(() => RPG.debug());
+  c.ok(Math.hypot(pos1.x - pos0.x, pos1.y - pos0.y) < 0.5, `할 일을 마쳐도 순간이동하지 않음 (${pos0.x.toFixed(1)},${pos0.y.toFixed(1)} → ${pos1.x.toFixed(1)},${pos1.y.toFixed(1)})`);
   c.ok(!(await p.evaluate(() => RPG.waiting())) && /낯선 사람/.test(await ms()), '할 일을 마치면 ❗ 낯선 사람이 나타남');
 
   // 해 질 녘 직전까지 시간을 넘겨도, ❗를 아직 안 만났으면 해가 지지 않는다

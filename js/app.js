@@ -345,7 +345,8 @@
     };
   }
 
-  function renderCard() {
+  // keep: 지도를 걷는 중에 ❗ 인물만 새로 띄울 때(할 일을 마침·새 날). 섬에 처음 들어온 것처럼 처음 자리로 순간이동하지 않게
+  function renderCard(keep) {
     const card = E.currentCard(state);
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
@@ -353,7 +354,7 @@
     cardEl.classList.remove('hidden');
     // 📋 하루 목표 미션(홉스 섬): 카드의 day 가 오늘보다 뒤면 아직 ❗ 인물이 나타나지 않는다
     const rpg = view() === window.RPG, MS = rpg && missionData(), gated = !!(MS && ((card.day && card.day > natlog().mission.day) || survivalLeft().length));
-    updateScene(gated ? null : card, state.index === 0 || forceInstant); forceInstant = false;
+    updateScene(gated ? null : card, !keep && (state.index === 0 || forceInstant)); forceInstant = false;
     if (rpg) {
       if (MS) window.RPG.setDay(natlog().mission.day);   // 다시 들어왔을 때 시계를 미션 날짜에 맞춘다
       if (gated) { window.RPG.wait(); showSeek(null); return; }
@@ -539,7 +540,7 @@
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
     const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded'].includes(e.kind);
-    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), null, toast);
+    showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
     if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
@@ -618,7 +619,7 @@
     }
     save(); renderGauge(); seekText();
     // 생존 할 일을 막 다 했으면: 기다리던 ❗ 인물이 나타난다
-    if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(); }, 2600);
+    if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(true); }, 2600);
   }
   // 시험용 (브라우저 콘솔·tests/): 오늘 생존 할 일을 모두 해낸 것으로
   window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind) };
@@ -634,7 +635,7 @@
     // 연못을 차지할 사람이 없어 연못 사건이 안 생겼으면 그 줄은 해낸 것으로
     if (missionToday().some(t => t.kind === 'claim') && !window.RPG.claimOn()) m.got.claim = 1;
     save(); renderGauge();
-    if (window.RPG.waiting()) renderCard();   // 오늘 만날 ❗ 인물이 생겼는지 다시 본다
+    if (window.RPG.waiting()) renderCard(true);   // 오늘 만날 ❗ 인물이 생겼는지 다시 본다
   }
   function missionHTML() {
     const M = missionData();
