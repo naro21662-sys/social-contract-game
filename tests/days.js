@@ -1,0 +1,60 @@
+// 📋 하루 목표 미션: 날마다 미션 줄이 바뀌고, ❗ 인물을 만나기 전에는 해가 지지 않는지 (약 1분)
+const { open, startHobbes, shot, checker } = require('./lib');
+(async () => {
+  const { b, p, errs } = await open('iPhone 13'); const c = checker('하루 목표 미션');
+  await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
+  await startHobbes(p);
+  await p.waitForSelector('#dpad:not(.hidden)'); await p.waitForTimeout(800);
+  const ms = () => p.evaluate(() => document.getElementById('gauge-mission').textContent + ' ' + document.getElementById('seek').textContent)   /* 오늘 할 일은 화면 위 '지금 할 일' 띠(#seek)에 */;
+
+  // 1일째: 미션 줄에 ❗ 낯선 사람 만나기가 들어 있다
+  let t = await ms();
+  c.ok(/1일째/.test(t) && /연못 물/.test(t), '1일째 미션 줄에 오늘 할 일이 있음');
+  await shot(p, 'days-1');
+
+  // 생존 할 일(물·열매)을 하기 전에는 ❗ 낯선 사람이 오지 않고, 온다고 미리 알리지도 않는다
+  c.ok(await p.evaluate(() => RPG.waiting()) && !/낯선 사람|찾아와요|🔒/.test(await ms()) && /자기보존/.test(await ms()), '할 일을 하기 전: ❗ 인물 없음, 미리 알리지 않음, 목표는 자기보존');
+  await p.evaluate(() => RPG.warp(9, 9, 'down')); await p.waitForTimeout(300);
+  const pos0 = await p.evaluate(() => RPG.debug());
+  await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3500);
+  const pos1 = await p.evaluate(() => RPG.debug());
+  c.ok(Math.hypot(pos1.x - pos0.x, pos1.y - pos0.y) < 0.5, `할 일을 마쳐도 순간이동하지 않음 (${pos0.x.toFixed(1)},${pos0.y.toFixed(1)} → ${pos1.x.toFixed(1)},${pos1.y.toFixed(1)})`);
+  c.ok(!(await p.evaluate(() => RPG.waiting())) && /낯선 사람/.test(await ms()), '할 일을 마치면 ❗ 낯선 사람이 나타남');
+
+  // 해 질 녘 직전까지 시간을 넘겨도, ❗를 아직 안 만났으면 해가 지지 않는다
+  await p.evaluate(() => RPG.skipClock(RPG.debug().day.left - 13)); await p.waitForTimeout(4000);
+  let d = await p.evaluate(() => RPG.debug().day);
+  c.ok(!d.night && d.left > 9, `❗를 못 만났으면 해가 멈춤 (남은 낮 ${d.left.toFixed(1)}초)`);
+
+  // 낯선 사람과 이야기하고 고르면 ✅
+  const box = await p.locator('#scene-rpg').boundingBox();
+  const D = await p.evaluate(() => RPG.debug());
+  await p.mouse.click(box.x + ((2.4 + 0.5) * 16 - D.camX) / D.CW * box.width, box.y + ((4 + 0.8) * 16 - D.camY) / 172 * box.height);
+  await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 });
+  await p.waitForTimeout(1200); await p.click('#btn-right');
+  await p.waitForSelector('#btn-next:not(.hidden)'); while (!(await p.isHidden('#btn-next'))) { await p.click('#btn-next'); await p.waitForTimeout(250); }
+  await p.waitForTimeout(1500);
+  t = await ms();
+  c.ok(/✅ ❗ ?낯선 사람/.test(t), '낯선 사람을 만나면 미션 줄에 ✅');
+  c.ok(await p.evaluate(() => RPG.waiting()), '1일째에는 더 만날 ❗ 인물이 없음 (h2는 3일째)');
+  // 이제 해가 진다 (그날 할 일을 다 해서 '미션 성공'·'오늘을 돌아보며' 대화창이 먼저 뜨고 닫히는 시간까지 기다림)
+  await p.waitForTimeout(10000);
+  d = await p.evaluate(() => RPG.debug().day);
+  c.ok(d.night || d.left < 9, '❗를 만나면 다시 해가 짐');
+
+  // 2일째: 연못을 막아선 사람 만나기, ❗ 카드 없음
+  await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
+  t = await ms();
+  c.ok(/2일째/.test(t) && /연못/.test(t), '2일째 미션 줄에 연못을 막아선 사람 만나기');
+  c.ok(await p.evaluate(() => RPG.waiting()), '2일째에는 ❗ 카드 인물이 없음');
+  c.ok(/연못/.test(await p.textContent('#seek')), '위쪽 안내가 연못으로 가라고 함');
+  await shot(p, 'days-2');
+
+  // 3일째: 이웃(h2)이 ❗로 나타난다
+  await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
+  t = await ms();
+  c.ok(/3일째/.test(t) && /이웃/.test(t), '3일째 미션 줄에 이웃·언덕 무리');
+  c.ok(!(await p.evaluate(() => RPG.waiting())), '3일째에는 ❗ 이웃이 나타남');
+  await shot(p, 'days-3');
+  c.end(errs, b);
+})();
