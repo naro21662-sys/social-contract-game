@@ -497,6 +497,7 @@
       else { hearts = -F.home.loss; text = V ? V.text : F.home.text; }
     }
     else if (e.kind === 'homeRepel') { who = '나'; text = e.visitor && F.home.visitor ? F.home.visitor.repel : F.home.repel; }
+    else if (e.kind === 'killRaider') { who = '☠️ 습격자'; hearts = F.kill.gain || 0; text = F.deadly.killed; }   // 목숨을 노리던 습격자를 쓰러뜨림 (그가 지니던 먹을 것)
     else if (e.kind === 'homeClash') { hearts = -F.home.clash.loss; who = e.visitor && F.home.visitor ? F.home.visitor.who : F.home.who; text = F.home.clash.text; }   // 오두막 도둑과 마주쳐 먼저 맞음
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'kill') { who = '☠️ ' + e.name; hearts = e.fought ? (F.kill.gain || 0) : 0; text = josa((e.fought ? F.kill.fought : F.kill.text).replace(/\{name\}/g, e.name)); }
@@ -522,7 +523,7 @@
     else if (e.kind === 'repel' || e.kind === 'homeRepel') L.repel += 1;
     else if (e.kind === 'hunger' || e.kind === 'thirst') L.hunger += 1;
     else if (e.kind === 'death') L.dead += 1;
-    else if (e.kind === 'kill') L.killed += 1;
+    else if (e.kind === 'kill' || e.kind === 'killRaider') L.killed += 1;
     // 🧺 먹을 것을 구하면 주머니에도 하나 모아 둔다
     let full = false;
     if (F.pouch && ok && (e.kind === 'hunt' || e.kind === 'gather')) { if (L.pouch < F.pouch.max) L.pouch += 1; else full = true; }
@@ -530,7 +531,7 @@
     save(); renderGauge();
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
     const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
-      counter: 'nasty', strike: 'nasty', homeClash: 'nasty', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', kill: 'brute', death: 'short' };
+      counter: 'nasty', strike: 'nasty', homeClash: 'nasty', killRaider: 'short', revenge: 'nasty', nightRaid: 'nasty', rob: 'brute', brawl: 'brute', kill: 'brute', death: 'short' };
     const MS = F.misery && F.misery.short, why = e.kind === 'death' && MS && MS.death ? josa(MS.death.replace('{name}', e.name)) + ' ' : '';
     if (ST[e.kind]) setTimeout(() => stampOf(ST[e.kind], why), 2600);
     if (heartsLeft(E.island(state), state.gauge) <= 3 && E.island(state).stake && MS) setTimeout(() => stampOf('short', (MS.low || '') + ' '), 2600);
@@ -542,8 +543,8 @@
     const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
-    const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
-    if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill'].includes(e.kind)) missionStep('food'); }
+    const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' || e.kind === 'killRaider' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
+    if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill', 'killRaider'].includes(e.kind)) missionStep('food'); }
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     // 💀 목숨 ♥이 0이 되면 그 자리에서 쓰러진다 (굶주림·목마름·반격·습격·도둑 모두). 무엇 때문인지 말풍선은 남겨 둔 채로
@@ -681,7 +682,8 @@
     if (ev.kind === 'dawn') missionNewDay(ev.n);
     if (ev.kind === 'night' || ev.kind === 'dawn') seekText();
     const head = (ev.lawful ? (ev.kind === 'night' ? D.lawNight : D.lawDawn) : ev.kind === 'night' ? D.nightHead : D.dawnHead).replace('{n}', ev.n);
-    const tip = ev.lawful ? '' : ev.kind === 'night' ? D.nightTip : D.dawnTip;
+    const SC = F.scarce, scTip = !ev.lawful && ev.kind === 'dawn' && SC && SC.dawn && SC.dawn[Math.min(ev.n, SC.dawn.length) - 1];
+    const tip = ev.lawful ? '' : ev.kind === 'night' ? D.nightTip : (scTip || D.dawnTip);   // 먹을 것이 줄어드는 날 아침에는 그 소식
     const b = $('daybanner');
     b.innerHTML = `${head}${tip ? `<small>${tip}</small>` : ''}`;
     b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');

@@ -143,6 +143,28 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   await shot(p, 'fixes-death');
   for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
 
+  // ── 3일째부터: 먹을 것이 줄고(덤불 마름), 습격자는 쓰러뜨릴 때까지 덤빔 (선생님: 살기 위해 남을 죽여야 하는 상황)
+  await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; H.day.raid.after = [1, 2]; H.day.morningCalm = 0.01; H.calm = 0; H.revenge.loss = 0; H.day.raid.loss = 0; });
+  c.ok((await D(p)).scarce === null, '1일째에는 먹을 것이 넉넉함');
+  for (let k = 0; k < 2; k++) { await p.evaluate(() => RPG.nextDay()); await wait(p, 1500); for (let j = 0; j < 4 && await sayText(p); j++) await closeSay(p); }
+  const sc = (await D(p)).scarce;
+  c.ok(sc && sc.wither > 0 && (await D(p)).day.n === 3, `3일째: 덤불이 마르고 짐승이 숨음 (마름 ${sc && sc.wither})`);
+  await p.evaluate(() => RPG.skipClock(RPG.debug().day.left + 1));
+  let rd = null;
+  for (let i = 0; i < 40 && !rd; i++) { await wait(p, 250); if (await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast')))) await closeSay(p); const d = await D(p); if (d.deadly) rd = d; }
+  c.ok(!!rd && rd.deadly === 2, '3일째 밤 습격자는 목숨을 노림 (체력 2)');
+  const gr0 = (await D(p)).graves;
+  for (let i = 0; i < 6 && (await D(p)).deadly; i++) {
+    const d = await D(p); if (d.rx == null) break;
+    await p.evaluate(([x, y]) => RPG.warp(x + 1.1, y, 'left'), [d.rx, d.ry]); await wait(p, 40);
+    await p.keyboard.press('x'); await wait(p, 900);
+    if (await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast')))) await closeSay(p);
+  }
+  const gr1 = await D(p);
+  c.ok(gr1.graves > gr0 && !gr1.deadly, '두 번 베면 습격자가 쓰러져 죽음 (무덤)');
+  await shot(p, 'fixes-deadly');
+  for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);
+
   // ── 선생님 결정: 굶주리면 목숨이 0까지 줄어 쓰러짐 (1칸에서 멈추지 않음)
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 1.5; H.hunger.loss = 2; H.hunger.warn = ''; H.thirst.delay = 999; H.needGap = 1; });
   let over = false;

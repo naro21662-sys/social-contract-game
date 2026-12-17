@@ -609,8 +609,14 @@ window.RPG = (function () {
     }
     if (ch === 'o') { add(y + 2, () => pic('flowers', (h % 9) * 32, 96 + (h >>> 5) % 2 * 32, 32, 32, x, y)); return true; }
     if (ch === 'b') {   // 열매 덤불: 딴 뒤에는 열매가 없다
-      const ripe = !fx.picked[tx + ',' + ty];
+      const ripe = !fx.picked[tx + ',' + ty] && !withered(tx + ',' + ty), dead = withered(tx + ',' + ty);
       add(y + 12, () => {
+        if (dead) {   // 🍂 말라 죽은 덤불: 흐릿한 잎 + 갈색 마른 가지
+          ctx.globalAlpha = 0.45; pic('plants', 0, 0, 32, 32, x, y); ctx.globalAlpha = 1;
+          [[3, 6, 9], [6, 3, 11], [10, 5, 8], [12, 8, 6]].forEach(([bx, by, hgt]) => R(x + bx, y + by, 1, hgt, '#7a5230'));
+          [[2, 12, 12]].forEach(([bx, by, w]) => R(x + bx, y + by, w, 1, '#6b4a2b'));
+          return;
+        }
         pic('plants', 0, 0, 32, 32, x, y);
         if (ripe) [[4, 5], [9, 4], [6, 9], [11, 8], [3, 10]].forEach(([bx, by]) => { R(x + bx, y + by, 2, 2, '#c92a4a'); P(x + bx, y + by, '#ff8fab'); });
       });
@@ -855,7 +861,7 @@ window.RPG = (function () {
   const folk = () => (FOLK[scene.island] || []).filter(v => !v.dead);   // 쓰러진 주민은 빼고
   const allAnimals = () => ANIMALS[scene.island] || [];
   // 밤에는 동물들이 굴·숲속으로 들어가 잠든다: 지도에서 사라지고 사냥할 수 없다 (아침이면 돌아옴)
-  const animals = () => (dayData() && dayPhase().night ? [] : allAnimals());
+  const animals = () => (dayData() && dayPhase().night ? [] : allAnimals().filter((a, i) => { const s = scarce(); return a.fight || !(s && s.hide && hash01('a' + i) < s.hide); }));   // 먹을 것이 줄면 짐승도 숨는다
   function talkOf(v) {
     const d = window.TALK && window.TALK[scene.island] && window.TALK[scene.island][v.id];
     return d || { name: '주민', before: '…', after: '…' };
@@ -1120,6 +1126,8 @@ window.RPG = (function () {
     const now = performance.now();
     if (now - f.t > 1800) {
       fx.fish = null;
+      const s = scarce();
+      if (s && s.fishFail && Math.random() < s.fishFail) { if (onSay && fightData().scarceFish) onSay('나', fightData().scarceFish, true); return; }   // 물고기도 잘 안 잡힌다
       const r = onFight && onFight({ kind: 'gather', what: 'fish' });
       if (r && r.ok) { ate(); fx.drops.push({ x: f.bx - 3, y: f.by - 2, t: now, kind: 'fish' }); }
       if (r && r.d) pop = { t: now, d: r.d };
@@ -1206,8 +1214,26 @@ window.RPG = (function () {
       return;
     }
   }
+  const deadlyData = () => fightData() && fightData().deadly;
   function repel(r) {
     const now = performance.now();
+    if (r.deadly) {   // 목숨을 노리는 습격자: 베어도 물러서지 않는다. 체력이 다하면 쓰러져 죽는다
+      if (now < (r.guard || 0)) { fx.spark = { t: now, x: r.x + 8, y: r.y + 8, block: true }; if (window.Sound) window.Sound.play('block'); return; }
+      r.hp -= 1; r.hit = now; fx.shake = now; fx.spark = { t: now, x: r.x + 8, y: r.y + 8 };
+      if (window.Sound) window.Sound.play('hit');
+      if (r.hp > 0) {
+        const kx = r.x < me.x ? -1 : 1; r.x += kx * 0.5 * T; r.phase = 'come'; r.t = now; r.done = false; r.guard = now + 600;
+        if (onSay && deadlyData().hurt && !r.said) { r.said = true; onSay('☠️ 습격자', deadlyData().hurt, true); }
+        return;
+      }
+      fx.graves.push({ x: Math.round(r.x / T), y: Math.round(r.y / T), t: now, look: THIEF, dir: r.dir, px: r.x, py: r.y });
+      fx.raider = null; fx.deaths += 1; quiet(); ate();
+      fx.raidAt = now + raidDelay() * 3;   // 쓰러뜨려도 끝이 아니다: 얼마 뒤 또 다른 누군가가 온다
+      if (window.Sound) window.Sound.play('toll');
+      const res = onFight && onFight({ kind: 'killRaider' });
+      if (res && res.d) pop = { t: now, d: res.d };
+      return;
+    }
     r.hit = now; r.repelled = true; r.done = true;
     fx.shake = now; fx.spark = { t: now, x: r.x + 8, y: r.y + 8 };
     if (window.Sound) window.Sound.play('hit');
@@ -1224,7 +1250,10 @@ window.RPG = (function () {
     const spawn = night => {
       const side = me.x / T > 4 ? -1 : 1;
       fx.raider = { x: me.x + side * 6 * T, y: me.y, phase: 'warn', t: now, dir: side < 0 ? 'right' : 'left', night };
-      const F = fightData(), w = night ? F.day.raid.warn : F.revenge.warn;
+      // ☠️ 며칠째부터는 목숨을 노리는 습격자: 쫓아내도 물러서지 않고, 쓰러뜨려야 멈춘다 (선생님: 살기 위해 남을 죽여야 하는 상황)
+      const K = deadlyData(), deadly = K && dayPhase().n >= K.from;
+      if (deadly) { fx.raider.deadly = true; fx.raider.hp = K.hp; }
+      const F = fightData(), w = deadly ? K.warn : night ? F.day.raid.warn : F.revenge.warn;
       if (onSay && w) onSay('❗ 조심!', w);
       if (window.Sound) window.Sound.play('growl');
     };
@@ -1240,6 +1269,10 @@ window.RPG = (function () {
     const dx = me.x - r.x, dy = me.y - r.y, d = Math.hypot(dx, dy);
     const face = () => { r.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
     if (r.phase === 'warn' && now - r.t > 1500) { r.phase = 'come'; r.t = now; }
+    else if (r.deadly && r.phase === 'come' && d > (deadlyData().giveUp || 10) * T) {   // 멀리 달아나면 일단 물러가지만, 곧 다시 온다
+      r.phase = 'flee'; r.t = now; r.vx = r.x < me.x ? -1 : 1; r.dir = r.vx < 0 ? 'left' : 'right'; r.gaveUp = true;
+      if (onSay && deadlyData().gaveUp) onSay('나', deadlyData().gaveUp, true);
+    }
     else if (r.phase === 'come') {
       face();
       if (d > 1.1 * T) {   // 물·나무는 피해서 길을 찾아 다가온다 (0.5초마다 길을 다시 찾음)
@@ -1261,13 +1294,16 @@ window.RPG = (function () {
       if (window.Sound) window.Sound.play('hit');
       const res = onFight && onFight({ kind: r.night ? 'nightRaid' : 'revenge' });
       if (res && res.d) pop = { t: now, d: res.d };
+    } else if (r.phase === 'stab' && now - r.t > 900 && r.deadly) {
+      r.phase = 'come'; r.t = now; r.done = false;   // 목숨을 노리는 습격자는 달아나지 않고 다시 덤빈다
     } else if (r.phase === 'stab' && now - r.t > 900) {
       r.phase = 'flee'; r.t = now; r.vx = r.x < me.x ? -1 : 1; r.dir = r.vx < 0 ? 'left' : 'right';
     } else if (r.phase === 'flee') {
       r.x += r.vx * PACE.flee * T * dt;
       if (now - r.t > 2200) {   // 쫓아냈으면 빼앗긴 게 없으니 언젠가 다시 온다
         fx.raider = null; quiet();
-        if (!r.night) {
+        if (r.gaveUp) fx.raidAt = now + (deadlyData().back || 25) * 1000;   // 달아나 따돌린 습격자는 곧 다시 온다
+        else if (!r.night) {
           if (!r.repelled) fx.raids = Math.max(0, fx.raids - 1);
           fx.raidAt = fx.raids ? now + raidDelay() : 0;
         }
@@ -1429,7 +1465,20 @@ window.RPG = (function () {
     return x < 0 || y < 0 || x >= m.rows[0].length || y >= m.rows.length || seaSet.has(x + ',' + y);
   }
   // 열매 덤불·풀은 따고 나서 regrow 초가 지나면 다시 자란다
-  const ripe = (key, list) => { const t0 = list[key]; return !t0 || performance.now() - t0 > ((fightData() && fightData().gather.regrow) || 90) * 1000; };
+  // 🍂 먹을 것이 날마다 줄어든다 (data/cards.js FIGHT.hobbes.scarce): 며칠째부터 열매 덤불이 말라 죽고, 남은 덤불도 늦게 열리고, 짐승은 숨고, 물고기도 덜 잡힌다
+  // → 날이 갈수록 남의 것을 빼앗거나, 맞서는 사람을 쓰러뜨려야 먹을 수 있다 (선생님: 살기 위해 남을 죽여야 하는 상황)
+  function scarce() {
+    const S = fightData() && fightData().scarce;
+    if (!S || lawful()) return null;
+    return S.days[Math.min(dayPhase().n, S.days.length) - 1] || null;
+  }
+  const hash01 = key => { let h = 2166136261; for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
+  const withered = key => { const s = scarce(); return !!(s && s.wither && hash01(key) < s.wither); };
+  const ripe = (key, list) => {
+    if (list === fx.picked && withered(key)) return false;   // 말라 죽은 덤불
+    const t0 = list[key], s = scarce();
+    return !t0 || performance.now() - t0 > ((fightData() && fightData().gather.regrow) || 90) * 1000 * ((s && s.regrow) || 1);
+  };
 
   // ---------- 상황에 맞는 행동 (행동 버튼 하나 / 키보드 X) ----------
   // 말 걸기 > 잠자기(밤, 오두막 문 앞) > 공격(앞에 동물·사람) > 따기·풀 뜯기·마시기·낚시(바라보는 칸) > 칼 휘두르기
@@ -1731,6 +1780,7 @@ window.RPG = (function () {
         else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
       if (r.phase === 'warn' || r.phase === 'raise') emo(r.x, r.y, '!');
+      if (r.deadly && r.phase !== 'flee') { const mx = deadlyData().hp; add(9998, () => { for (let i = 0; i < mx; i++) R(r.x + 8 - mx * 2 + i * 4, r.y - 4, 3, 2, i < r.hp ? '#e03131' : '#5c5346'); }); }
     }
     const h = fx.homeThief;
     if (h && mode === 'explore' && !(now - (h.hit || 0) < 400 && tick(60) % 2)) {
@@ -2988,7 +3038,7 @@ window.RPG = (function () {
     debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },
     debugGround() { const c = lpcGround(curMap()); return c && c.toDataURL(); },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, scarce: scarce(), deadly: fx.raider && fx.raider.deadly ? fx.raider.hp : null, graves: fx.graves.length, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();
