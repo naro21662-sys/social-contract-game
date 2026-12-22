@@ -59,8 +59,13 @@ const label = p => p.textContent('#act-label');
 
 // 첫 카드(h1): 인물 옆으로 가서 말 걸고 오른쪽 선택, 끝까지 넘김
 async function card1(p, side = 'right') {
-  await p.evaluate(() => RPG.warp(2.4, 5, 'up')); await wait(p, 300);
-  await p.evaluate(() => RPG.talk()); await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await wait(p, 1200);
+  // 그날 생존 할 일을 해낸 것으로 치고(시험용), ❗ 인물이 나타나면 지도에서 그 사람을 누른다 (full-run.js 와 같은 방법)
+  await p.evaluate(() => window.AppDebug && AppDebug.finishSurvival && AppDebug.finishSurvival());
+  for (let i = 0; i < 6; i++) { await wait(p, 600); await closeSay(p); }
+  await p.locator('#scene-rpg').scrollIntoViewIfNeeded(); await wait(p, 500);
+  const box = await p.locator('#scene-rpg').boundingBox(), d = await D(p);
+  await p.mouse.click(box.x + ((2.4 + 0.5) * 16 - d.camX) / d.CW * box.width, box.y + ((4 + 0.8) * 16 - d.camY) / 172 * box.height);
+  await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await wait(p, 1200);
   await p.click('#btn-' + side);
   await p.waitForSelector('#btn-next:not(.hidden)', { timeout: 20000 });
   for (let i = 0; i < 20; i++) {
@@ -106,7 +111,7 @@ const CASES = {
       await wait(p, 400); await closeSay(p);
       await standBy(p, 'w');
       const before = await D(p);
-      await act(p); await wait(p, 700);
+      await act(p); await wait(p, 1500);   // 마시는 모습을 먼저 보여 주고 약 1초 뒤 말풍선
       const first = await sayText(p);
       if (h === 0.95) await snap(p, `${dev}-01-drink-bubble`);
       await closeSay(p);
@@ -118,8 +123,9 @@ const CASES = {
     }
     console.table(rows);
     c.ok(rows.every(r => /연못물/.test(r.첫말풍선)), '물을 마시면 먼저 "연못물을 마셨어요" 말풍선');
-    const mixed = rows.filter(r => /식량/.test(r.이어서));
-    c.ok(mixed.length === 0, `물 마신 뒤 식량 말풍선이 이어서 뜨지 않음 (뜬 경우: 배고픔 ${mixed.map(r => r.배고픔).join(', ') || '없음'})`);
+    // 물 마신 뒤 식량 말풍선이 뜨더라도 '나'가 아니라 '🧺 식량 주머니'가 말해야 헷갈리지 않는다
+    const mixed = rows.filter(r => /식량/.test(r.이어서) && !/^🧺/.test(r.이어서));
+    c.ok(mixed.length === 0, `물 마신 뒤 '나'의 식량 말풍선이 뜨지 않음 (뜬 경우: 배고픔 ${mixed.map(r => r.배고픔).join(', ') || '없음'})`);
   },
 
   // ② 아무것도 안 먹고 안 마시기 → 굶주림·목마름으로 쓰러짐 (시험에서만 막대가 빨리 차게)
@@ -223,13 +229,15 @@ const CASES = {
   // ⑥ 밤에 오두막에서 자기 (안에서 자는 장면 사진)
   async sleep(p, c) {
     await start(p);
-    await p.evaluate(() => RPG.skipClock(45)); await wait(p, 1500); await closeSay(p);
+    await card1(p);
+    // 밤까지 시간 넘기기 (남은 낮 시간 + 1초). 밤이 되며 뜨는 '오늘을 돌아보며' 등 대화창은 닫는다
+    await p.evaluate(() => RPG.skipClock(RPG.debug().day.left + 1)); for (let i = 0; i < 4; i++) { await wait(p, 700); await closeSay(p); }
     await p.evaluate(() => RPG.warp(2, 4.2, 'up')); await wait(p, 400);
     console.log('    문 앞 행동 버튼:', await label(p));
     await clearSays(p); await act(p); await wait(p, 2300); await snap(p, `${dev}-10-sleep-room`);
     await wait(p, 5000); const s = await sayText(p); await snap(p, `${dev}-11-sleep-morning`);
     console.log('    아침 말풍선:', s.slice(0, 90));
-    c.ok(/아침|오두막|자는 사이/.test(s), '자고 나면 아침 말풍선');
+    c.ok(/아침|눈을 붙|자는 사이|푹 잤/.test(s), '자고 나면 아침 말풍선');
   },
 
   // ⑦ 무기 4종: 허공에 5번 + 토끼에게 휘두르기
@@ -278,7 +286,7 @@ const CASES = {
   async dialog(p, c) {
     await start(p);
     const tryClose = async (how) => {
-      await standBy(p, 'w'); await act(p); await wait(p, 600);
+      await standBy(p, 'w'); await act(p); await wait(p, 1500);
       const opened = !!(await sayText(p));
       const d0 = await D(p);
       // 막힘 확인: 방향 누르기·행동 버튼
@@ -300,7 +308,7 @@ const CASES = {
     c.ok(rows.every(r => r.opened && !r.moved), '대화창이 떠 있는 동안 움직이지 않음');
     c.ok(rows.every(r => r.closed), '화면 누르기·말풍선 누르기·행동 버튼·엔터로 모두 닫힘');
     // 뜨자마자(0.5초 안) 누르면 닫히지 않음 (실수 방지) → 사진
-    await standBy(p, 'w'); await act(p); await wait(p, 250); await snap(p, `${dev}-13-dialog-open`);
+    await standBy(p, 'w'); await act(p); await wait(p, 1300); await snap(p, `${dev}-13-dialog-open`);
   },
 };
 
