@@ -56,5 +56,26 @@ const { open, startHobbes, shot, checker } = require('./lib');
   c.ok(/3일째/.test(t) && /이웃/.test(t), '3일째 미션 줄에 이웃·언덕 무리');
   c.ok(!(await p.evaluate(() => RPG.waiting())), '3일째에는 ❗ 이웃이 나타남');
   await shot(p, 'days-3');
+
+  // 🍖 사냥·채집 한도는 하루마다 다시 채워지고, 새로 고침해도 그날 횟수는 그대로 (선생님 결정, QA N1·N5)
+  const bushes = await p.evaluate(() => { const d = RPG.debugMap(), out = []; for (let y = 0; y < d.rows.length; y++) for (let x = 1; x < d.rows[0].length; x++) if (d.rows[y][x] === 'b' && d.rows[y][x - 1] === 'g') out.push([x + d.x0 - 1, y + d.y0]); return out; });
+  for (const [x, y] of bushes) {
+    if ((await p.evaluate(() => AppDebug.caps())).gathers >= 1) break;
+    for (let k = 0; k < 3 && await p.evaluate(() => { const e = document.getElementById('say'); return !e.classList.contains('hidden') && !e.classList.contains('toast'); }); k++) await p.waitForTimeout(1300);
+    await p.evaluate(([x, y]) => RPG.warp(x, y, 'right'), [x, y]); await p.waitForTimeout(250);
+    await p.keyboard.press('x'); await p.waitForTimeout(1200);
+  }
+  const cap0 = await p.evaluate(() => AppDebug.caps());
+  c.ok(cap0.day === 3 && cap0.gathers >= 1, `3일째 채집 횟수를 셈 (${cap0.gathers}번)`);
+  await p.waitForTimeout(500);
+  await p.reload(); await p.waitForTimeout(800);
+  await p.click('#btn-start'); await p.waitForTimeout(800);
+  if (await p.isVisible('.island[data-id=hobbes]')) { await p.click('.island[data-id=hobbes]'); await p.waitForTimeout(800); }
+  if (await p.isVisible('#btn-intro')) { await p.click('#btn-intro'); await p.waitForTimeout(800); }
+  const cap1 = await p.evaluate(() => AppDebug.caps());
+  c.ok(cap1.day === 3 && cap1.gathers === cap0.gathers, `새로 고침해도 그날 채집 횟수는 그대로 (${cap1.gathers}번)`);
+  await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
+  const cap2 = await p.evaluate(() => AppDebug.caps());
+  c.ok(cap2.day === 4 && cap2.gathers === 0 && cap2.hunts === 0, '다음 날 아침에는 사냥·채집 한도가 다시 채워짐');
   c.end(errs, b);
 })();

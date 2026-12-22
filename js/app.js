@@ -253,7 +253,7 @@
 
   // ---------- 카드 ----------
   function enterCards() {
-    if (state.index === 0) { hunts = 0; gathers = 0; state.natlog = null; stampQ = []; }
+    if (state.index === 0) { state.natlog = null; stampQ = []; }
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -460,14 +460,20 @@
     b.setAttribute('aria-label', `${(k && names[k]) || weaponName() + ' 휘두르기'} (키보드 X)`);
   });
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
-  let hunts = 0, gathers = 0;   // 이번에 섬을 도는 동안 사냥·채집한 횟수 (기기에 저장 안 함)
+  // 🍖 사냥·채집 한도는 하루마다 다시 채운다 (선생님 결정, QA N1): 그날 횟수를 날짜와 함께 진행 기록(natlog)에 저장 → 새로 고침해도 그대로 (N5)
+  function caps() {
+    const L = natlog(), day = L.mission.day;
+    if (!L.caps || L.caps.day !== day) L.caps = { day, hunts: 0, gathers: 0 };
+    return L.caps;
+  }
   window.RPG.onFight(e => {
     const F = window.FIGHT && window.FIGHT[state.islandId];
     if (!F || !state.islandId) return null;
     let ok = true, hearts = 0, free = 0, who = '나', text = '';
     if (e.kind === 'hunt') {
-      if (hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
-      else { hunts += 1; hearts = F.hunt.gain[e.what] || 0; text = F.hunt.text[e.what]; }
+      const C = caps();
+      if (C.hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
+      else { C.hunts += 1; hearts = F.hunt.gain[e.what] || 0; text = F.hunt.text[e.what]; }
     } else if (e.kind === 'rob') {
       hearts = F.rob.gain; text = F.rob.text.replace('{name}', e.name);
       if (e.plead) { who = e.name; text = `"${e.plead}" ` + text; }   // 할머니·아이는 빌다가 내준다
@@ -482,8 +488,9 @@
     }
     else if (e.kind === 'hunger') { hearts = -F.hunger.loss; who = '나'; text = F.hunger.text; }
     else if (e.kind === 'gather') {
-      if (gathers >= F.gather.max) { ok = false; text = F.gather.full; }
-      else { gathers += 1; hearts = F.gather.gain[e.what] || 0; text = F.gather.text[e.what]; }
+      const C = caps();
+      if (C.gathers >= F.gather.max) { ok = false; text = F.gather.full; }
+      else { C.gathers += 1; hearts = F.gather.gain[e.what] || 0; text = F.gather.text[e.what]; }
     }
     else if (e.kind === 'repel') { who = F.repel.who; text = F.repel.text; }
     else if (e.kind === 'home') {
@@ -620,7 +627,7 @@
     if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(true); }, 2600);
   }
   // 시험용 (브라우저 콘솔·tests/): 오늘 생존 할 일을 모두 해낸 것으로
-  window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind) };
+  window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind), caps: () => Object.assign({}, caps()) };
   function missionNewDay(n) {
     const M = missionData();
     if (!M) return;
@@ -630,6 +637,7 @@
     const learn = missionDay(m.day).learn;
     if (learn && !m.learned[m.day]) { m.learned[m.day] = 1; setTimeout(() => queueSay(M.learnHeadLate, learn, E.island(state).thinker), 3400); }
     m.day = n; m.got = {}; m.done = false;
+    natlog().caps = null;   // 🍖 사냥·채집 한도를 다시 채운다 (하루마다)
     // 연못을 차지할 사람이 없어 연못 사건이 안 생겼으면 그 줄은 해낸 것으로
     if (missionToday().some(t => t.kind === 'claim') && !window.RPG.claimOn()) m.got.claim = 1;
     save(); renderGauge();

@@ -93,6 +93,7 @@
 - 그날 ❗ 인물은 생존 할 일(`GATE`: drink·berry·food·hunt·fish)을 다 해야 나타난다(`app.js` `survivalLeft`, `renderCard`의 `gated`). 시험에서는 `AppDebug.finishSurvival()`.
 - 오늘 할 일 목록은 화면 위 띠(`seekText` → `banner`)에 있다. 왼쪽 위 `missionHTML`은 목표·식량만.
 - 걷는 중에 ❗ 인물을 새로 띄울 때는 `renderCard(true)`(keep). 그냥 `renderCard()`를 부르면 첫 카드일 때 섬에 처음 들어온 것처럼 처음 자리로 순간이동하고 싸움 상태도 초기화된다.
+- 사냥·채집 한도는 하루 단위(`app.js` `caps()` → `natlog().caps = { day, hunts, gathers }`, 새 날에 다시 채움). 시험용 `AppDebug.caps()`.
 - 먹을 것 줄이기 `scarce()`(`rpg.js`): 며칠째에 따라 `ripe`(덤불 마름·재생 배수), `animals()`(숨는 짐승), 낚시 빈손을 정한다. 마른 덤불 그림도 같은 함수(`withered`).
 - 목숨을 노리는 습격자: `tickRaid`의 `fx.raider.deadly`·`hp`, 맞으면 `repel`에서 체력이 줄고 0이면 무덤 + `onFight({kind:'killRaider'})`. 10칸 넘게 달아나면 `deadly.back`초 뒤 다시 온다.
 - 오두막 도둑 `tickHome`: 나와 1.6칸 안에서 마주치면 `raise`(0.65초, 먼저 베면 쫓아냄) → `stab`(`homeClash`) → 달아남.
