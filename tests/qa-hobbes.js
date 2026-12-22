@@ -213,7 +213,9 @@ const CASES = {
       d = await D(p); if (!d.home) break;
       await p.evaluate(([x, y]) => RPG.warp(x - 1, y, 'right'), [d.hx, d.hy]); await wait(p, 100);
       await act(p); await wait(p, 600);
-      if (/쫓아냈어요/.test(await sayText(p))) repelled = true;
+      const s = await sayText(p);
+      if (process.env.QA_DEBUG) console.log('    ', i, d.home, d.hx.toFixed(1), d.hy.toFixed(1), '→', s.slice(0, 40));
+      if (/쫓아냈어요/.test(s)) repelled = true;
       await closeSay(p);
     }
     c.ok(repelled, '도둑을 쫓아냄');
