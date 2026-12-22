@@ -720,21 +720,11 @@ body.on-night { background: #141a33; }
 @keyframes stamp-in { from { transform: rotate(-8deg) scale(3); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
 @keyframes stamp-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(-52%, -49%); } 40% { transform: translate(-48%, -51%); } 60% { transform: translate(-51%, -50%); } 80% { transform: translate(-49%, -50%); } }
 /* 게이지 셋째 줄: 다섯 도장 */
-.gauge-row3 { display: flex; flex-basis: 100%; order: 6; gap: 4px; align-items: center; font-size: .72rem; }
-.gauge-row3.hidden { display: none; }
-.gauge-row3 .st { padding: 1px 5px; border-radius: 5px; border: 2px solid #ced4da; color: #adb5bd; font-weight: 700; }
-.gauge-row3 .st.got { border-color: #c92a2a; color: #c92a2a; background: #fff5f5; }
-.gauge-row3 .st-head { margin-right: 2px; }
-.gauge:has(.gauge-row3:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 📋 오늘의 생존 미션 줄 (홉스 섬) */
 .gauge-row4 { display: flex; flex-wrap: wrap; flex-basis: 100%; order: 7; gap: 4px 8px; align-items: center; font-size: .74rem; text-align: left; }
 .gauge-row4.hidden { display: none; }
 .gauge-row4 .ms-goal { flex-basis: 100%; font-weight: 800; color: #1864ab; }
-.gauge-row4 .ms-head { font-weight: 800; }
 .gauge-row4 .ms { color: #495057; white-space: nowrap; }
-.gauge-row4 .ms.ok { color: #2b8a3e; font-weight: 700; }
-.gauge-row4 .ms.must:not(.ok) { color: #b35c00; font-weight: 700; }
-.gauge-row4 .ms.locked { color: #868e96; font-style: italic; }
 .gauge-row4 .ms.pouch { margin-left: auto; color: #7c4a03; font-weight: 700; }
 .gauge:has(.gauge-row4:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 생각 잇기 */

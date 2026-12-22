@@ -304,10 +304,8 @@
         $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
         if (state.free <= 3) $('gauge').classList.add('danger');
       }
-      // 📜 다섯 도장 (홉스 섬): 찍힌 것은 빨갛게
       const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
-      // 도장 줄은 늘 보이지 않고(얻을 때 가운데에 잠깐 쾅), 목숨 칸 ? 도움말에 모아 보여 준다
-      $('gauge-stamps').classList.add('hidden');
+      // 📜 다섯 도장: 얻을 때 가운데에 잠깐 쾅, 모아 보기는 목숨 칸 ? 도움말에
       if (M) {
         const got = (state.natlog && state.natlog.stamps) || {};
         $('gauge-help').textContent += `\n📜 ${M.title}: ` + ['lonely', 'poor', 'nasty', 'brute', 'short'].map(k => `${M[k].word}${got[k] ? '(찍힘)' : ''}`).join(' · ');
@@ -324,7 +322,6 @@
     $('gauge-num').textContent = state.gauge;
     $('gauge-fill').style.width = state.gauge + '%';
     $('gauge').classList.toggle('danger', state.gauge >= 70);
-    $('gauge-stamps').classList.add('hidden');
     $('gauge-mission').classList.add('hidden');
     $('gauge-help').textContent = `${g.name} 게이지: ${g.desc} 100이 되면 실패해요.`;
   }
@@ -643,7 +640,7 @@
     if (!M) return '';
     const L = natlog(), F = window.FIGHT[state.islandId], m = L.mission, law = lawfulNow();
     // 오늘 할 일 목록은 화면 위 '지금 할 일' 띠(banner)로 옮김. 여기에는 목표와 식량만 (선생님: 한 칸에 몰려 눈에 안 들어옴)
-    const goal = law ? M.lawful : (m.learned[1] && M.goal2) || M.goal;
+    const goal = law ? M.lawful : M.goal;
     return `<span class="ms-goal">${goal}</span>`
       + (F.pouch && !law ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
@@ -985,7 +982,7 @@
     $('intro-stakes').innerHTML = st ? row(`♥ ${st.name}`, st.desc) + (s2 ? row(`🕊 ${s2.name}`, s2.desc) : '') : row(data.gauge.name, data.gauge.desc);
     // 2) 이렇게 해요: 하는 순서대로 세 줄
     const rpg = window.RPG.has(state.islandId);
-    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] ? ' ' + window.FIGHT[state.islandId].intro : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
+    $('intro-how1').innerHTML = rpg ? '섬을 돌아다니며 <b>❗ 사람에게 💬 말을 걸어요.</b>' + (window.FIGHT && window.FIGHT[state.islandId] && window.FIGHT[state.islandId].intro ? ' ' + window.FIGHT[state.islandId].intro : '') : '상황을 읽고 <b>두 선택지 중 하나를 골라요.</b>';
     $('intro-how2').innerHTML = (rpg ? '두 선택 중 하나를 고르면 ' : '선택에 따라 ') + (st ? `<b>섬의 모습과 ♥${s2 ? '·🕊' : ''}</b>가 바뀌어요.` : '<b>섬의 모습과 게이지</b>가 바뀌어요.');
     $('intro-how3').innerHTML = (s2 ? '<b>♥나 🕊 중 하나라도 0칸이 되면</b>' : st ? '<b>♥가 모두 사라지면</b>' : '게이지가 <b>100</b>이 되면') + ` 실패! ${data.thinker}가 이유를 알려 줘요.`;
     $('intro').classList.remove('hidden');
