@@ -420,9 +420,14 @@
     $('card-speaker').textContent = card.speaker || '상황';
     setFace(card.speaker || '나');
     typeText($('card-text'), card.text);
-    ['left', 'right'].forEach(side => {
+    // 🔀 위·아래 순서를 카드마다 무작위로 섞는다 (사상가다운 선택이 늘 같은 자리에 있으면 생각 없이도 맞히므로)
+    // 버튼의 data-side 가 그 버튼이 고르는 카드 쪽(left/right). 카드 문장은 그대로
+    const swap = Math.random() < 0.5;
+    ['left', 'right'].forEach(pos => {
+      const side = swap ? (pos === 'left' ? 'right' : 'left') : pos;
       const c = card[side];
-      const btn = $('btn-' + side);
+      const btn = $('btn-' + pos);
+      btn.dataset.side = side;
       btn.innerHTML = `${c.badge ? `<span class="badge">${c.badge}</span>` : ''}<span class="choice-label">${c.label}</span>`;
       btn.classList.toggle('has-badge', !!c.badge);
       btn.disabled = false;
@@ -798,8 +803,8 @@
   document.addEventListener('keyup', e => { if (KEYS[e.key]) { held.delete(e.key); keyStick(); } });
   window.addEventListener('blur', () => { held.clear(); window.RPG.stick(0, 0); });
 
-  $('btn-left').addEventListener('click', () => pick('left'));
-  $('btn-right').addEventListener('click', () => pick('right'));
+  $('btn-left').addEventListener('click', () => pick($('btn-left').dataset.side || 'left'));
+  $('btn-right').addEventListener('click', () => pick($('btn-right').dataset.side || 'right'));
   $('btn-card-map').addEventListener('click', () => { pickToken++; window.RPG.stop(); showMap(); });
 
   document.addEventListener('keydown', e => {
@@ -811,7 +816,7 @@
   function pick(side) {
     if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
-    $('btn-' + side).classList.add('picked');
+    cardEl.querySelector(`.choices [data-side="${side}"]`).classList.add('picked');
     $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);

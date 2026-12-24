@@ -31,7 +31,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   const D = await p.evaluate(() => RPG.debug());
   await p.mouse.click(box.x + ((2.4 + 0.5) * 16 - D.camX) / D.CW * box.width, box.y + ((4 + 0.8) * 16 - D.camY) / 172 * box.height);
   await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 });
-  await p.waitForTimeout(1200); await p.click('#btn-right');
+  await p.waitForTimeout(1200); await p.click('#card .choices [data-side="right"]');
   await p.waitForSelector('#btn-next:not(.hidden)'); while (!(await p.isHidden('#btn-next'))) { await p.click('#btn-next'); await p.waitForTimeout(250); }
   await p.waitForTimeout(1500);
   t = await ms();

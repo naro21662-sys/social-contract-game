@@ -25,7 +25,7 @@ const { open, startHobbes, checker } = require('./lib');
   await p.evaluate(() => RPG.warp(2, 4.2, 'right')); await p.waitForTimeout(400);
   const box = await p.locator('#scene-rpg').boundingBox(), D = await p.evaluate(() => RPG.debug());
   await p.mouse.click(box.x + ((2.9) * 16 - D.camX) / D.CW * box.width, box.y + ((4.8) * 16 - D.camY) / 172 * box.height);
-  await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await p.waitForTimeout(1200); await p.click('#btn-right');
+  await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await p.waitForTimeout(1200); await p.click('#card .choices [data-side="right"]');
   await p.waitForSelector('#btn-next:not(.hidden)'); while (!(await p.isHidden('#btn-next'))) { await p.click('#btn-next'); await p.waitForTimeout(250); }
   await p.waitForTimeout(6000);
   t = await p.evaluate(() => document.getElementById('gauge-mission').textContent + ' ' + document.getElementById('seek').textContent)   /* 오늘 할 일은 화면 위 '지금 할 일' 띠(#seek)에 */;

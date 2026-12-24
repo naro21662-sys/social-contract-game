@@ -16,7 +16,7 @@ const nextPg = async p => {
   // 대화창은 자동으로 닫는다 (사람이 X 누르는 것 대신)
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
   await startHobbes(p);
-  const t0 = Date.now(); let done = 0, last = '';
+  const t0 = Date.now(); let done = 0, last = '', topRight = 0;
   for (let i = 0; i < 12; i++) {
     const id = 'h' + (i + 1);
     await p.waitForSelector('#dpad:not(.hidden), #card .choices:not(.hidden)'); await p.waitForTimeout(400);
@@ -41,7 +41,8 @@ const nextPg = async p => {
       });
     } catch (e) { await shot(p, 'full-stuck'); console.log('  멈춘 곳:', id, '(화면: tests/out/full-stuck.png)'); break; }
     await p.waitForTimeout(1200);
-    await p.click('#btn-' + (SIDES[i] === 'r' ? 'right' : 'left'));
+    if ((await p.getAttribute('#btn-left', 'data-side')) === 'right') topRight++;   // 🔀 사상가다운 선택(right)이 위에 온 횟수
+    await p.click('#card .choices [data-side="' + (SIDES[i] === 'r' ? 'right' : 'left') + '"]');   // 버튼 순서가 섞이므로 고르는 쪽(data-side)으로 누른다
     await toEnd(p); await p.waitForTimeout(300);
     last = await p.textContent('#btn-next'); done = i + 1;
     console.log('  ', id, '완료');
@@ -50,6 +51,7 @@ const nextPg = async p => {
   }
   await p.waitForTimeout(500); await shot(p, 'full-end');
   console.log('  걸린 시간(초):', Math.round((Date.now() - t0) / 1000));
+  c.ok(topRight > 0 && topRight < done, `선택지 순서가 섞임 (사상가다운 선택이 위에 ${topRight}번, 아래에 ${done - topRight}번)`);
   c.ok(done === 12, `카드 ${done}/12장 진행`);
   c.ok(/결과/.test(last), '마지막에 "섬 결과 보기"가 나옴');
   c.end(errs, b);
