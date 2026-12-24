@@ -148,6 +148,17 @@ p { margin: 0; }
 .seek b { color: #ff6b6b; margin-right: 2px; }
 .seek small { display: block; font-size: .72rem; opacity: .8; }
 .seek.hidden { display: none; }
+/* 🎯 '지금 할 일' 띠 (홉스 섬): 크게, 노란 테두리, 오늘 할 일 칩 */
+.seek.banner { white-space: normal; width: max-content; max-width: min(calc(100% - 16px), 560px); padding: 8px 16px 9px; border-radius: 12px;
+  background: rgba(16, 18, 36, .92); border: 2px solid #ffd43b; box-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
+.seek.banner .sk-head { display: block; font-size: .72rem; color: #ffd43b; letter-spacing: .02em; }
+.seek.banner .sk-main { display: block; font-size: 1.05rem; font-weight: 700; line-height: 1.45; }
+.seek.banner .sk-main small { font-weight: 400; margin-top: 2px; }
+.seek.banner .sk-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin-top: 6px; }
+.seek.banner .skc { font-size: .7rem; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #dee2e6; white-space: nowrap; }
+.seek.banner .skc.ok { background: rgba(64, 192, 87, .25); color: #b2f2bb; }
+.seek.banner .skc.lock { color: #adb5bd; }
+@media (max-width: 600px) { .seek.banner { padding: 6px 10px 7px; left: 8px; transform: none; max-width: calc(100% - 150px); } .seek.banner .sk-main { font-size: .9rem; } .seek.banner .sk-main small { display: none; } .seek.banner .sk-chips { margin-top: 4px; } }
 /* 선택 뒤 결과 넘기기: 바뀐 것 한 줄과 ▼ 계속 버튼 */
 .card-chg { margin: 2px 0 0; font-size: .9rem; display: flex; flex-wrap: wrap; gap: 6px; }
 .card-chg.hidden, .page-next.hidden { display: none; }
@@ -709,20 +720,11 @@ body.on-night { background: #141a33; }
 @keyframes stamp-in { from { transform: rotate(-8deg) scale(3); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
 @keyframes stamp-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(-52%, -49%); } 40% { transform: translate(-48%, -51%); } 60% { transform: translate(-51%, -50%); } 80% { transform: translate(-49%, -50%); } }
 /* 게이지 셋째 줄: 다섯 도장 */
-.gauge-row3 { display: flex; flex-basis: 100%; order: 6; gap: 4px; align-items: center; font-size: .72rem; }
-.gauge-row3.hidden { display: none; }
-.gauge-row3 .st { padding: 1px 5px; border-radius: 5px; border: 2px solid #ced4da; color: #adb5bd; font-weight: 700; }
-.gauge-row3 .st.got { border-color: #c92a2a; color: #c92a2a; background: #fff5f5; }
-.gauge-row3 .st-head { margin-right: 2px; }
-.gauge:has(.gauge-row3:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 📋 오늘의 생존 미션 줄 (홉스 섬) */
 .gauge-row4 { display: flex; flex-wrap: wrap; flex-basis: 100%; order: 7; gap: 4px 8px; align-items: center; font-size: .74rem; text-align: left; }
 .gauge-row4.hidden { display: none; }
 .gauge-row4 .ms-goal { flex-basis: 100%; font-weight: 800; color: #1864ab; }
-.gauge-row4 .ms-head { font-weight: 800; }
 .gauge-row4 .ms { color: #495057; white-space: nowrap; }
-.gauge-row4 .ms.ok { color: #2b8a3e; font-weight: 700; }
-.gauge-row4 .ms.must:not(.ok) { color: #b35c00; font-weight: 700; }
 .gauge-row4 .ms.pouch { margin-left: auto; color: #7c4a03; font-weight: 700; }
 .gauge:has(.gauge-row4:not(.hidden)) { flex-wrap: wrap; row-gap: 6px; }
 /* 생각 잇기 */
