@@ -369,8 +369,10 @@
     $('seek').classList.toggle('banner', !!MS);
     if (MS && window.RPG.waiting()) {
       const g = survivalLeft()[0], t = mustLeft().find(x => x.seek), m = natlog().mission;
-      if (g && mustLeft().some(x => x.kind === 'meet')) { const n = g.n || 1, c = Math.min(m.got[taskKey(g)] || 0, n); $('seek').innerHTML = banner(MS.gate.replace('{task}', `${taskIcon(g)} ${g.text}${n > 1 ? ` ${c}/${n}` : ''}`)); }
-      else $('seek').innerHTML = banner(t ? `<b>!</b> ${t.seek}` : MS.wait);
+      // 차례: 꼭 할 일 중 찾아갈 곳이 있는 것(연못 등) → 남은 생존 할 일 → 다 했으면 '내일 새로운 일' (할 일이 남았는데 '다 만났어요'가 뜨던 문제)
+      if (t) $('seek').innerHTML = banner(`<b>!</b> ${t.seek}`);
+      else if (g) { const n = g.n || 1, c = Math.min(m.got[taskKey(g)] || 0, n); $('seek').innerHTML = banner(MS.gate.replace('{task}', `${taskIcon(g)} ${g.text}${n > 1 ? ` ${c}/${n}` : ''}`)); }
+      else $('seek').innerHTML = banner(MS.wait);
       return;
     }
     const card = seekCard; if (!card) return;
@@ -488,7 +490,7 @@
     else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = F.wary.text.replace('{name}이(가)', e.name + ((e.name.charCodeAt(e.name.length - 1) - 0xac00) % 28 ? '이' : '가')).replace('{name}', e.name); }
     else if (e.kind === 'hunger' && F.pouch && natlog().pouch > 0) {
       // 🧺 주머니에 모아 둔 식량을 먼저 꺼내 먹는다: 하트는 그대로
-      natlog().pouch -= 1; save(); renderGauge(); showSay(F.hunger.pouchWho || '나', F.hunger.pouch, '나'); window.Sound.play('eat');
+      natlog().pouch -= 1; save(); renderGauge(); queueSay(F.hunger.pouchWho || '나', F.hunger.pouch, '나', true); window.Sound.play('eat');   // 앞의 toast(물 마심 등)가 끝난 뒤에
       return { ok: true, d: 0, saved: true };
     }
     else if (e.kind === 'hunger') { hearts = -F.hunger.loss; who = '나'; text = F.hunger.text; }
@@ -549,7 +551,8 @@
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
-    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded'].includes(e.kind);
+    // + 일상 알림(선생님 결정 2026-12-27): 배고픔·목마름 결과, 따기·사냥·낚시·마시기 결과, 잠 결과, 소문(주민 싸움·죽음)도 세상을 멈추지 않는 toast
+    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' || e.kind === 'killRaider' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
@@ -620,7 +623,7 @@
       const day = m.day, learn = missionDay(day).learn, r = !lawfulNow() ? E.adjust(state, M.reward, 0) : { hearts: 0 };
       if (learn) m.learned[day] = 1;
       setTimeout(() => {
-        if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`);
+        if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`, null, true);
         if (learn) queueSay(M.learnHead, learn, E.island(state).thinker);
         window.Sound.play('heal'); renderGauge();
         // 🌇 할 일을 다 했으면 곧 해가 진다 (남은 낮을 빈손으로 기다리지 않게)
@@ -632,7 +635,7 @@
     if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(true); }, 2600);
   }
   // 시험용 (브라우저 콘솔·tests/): 오늘 생존 할 일을 모두 해낸 것으로
-  window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind), caps: () => Object.assign({}, caps()) };
+  window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind), caps: () => Object.assign({}, caps()), step: k => missionStep(k) };
   function missionNewDay(n) {
     const M = missionData();
     if (!M) return;
@@ -686,8 +689,8 @@
   window.RPG.onClock(ev => {
     const F = state && window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
     if (!D) return;
-    if (ev.kind === 'dusk') { if (!ev.lawful) showSay('나', D.dusk); return; }
-    if (ev.kind === 'hold') { const MS = missionData(); if (MS) showSay('나', MS.hold); return; }
+    if (ev.kind === 'dusk') { if (!ev.lawful) queueSay('나', D.dusk, null, true); return; }   // 해 질 녘 알림은 toast
+    if (ev.kind === 'hold') { const MS = missionData(); if (MS) queueSay('나', MS.hold, null, true); return; }
     if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
     if (ev.kind === 'dawn') missionNewDay(ev.n);
     if (ev.kind === 'night' || ev.kind === 'dawn') seekText();
@@ -698,7 +701,7 @@
     b.innerHTML = `${head}${tip ? `<small>${tip}</small>` : ''}`;
     b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');
     clearTimeout(b._t); b._t = setTimeout(() => b.classList.add('hidden'), 3300);
-    if (ev.claim && F.claim) setTimeout(() => queueSay('❗ 소문', josa(F.claim.news.replace('{name}', ev.claim))), 3400);
+    if (ev.claim && F.claim) setTimeout(() => queueSay('❗ 소문', josa(F.claim.news.replace('{name}', ev.claim)), null, true), 3400);
   });
   // 주민의 한마디: 지도 위 말풍선으로 잠깐 보여 준다
   let sayTimer = null;
@@ -710,7 +713,14 @@
   }
   // 차례로 보여 줄 대화창 (앞의 것이 떠 있으면 닫힌 뒤에)
   const sayQ = [];
-  function queueSay(name, text, face) { if (sayOpen() || !window.RPG.exploring()) sayQ.push([name, text, face]); else showSay(name, text, face); }
+  // toast: 저절로 닫히는 말풍선. 대화창이 떠 있으면 줄을 서고, 앞의 toast 가 보이는 동안 새 말풍선은 그것이 끝난 뒤에 (서로 덮어쓰지 않게)
+  let toastUntil = 0;
+  function queueSay(name, text, face, toast) {
+    if (sayOpen() || !window.RPG.exploring()) { sayQ.push([name, text, face, toast]); return; }
+    const wait = toastUntil - performance.now();
+    if (wait > 0 && !$('say').classList.contains('hidden')) { setTimeout(() => queueSay(name, text, face, toast), wait + 150); return; }
+    showSay(name, text, face, toast);
+  }
   // sayOpen: 누르기를 기다리는 대화창이 떠 있는지 (⚔️ 싸움 알림 말풍선 toast 는 세상을 멈추지 않고 저절로 사라지므로 빼고)
   const sayOpen = () => !$('say').classList.contains('hidden') && !$('say').classList.contains('toast');
   const closeSay = () => { if (sayOpen() && performance.now() - sayAt > 500) { hideSay(); window.Sound.play('tap'); } };
@@ -733,7 +743,8 @@
     clearTimeout(sayTimer);
     if (toast) {
       $('say').classList.remove('hidden');
-      sayTimer = setTimeout(() => { if ($('say').classList.contains('toast')) hideSay(); }, Math.min(7000, 2200 + String(text).length * 45));
+      const ms = Math.min(7000, 2200 + String(text).length * 45); toastUntil = performance.now() + ms;
+      sayTimer = setTimeout(() => { if ($('say').classList.contains('toast')) hideSay(); }, ms);
       return;
     }
     $('say').insertAdjacentHTML('beforeend', '<i class="say-next">▼ 눌러서 계속</i>');

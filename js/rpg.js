@@ -1180,7 +1180,7 @@ window.RPG = (function () {
     if (!H || lawful() || mode !== 'explore' || fx.sleep) return;   // 자는 동안은 배고픔도 멈춤
     fx.hungerT = (fx.hungerT || 0) + dt; if (fx.hungerT < (H.delay || 0)) return;   // 처음 delay 초는 차지 않는다
     fx.hunger += dt / H.every;
-    if (!fx.hungerWarned && fx.hunger > 0.8 && needSayOk()) { fx.hungerWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
+    if (!fx.hungerWarned && fx.hunger > 0.8 && needSayOk()) { fx.hungerWarned = true; if (onSay && H.warn) onSay('나', H.warn, true); }   // 일상 알림: toast
     if (fx.hunger >= 1) {
       // 물 마시는 중이거나 말풍선을 닫은 지 3초 안이면 잠깐 미룬다 (물 마신 결과처럼 보이지 않게)
       if (fx.busy || performance.now() - (fx.unfrozeAt || -1e9) < 3000) { fx.hunger = 1; return; }
@@ -1438,7 +1438,7 @@ window.RPG = (function () {
     if (!H || lawful() || mode !== 'explore' || fx.sleep) return;
     fx.thirstT = (fx.thirstT || 0) + dt; if (fx.thirstT < (H.delay || 0)) return;
     fx.thirst += dt / H.every;
-    if (!fx.thirstWarned && fx.thirst > 0.8 && needSayOk()) { fx.thirstWarned = true; if (onSay && H.warn) onSay('나', H.warn); }
+    if (!fx.thirstWarned && fx.thirst > 0.8 && needSayOk()) { fx.thirstWarned = true; if (onSay && H.warn) onSay('나', H.warn, true); }   // 일상 알림: toast
     if (fx.thirst >= 1) {
       fx.thirst = 0; fx.thirstWarned = false;
       const now = performance.now(), r = onFight && onFight({ kind: 'thirst' });
@@ -1605,7 +1605,7 @@ window.RPG = (function () {
     fx.brawl = { a, v, h: how === 'team' ? h : null, how, phase: 'come', t: performance.now(), hits: 0, start: performance.now() };
     a.brawl = 'atk'; v.brawl = 'vic'; a.to = null; v.to = null;
     if (fx.brawl.h) { fx.brawl.h.brawl = 'atk'; fx.brawl.h.to = null; }
-    if (onSay && B.warn) onSay('❗ 비명', B.warn);
+    if (onSay && B.warn) onSay('❗ 비명', B.warn, true);   // 비명: toast (세상을 멈추지 않음)
     if (window.Sound) window.Sound.play('scream');
     return true;
   }

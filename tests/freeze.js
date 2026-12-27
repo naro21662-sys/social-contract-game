@@ -2,12 +2,18 @@
 const { open, startHobbes, sayText, checker } = require('./lib');
 (async () => {
   const { b, p, errs } = await open(); const c = checker('대화창 멈춤');
-  await startHobbes(p);
-  const pond = await p.evaluate(() => { const d = RPG.debugMap(); for (let y = 0; y < d.rows.length; y++) for (let x = 0; x < d.rows[0].length; x++) if (d.rows[y][x] === 'w' && d.rows[y][x + 1] === 'g' && Math.abs(x + d.x0 + 5) < 6 && Math.abs(y + d.y0 + 4) < 5) return [x + d.x0 + 1, y + d.y0]; });
-  c.ok(!!pond, '연못 찾음');
-  await p.evaluate(([x, y]) => RPG.warp(x, y, 'left'), pond); await p.waitForTimeout(300);
-  await p.keyboard.press('x'); await p.waitForTimeout(1300);           // 물 마시기 → 대화창
-  c.ok((await sayText(p)) !== '', '대화창 뜸');
+  // 처음 보는 사건 안내(❗ 내 오두막이 위험해요)는 세상을 멈추는 대화창이다. 물 마시기 같은 일상 알림은 저절로 닫히는 말풍선(toast)
+  await p.goto(require('./lib').URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(500);
+  if (await p.isVisible('#input-id')) await p.fill('#input-id', '0');
+  await p.click('#btn-start'); await p.waitForTimeout(600);
+  if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { const H = FIGHT.hobbes; H.home.first = 2; H.wary.first = 999; H.brawl.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; H.calm = 0; });
+  await p.click('.island[data-id=hobbes]'); await p.click('#btn-intro'); await p.waitForTimeout(800);
+  for (let k = 0; k < 3 && /./.test(await sayText(p)) && !/오두막이 위험/.test(await p.textContent('#say')); k++) { await p.waitForTimeout(600); await p.keyboard.press('x'); await p.waitForTimeout(300); }
+  let said = '';
+  for (let i = 0; i < 40 && !/오두막/.test(said); i++) { await p.waitForTimeout(250); said = await p.evaluate(() => { const e = document.getElementById('say'); return e.classList.contains('hidden') ? '' : e.textContent; }); }
+  c.ok(/오두막/.test(said), '처음 보는 사건 안내 대화창이 뜸');
   c.ok(await p.evaluate(() => RPG.frozen()), '세상 멈춤');
   const before = await p.evaluate(() => RPG.debug());
   await p.keyboard.down('ArrowRight'); await p.waitForTimeout(800); await p.keyboard.up('ArrowRight');

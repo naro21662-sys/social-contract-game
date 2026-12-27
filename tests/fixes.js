@@ -47,18 +47,19 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   await p.evaluate(() => RPG.addHunger(1)); await wait(p, 100);                      // 배고픔 0.95 → 약 1초 뒤 가득
   const free = await corner(p);
   await p.keyboard.press('x'); await wait(p, 350);                                    // 물 마시기 (마시는 사이 배부름이 바닥남)
-  c.ok((await sayText(p)) === '' && !(await p.evaluate(() => RPG.frozen())), '마시는 모습을 먼저 보여 줌 (0.35초에는 말풍선 없음)');
+  const isToast = () => p.evaluate(() => document.getElementById('say').classList.contains('toast'));
+  c.ok(!/연못물/.test(await sayText(p)) && !(await p.evaluate(() => RPG.frozen())), '마시는 모습을 먼저 보여 줌 (0.35초에는 물 말풍선 없음)');
   await wait(p, 950);
-  c.ok(/연못물/.test(await sayText(p)), '물을 마시면 "연못물" 말풍선이 먼저');
+  c.ok(/연못물/.test(await sayText(p)) && await isToast() && !(await p.evaluate(() => RPG.frozen())), '물을 마시면 "연못물" 알림 (저절로 닫히는 말풍선, 세상은 멈추지 않음)');
   c.ok(diff(free, await corner(p)) < 25, '말풍선이 떠 있어도 미니맵·막대가 보임');
   await shot(p, 'fixes-drink');
-  await p.keyboard.press('x'); await wait(p, 1500);
-  c.ok((await sayText(p)) === '', '물 말풍선을 닫고 1.5초 동안은 식량 말풍선 없음');
+  await wait(p, 1500);
+  c.ok(/연못물/.test(await sayText(p)), '1.5초 뒤에도 물 알림이 식량 알림에 덮이지 않음');
   let name = '';
-  for (let i = 0; i < 30 && !name; i++) { await wait(p, 200); name = await sayName(p); }
+  for (let i = 0; i < 50 && name !== '🧺 식량 주머니'; i++) { await wait(p, 200); name = await sayName(p); }
   const txt = await sayText(p);
-  c.ok(name === '🧺 식량 주머니' && /배부름 막대가 바닥나서/.test(txt), `조금 뒤 '🧺 식량 주머니' 말풍선 (${name} / ${txt.slice(0, 30)})`);
-  await closeSay(p);
+  c.ok(name === '🧺 식량 주머니' && /배부름 막대가 바닥나서/.test(txt), `물 알림이 끝난 뒤 '🧺 식량 주머니' 알림 (${name} / ${txt.slice(0, 30)})`);
+  for (let i = 0; i < 40 && await sayText(p); i++) await wait(p, 250);   // 알림이 저절로 닫힐 때까지
 
   // ── 4·7·8: 몽둥이를 골라 밤에 자기
   await start(p, 'club', () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 0; H.hunger.every = 8; H.hunger.warn = ''; H.day.sleep.rob = 0; H.day.sleep.robBad = 0; H.day.raid.after = [999, 999]; });

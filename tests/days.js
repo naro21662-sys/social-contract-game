@@ -25,6 +25,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   await p.evaluate(() => RPG.skipClock(RPG.debug().day.left - 13)); await p.waitForTimeout(4000);
   let d = await p.evaluate(() => RPG.debug().day);
   c.ok(!d.night && d.left > 9, `❗를 못 만났으면 해가 멈춤 (남은 낮 ${d.left.toFixed(1)}초)`);
+  c.ok(!(await p.evaluate(() => RPG.frozen())), '해 질 녘·기다림 알림은 세상을 멈추지 않음 (저절로 닫히는 말풍선)');
 
   // 낯선 사람과 이야기하고 고르면 ✅
   const box = await p.locator('#scene-rpg').boundingBox();
@@ -48,6 +49,10 @@ const { open, startHobbes, shot, checker } = require('./lib');
   c.ok(/2일째/.test(t) && /연못/.test(t), '2일째 미션 줄에 연못을 막아선 사람 만나기');
   c.ok(await p.evaluate(() => RPG.waiting()), '2일째에는 ❗ 카드 인물이 없음');
   c.ok(/연못/.test(await p.textContent('#seek')), '위쪽 안내가 연못으로 가라고 함');
+  // 연못 사람을 만나고 물을 마셔도 먹을 것 0/2가 남았으면, 띠는 '다 만났어요'가 아니라 먹을 것 구하기를 보여 준다
+  await p.evaluate(() => { AppDebug.step('claim'); AppDebug.step('drink'); }); await p.waitForTimeout(500);
+  const seek2 = await p.textContent('#seek');
+  c.ok(/먹을 것/.test(seek2) && !/다 만났어요/.test(seek2), `할 일이 남으면 띠에 그 일 (${seek2.replace(/\s+/g, ' ').slice(0, 40)})`);
   await shot(p, 'days-2');
 
   // 3일째: 이웃(h2)이 ❗로 나타난다

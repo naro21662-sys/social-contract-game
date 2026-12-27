@@ -29,7 +29,7 @@
 - 작업 브랜치 `2-6단계-완성` (PR naro21662-sys/social-contract-game#2 는 아직 합치지 않음. 선생님 허락 받고만 합친다). 하루 목표 미션 1단계(`plan-daily-mission`)는 여기에 합쳐짐.
 - 최신 커밋 73c4e77 (쓸모없는 코드 정리). 시험 10개(`bash tests/run-all.sh`) 모두 통과.
 - 홉스 섬에서 지금 되는 것:
-  - 걸어 다니는 RPG 지도, ❗ 인물 카드 12장(날짜 `day`별), 대화창 뜨면 세상 멈춤, 싸움 말풍선(toast)은 저절로 닫힘.
+  - 걸어 다니는 RPG 지도, ❗ 인물 카드 12장(날짜 `day`별). 세상을 멈추는 대화창은 ❗ 카드·💭 돌아보기·처음 보는 사건 안내·쓰러짐만, 나머지 일상 알림(배고픔·따기·사냥·마시기·해 질 녘·잠·소문·미션 성공)은 저절로 닫히는 말풍선(toast, 2026-12-27 선생님 결정).
   - 화면 위 가운데 **'지금 할 일' 띠**: "🎯 자기보존 · 📋 N일째 할 일" + 지금 할 일 하나 크게 + 오늘 할 일 칩. 왼쪽 위 칸은 목숨·자유·목표·식량만, 도장은 얻을 때 잠깐 + ? 도움말.
   - 그날 생존 할 일(물·먹을 것)을 다 해야 그날 ❗ 인물이 **예고 없이** 나타남. 할 일을 다 하면 곧 해가 짐(`mission.dusk`).
   - 배부름·물 막대(줄어드는 막대, 30% 아래 빨강), 식량 주머니, 사냥·채집·낚시, 무기 4가지(그림 끝까지 맞음), 집 지키기(도둑과 마주치면 덤빔).
@@ -92,6 +92,7 @@
 - 잠자는 동안 `#screen-card`에 `sleeping` 클래스(`rpg.js` `loop`) → css가 조이스틱·행동 버튼을 숨긴다.
 - 그날 ❗ 인물은 생존 할 일(`GATE`: drink·berry·food·hunt·fish)을 다 해야 나타난다(`app.js` `survivalLeft`, `renderCard`의 `gated`). 시험에서는 `AppDebug.finishSurvival()`.
 - 오늘 할 일 목록은 화면 위 띠(`seekText` → `banner`)에 있다. 왼쪽 위 `missionHTML`은 목표·식량만.
+- 말풍선 종류: 새 알림을 만들면 toast(저절로 닫힘)인지 대화창(세상 멈춤)인지 정한다. `onFight` 끝의 `toast` 목록, `onSay(name, text, true)`, `queueSay(name, text, face, true)`. 시험에서 X 키로 toast를 '닫으려' 하면 행동(공격·마시기)이 되니, toast는 저절로 닫힐 때까지 기다린다. 시험용 `AppDebug.step(kind)` 미션 한 칸.
 - 걷는 중에 ❗ 인물을 새로 띄울 때는 `renderCard(true)`(keep). 그냥 `renderCard()`를 부르면 첫 카드일 때 섬에 처음 들어온 것처럼 처음 자리로 순간이동하고 싸움 상태도 초기화된다.
 - 사냥·채집 한도는 하루 단위(`app.js` `caps()` → `natlog().caps = { day, hunts, gathers }`, 새 날에 다시 채움). 시험용 `AppDebug.caps()`.
 - 먹을 것 줄이기 `scarce()`(`rpg.js`): 며칠째에 따라 `ripe`(덤불 마름·재생 배수), `animals()`(숨는 짐승), 낚시 빈손을 정한다. 마른 덤불 그림도 같은 함수(`withered`).
