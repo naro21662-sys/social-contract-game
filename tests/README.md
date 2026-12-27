@@ -21,6 +21,7 @@ node tests/freeze.js           # 하나만
 | `full-run.js` | 카드 12장을 처음부터 끝까지 걸어 다니며 진행 (`node tests/full-run.js rrrrrrrrrrrr`처럼 고르는 쪽 지정 가능) |
 | `qa-hobbes.js` | 홉스 섬 여러 경우 검사(물·주머니, 굶주림, 사냥, 주민 싸움, 집 지키기, 잠, 무기 4종, 대화창, 다시 하기). `node tests/qa-hobbes.js iphone drink`처럼. 사진은 `qa/`. run-all 에는 안 들어감(약 8분) |
 | `caps.js` | 사냥·채집 한도가 하루마다 다시 채워지는지, 새로 고침해도 같은 날 한도가 유지되는지 (시험에서만 한도를 2로 낮춤). 약 1분 |
+| `sim-hobbes.js` | 홉스 섬 모의 플레이: 학생 한 명이 끝까지 해 보며 걷기·대화창·카드·기다림에 든 시간을 잰다. `node tests/sim-hobbes.js ipad r sleep` (약 20분). 결과 `qa/sim-report.md` |
 
 ## 필요한 것
 - Playwright(브라우저 자동 조작 도구)와 Chromium. Claude Code 클라우드 환경에는 이미 깔려 있다.
