@@ -148,13 +148,16 @@ window.RPG = (function () {
     HERO_STYLES[sex].forEach(st => Object.values(SHIRT_NAME).forEach(c => loadHero(sex + '-' + st + '-' + c)));
   }
   // 주인공 그림판: 64점 칸. 걷기 0~3줄(위·왼쪽·아래·오른쪽, 9칸: 0은 서 있기), 베기 4~7줄(6칸), 다침 8줄(6칸)
-  // 그 아래: 장검 동작 3가지, 128점 칸 × 4줄(칼과 칼바람이 그려져 있음). ⚔️를 연달아 누르면 차례로 나온다
-  // n = 칸 수, len = 걸리는 시간(ms), hit = 칼이 닿는 순간(ms), hold = 끝 칸에 멈춰 있는 비율
+  // 그 아래: 장검 베기, 128점 칸 × 4줄(칼과 칼바람이 그려져 있음). ⚔️를 연달아 누르면 큰 베기 → 빠른 베기
+  // (그림판의 y 1088·1600 동작은 칼이 손에서 떨어져 허공에 그려져 있어 쓰지 않는다: 몸 그림에 그 동작의 팔이 없다)
+  // fr = 쓰는 칸 차례, len = 걸리는 시간(ms), hit = 칼이 닿는 순간(ms), hold = 끝 칸에 멈춰 있는 비율
+  const SWORD_Y = 576;
   const HERO_MOVES = [
-    { y: 576, n: 6, len: 460, hit: 210, hold: 0.15 },    // 1. 베기: 뒤에서 앞으로 크게
-    { y: 1088, n: 3, len: 400, hit: 190, hold: 0.4 },    // 2. 내려찍기: 위에서 아래로 짧고 세게
-    { y: 1600, n: 8, len: 640, hit: 240, hold: 0.1 },    // 3. 왕복 베기: 베고 다시 되돌려 벤다
+    { fr: [0, 1, 2, 3, 4, 5], len: 460, hit: 210, hold: 0.15 },   // 1. 큰 베기
+    { fr: [2, 3, 4, 5], len: 340, hit: 150, hold: 0.2 },          // 2. 빠른 베기
   ];
+  const SWORD_UP = [3, 4, 5];   // 등을 보일 때는 칼이 몸에 가려지지 않는 칸만 (머리 위로 크게 벤다)
+  const swordFrame = (m, q, dir) => { const M = HERO_MOVES[(m || 0) % HERO_MOVES.length], fr = dir === 'up' ? SWORD_UP : M.fr; return fr[Math.min(fr.length - 1, Math.floor(q / (1 - M.hold) * fr.length))]; };
   const COMBO_GAP = 700;   // 칼질이 끝나고 이 시간(ms) 안에 다시 누르면 다음 동작
   // 다른 무기(모험가 만들기에서 고름): 몸 그림 위에 무기 그림판 assets/lpc/weapon-이름.png 를 겹친다. 닿는 범위는 data/cards.js 의 WEAPONS
   // body: 몸 그림('slash' = 그림판 4~7줄, 'thrust' = y 2112부터), wy: 무기 그림판에서 이 동작 줄의 y, F: 무기 칸 크기(점)
@@ -168,6 +171,7 @@ window.RPG = (function () {
     club: [{ body: 'slash', wy: 0, F: 192, fr: [5, 4, 3, 2, 1, 0].map((b, i) => [b, i]), len: 520, hit: 260, hold: 0.15 },   // 휘둘러 치기
       { body: 'slash', wy: 0, F: 192, fr: [0, 1, 2, 3, 4, 5].map((b, i) => [b, 5 - i]), len: 520, hit: 250, hold: 0.15 }]    // 되받아 치기
   };
+  const pushOf = (M, k, dir) => (M.push && dir !== 'down' ? M.push[k] : 0);   // 아래로 찌를 때는 더 내밀면 자루가 손에서 떨어져 보인다
   const WEAPON_IMG = {};
   function weaponImg(w) {
     if (!WEAPON_MOVES[w]) return null;
@@ -190,12 +194,11 @@ window.RPG = (function () {
     const r = HERO_ROW[dir] ?? 2, ms = movesOf(w), M = ms[(m || 0) % ms.length];
     if (!WEAPON_MOVES[w]) {   // 장검: 주인공 그림판에 칼까지 그려져 있다 (128점 칸)
       if (lpc.height <= 1088) return false;
-      const f = Math.min(M.n - 1, Math.floor(q / (1 - M.hold) * M.n));
-      g.drawImage(lpc, f * 128, M.y + r * 128, 128, 128, px - 24, py - 32, 64, 64); return true;
+      g.drawImage(lpc, swordFrame(m, q, dir) * 128, SWORD_Y + r * 128, 128, 128, px - 24, py - 32, 64, 64); return true;
     }
     const W = weaponImg(w); if (!W || lpc.height <= 2112) return false;
     const n = M.fr.length, k = Math.min(n - 1, Math.floor(q / (1 - M.hold) * n)), [bf, wf] = M.fr[k];
-    const [ux, uy] = DIRS[dir] || [0, 1], pu = M.push ? M.push[k] : 0;   // 찌를 때 무기만 앞으로 쭉
+    const [ux, uy] = DIRS[dir] || [0, 1], pu = pushOf(M, k, dir);   // 찌를 때 무기만 앞으로 쭉
     const F = M.F, S = F / 2, dx = px + 8 - F / 4 + ux * pu, dy = py - 16 - (F - 64) / 4 + uy * pu;
     // 긴 창으로 앞의 사람·동물을 찌르면 창끝이 상대 몸을 뚫고 뒤로 나와 보이지 않게, 상대 몸 안에서 창을 잘라 그린다
     const stop = w === 'spear' && g === ctx ? stabStop(dir, px, py) : null;
@@ -411,20 +414,23 @@ window.RPG = (function () {
       const ax = (off, w = 1) => o.dir === 'left' ? px + 16 - off - w : px + off;
       if (o.rope) R(px + 3, py + 9, 10, 1, '#c8a060');
       // 창·횃불은 손에 쥔 자리(몸 가운데에서 4칸 옆, 허리 높이)에 세우고, 손(살색)이 자루를 감싸게 덧그린다. 등을 보일 때는 손이 안 보임
-      const hx = o.dir === 'up' ? ax(3) : ax(12), hand = () => { if (o.dir !== 'up') R(hx - 1, py + 6, 3, 2, '#e8b48a'); };
+      const hx = o.dir === 'up' ? ax(3) : ax(12), hand = (hy = 8) => { if (o.dir !== 'up') { R(hx - 1, py + hy, 3, 1, '#f9d5ba'); R(hx - 1, py + hy + 1, 3, 1, '#e4a47c'); } };
       if (o.spear && lk.me) o = Object.assign({}, o, { spear: false });   // 나는 고른 무기만 쓴다 (경계·감시 뒤 창이 따로 붙어 몽둥이와 둘이 보이던 문제)
       if (o.spear) { R(hx, py - 9, 1, 21, '#8b5a2b'); R(hx, py - 12, 1, 3, '#e0e6ee'); P(hx, py - 13, '#c8d0dc'); hand(); }
       if (o.torch && !o.spear) { R(hx, py + 1, 1, 8, '#6b4226'); light(() => flame(hx - 1, py - 2, 1)); glow(hx - 1, py + 1, 44); hand(); }
       if (o.torch && o.spear) { const tx = o.dir === 'left' ? px + 13 : o.dir === 'right' ? px + 2 : ax(4); R(tx, py + 3, 1, 7, '#6b4226'); light(() => flame(tx - 1, py, 1)); glow(tx - 1, py + 3, 44); if (o.dir !== 'up') R(tx - 1, py + 7, 3, 2, '#e8b48a'); }
       // (목숨이 적을 때 머리에 감던 붕대는 LPC 그림과 어울리지 않아 뺐다: 하트·심장 소리로 알 수 있음)
-      // 들고 있는 것들 (손 높이에 맞춤)
-      const y = py + 1;
-      if (o.bag) { R(ax(12, 4), y + 9, 4, 4, '#c9a227'); P(ax(13), y + 8, '#8b6d1e'); }
-      if (o.meat) { R(ax(11, 4), y + 8, 4, 3, '#a0522d'); P(ax(15), y + 8, '#f5f5f5'); }
-      if (o.stone) { R(px + 3, y - 9, 10, 4, '#9aa5b1'); R(px + 3, y - 6, 10, 1, '#6c7682'); }
-      if (o.club) { R(ax(14, 2), y + 1, 2, 9, '#6b4226'); }
-      if (o.paper) { R(ax(12, 3), y + 8, 3, 3, '#f3e5c0'); }
-      if (lk.cane && o.dir !== 'up') { R(ax(15), y + 5, 1, 9, '#6b4226'); R(ax(14, 2), y + 5, 2, 1, '#6b4226'); }
+      // 들고 있는 것들: 모두 손(hx, 허리 높이)에 쥔 채로. 손을 덧그려 붕 떠 보이지 않게 한다
+      if (o.bag) { R(hx - 2, py + 9, 5, 5, '#2b1f33'); R(hx - 1, py + 9, 4, 4, '#c9a227'); R(hx - 1, py + 12, 4, 1, '#8b6d1e'); R(hx, py + 8, 1, 1, '#8b6d1e'); hand(8); }   // 자루: 목을 쥐고 늘어뜨림
+      if (o.meat) { R(hx - 1, py + 8, 4, 3, '#a0522d'); P(hx, py + 7, '#f5f5f5'); hand(9); }
+      if (o.stone && o.dir !== 'up') {   // 돌: 두 팔로 배 앞에 안음
+        const sx = o.dir === 'down' || !o.dir ? px + 4 : ax(7, 8);
+        R(sx - 1, py + 5, 10, 6, '#2b1f33'); R(sx, py + 6, 8, 4, '#9aa5b1'); R(sx, py + 9, 8, 1, '#6c7682'); R(sx + 1, py + 6, 4, 1, '#c3cad3');
+        R(sx - 1, py + 8, 2, 2, '#f9d5ba'); R(sx + 7, py + 8, 2, 2, '#f9d5ba');
+      }
+      if (o.club) { R(hx, py - 3, 2, 11, '#6b4226'); R(hx - 1, py - 5, 3, 5, '#7d4e2d'); hand(); }
+      if (o.paper) { R(hx - 1, py + 6, 4, 4, '#f3e5c0'); R(hx, py + 7, 2, 1, '#a89a78'); hand(9); }
+      if (lk.cane && o.dir !== 'up') { R(hx, py + 8, 1, 7, '#6b4226'); R(ax(11, 2), py + 7, 2, 1, '#6b4226'); hand(9); }   // 지팡이: 창과 같은 자리, 손에 쥐고 땅을 짚는다
       return;
     }
     const img = sprite('p' + kid + base + frame, TPL[kid + base + frame], pal, o.dir === 'left');
@@ -955,9 +961,9 @@ window.RPG = (function () {
         if (al > best && d > 0 && al / d >= cosA) best = al;
       }
     };
-    if (sword) for (let k = 0; k < M.n; k++) [0, 512].forEach(l => scan(k * 128, mi * 1024 + l + r * 128, 128, -32, -41));
+    if (sword) for (const k of (dir === 'up' ? SWORD_UP : M.fr)) [0, 512].forEach(l => scan(k * 128, l + r * 128, 128, -32, -41));
     else M.fr.forEach(([bf, wf], k) => {
-      const F = M.F, pu = M.push ? M.push[k] : 0;
+      const F = M.F, pu = pushOf(M, k, dir);
       [r, 4 + r].forEach(row => scan(wf * F, M.wy + row * F, F, -F / 4 + ux * pu, -25 - (F - 64) / 4 + uy * pu));
     });
     return (TIP[key] = best);
@@ -981,55 +987,14 @@ window.RPG = (function () {
     if (q >= 1) v.kb = null;
     return true;
   }
-  // 칼 그리기. pose: 0~1 = 베는 중(진행), 'raise' = 머리 위로 치켜듦, 그 밖 = 앞으로 낮게 들고 있음
-  // 몸 가운데를 축으로, 바라보는 쪽 기준 뒤 위(-110°)에서 앞 아래(+80°)까지 반원을 그리며 벤다
-  function swordAt(px, py, dir, pose, seed) {
-    if (typeof pose === 'number' && SWORD.complete && SWORD.naturalWidth) {   // 베는 중: LPC 장검 그림(주인공과 같은 칼·칼바람). 동작은 seed로 골라 섞는다
-      const m = Math.abs(Math.floor(seed || 0)) % HERO_MOVES.length, M = HERO_MOVES[m];
-      const f = Math.min(M.n - 1, Math.floor(pose / (1 - M.hold) * M.n)), r = HERO_ROW[dir] ?? 2, sy = m * 1024 + r * 128;
-      // 주민은 주인공보다 작아서 0.8배로, 발끝(칸의 3/4 높이)을 맞춰 그린다
-      const S = 51, dx = Math.round(px + 8 - S / 2), dy = Math.round(py + 16 - S * 0.75);
-      add(py + 14, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, dx, dy, S, S));         // 몸 뒤로 가는 칼
-      add(py + 16, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, dx, dy, S, S));   // 몸 앞으로 오는 칼
-      return;
-    }
-    // 들고 걸을 때: 주인공과 같은 LPC 장검 그림의 '칼을 쥐고 선 칸'으로 (손으로 그린 칼은 발치로 비스듬히 늘어져 바닥에 끌리는 것처럼 보였다)
-    if (pose !== 'raise' && typeof pose !== 'number' && SWORD.complete && SWORD.naturalWidth) {
-      const [hm, hq] = holdPose('sword', dir), M = HERO_MOVES[hm], f = Math.min(M.n - 1, Math.floor(hq / (1 - M.hold) * M.n)), r = HERO_ROW[dir] ?? 2, sy = hm * 1024 + r * 128;
-      const S = 51, dx = Math.round(px + 8 - S / 2), dy = Math.round(py + 16 - S * 0.75);
-      add(py + 14, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, dx, dy, S, S));
-      add(py + 16, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, dx, dy, S, S));
-      return;
-    }
-    const [ux, uy] = DIRS[dir], a0 = Math.atan2(uy, ux), flip = dir === 'left' || dir === 'down' ? -1 : 1, deg = Math.PI / 180;
-    // 옆으로 볼 때: 머리 위에서 앞 아래로 내리친다. 위·아래로 볼 때: 몸 앞쪽에서 좌우로 가로질러 벤다(얼굴·발을 지나지 않게)
-    const vert = !!uy;
-    let a, trail = null;
-    if (typeof pose === 'number') {
-      const q = pose, from = vert ? -80 : -110, to = vert ? 80 : 65;
-      // 0~0.2: 15° 더 뒤로 젖힘 → 0.2~0.5: 앞으로 휙 → 그 뒤 멈춤
-      const ang = q < 0.2 ? from - 15 * (q / 0.2) : q < 0.5 ? from - 15 + (to - from + 15) * ((q - 0.2) / 0.3) : to;
-      a = a0 + flip * ang * deg;
-      if (q > 0.22 && q < 0.75) trail = { a1: a0 + flip * from * deg, a2: a, fade: q < 0.5 ? 1 : 1 - (q - 0.5) / 0.25 };
-    } else if (pose === 'raise') a = (-90 - (ux || (dir === 'up' ? -1 : 1)) * 35) * deg;   // 머리 위로 치켜듦
-    else a = a0 + flip * (vert ? 50 : 60) * deg;
-    const cx = px + 8, cy = py + 9 + uy * 3, hx = cx + Math.cos(a) * 4, hy = cy + Math.sin(a) * 4;
-    add(py + (dir === 'up' ? 13 : 17), () => {
-      if (trail) {   // 벤 자리에 남는 하얀 궤적
-        const ga = ctx.globalAlpha, n = 36, da = (trail.a2 - trail.a1) / n;
-        for (let i = 0; i <= n; i++) {   // 끝쪽(칼이 지금 있는 곳)일수록 진하게
-          const b = trail.a1 + da * i; ctx.globalAlpha = ga * trail.fade * (0.25 + 0.6 * i / n);
-          for (let r = 10; r <= 14; r++) P(Math.round(cx + Math.cos(b) * r), Math.round(cy + Math.sin(b) * r), r === 14 ? '#ffffff' : '#e7f5ff');
-        }
-        ctx.globalAlpha = ga;
-      }
-      const c = Math.cos(a), sn = Math.sin(a);
-      for (let k = 2; k <= 10; k++) P(Math.round(hx + c * k - sn * 0.8), Math.round(hy + sn * k + c * 0.8), '#7d8796');   // 칼날 그림자(두께)
-      for (let k = 2; k <= 11; k++) P(Math.round(hx + c * k), Math.round(hy + sn * k), k >= 10 ? '#ffffff' : '#e3e9f0');   // 칼날
-      for (let k = -1; k <= 1; k++) P(Math.round(hx + c * 1.5 - sn * k * 1.5), Math.round(hy + sn * 1.5 + c * k * 1.5), '#c9a227');   // 손잡이 가드
-      P(Math.round(hx), Math.round(hy), '#6b4226'); P(Math.round(hx - c), Math.round(hy - sn), '#6b4226');                       // 손잡이
-      R(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2, '#f2c29b');                                                                  // 주먹
-    });
+  // 주민·습격자의 칼: 주인공과 같은 LPC 장검 그림. pose: 0~1 = 베는 중(진행), 'raise' = 뒤로 젖혀 치켜듦, 그 밖 = 앞으로 쥐고 있음
+  // 몸 그림(heroFrame 의 베기 줄)과 같은 칸을 겹쳐야 칼이 손에 붙는다
+  function swordAt(px, py, dir, pose) {
+    if (!SWORD.complete || !SWORD.naturalWidth) return;
+    const f = typeof pose === 'number' ? Math.min(5, Math.floor(pose * 6)) : pose === 'raise' ? 1 : 0, sy = (HERO_ROW[dir] ?? 2) * 128;
+    // 몸(64점 칸 → 32)과 같은 비율·같은 자리
+    add(py + 14.9, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, px - 24, py - 32, 64, 64));         // 몸 뒤로 가는 칼
+    add(py + 15.1, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, px - 24, py - 32, 64, 64));   // 몸 앞으로 오는 칼
   }
   // 베는 동안 몸이 살짝 앞으로 (픽셀)
   const swingLunge = q => q > 0.2 && q < 0.6 ? 2 : q >= 0.6 ? Math.round(2 * (1 - (q - 0.6) / 0.4)) : 0;
@@ -1040,13 +1005,13 @@ window.RPG = (function () {
     autoFace();
     const t0 = performance.now();
     fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % movesOf(ME.weapon).length : 0;
-    // 위를 볼 때 쓸 동작만: 장검은 내려찍기(쓸어 베기는 등 뒤에서 보면 옆으로 휘두르는 것처럼 보였다), 단검은 베기(찌르기 위쪽 그림이 비어 있어 아무것도 안 보였다)
-    const UP_MOVE = { sword: 1, dagger: 0 };
+    // 위를 볼 때: 단검은 베기만 (찌르기 위쪽 그림이 비어 있어 아무것도 안 보였다)
+    const UP_MOVE = { dagger: 0 };
     if (me.dir === 'up' && UP_MOVE[ME.weapon] !== undefined) fx.move = UP_MOVE[ME.weapon];
     const ms = movesOf(ME.weapon), M = ms[fx.move % ms.length];
     fx.swing = t0; fx.swingLen = M.len;
     if (window.Sound) window.Sound.play('swish');
-    if (M.twice || (ms === HERO_MOVES && fx.move === 2)) setTimeout(() => { if (fx.swing === t0 && window.Sound) window.Sound.play('swish'); }, M.len * 0.5);   // 되돌려 벨 때 한 번 더 휙
+    if (M.twice) setTimeout(() => { if (fx.swing === t0 && window.Sound) window.Sound.play('swish'); }, M.len * 0.5);   // 되돌려 벨 때 한 번 더 휙
     // 맞았는지는 칼이 닿는 순간(동작마다 0.19~0.24초)에, 그때 내 앞 부채꼴 안에 있는지로 판단한다
     setTimeout(() => {
       if (!fx.swing) return;
@@ -1700,8 +1665,8 @@ window.RPG = (function () {
     const b = fx.brawl, now = performance.now();
     if (b && mode === 'explore') {
       const a = b.a, q = b.phase === 'stab' ? Math.min(1, (now - b.t) / STAB_LEN) : 0;
-      swordAt(a.x * T, a.y * T, a.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold', b.t / 97);
-      if (b.h) swordAt(b.h.x * T, b.h.y * T, b.h.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold', b.t / 89);
+      swordAt(a.x * T, a.y * T, a.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold');
+      if (b.h) swordAt(b.h.x * T, b.h.y * T, b.h.dir, b.phase === 'stab' ? q : b.phase === 'raise' ? 'raise' : 'hold');
       if (b.phase === 'raise') emo(a.x * T, a.y * T, '!');
       emo(b.v.x * T, b.v.y * T, '!');
       edgeArrow(b.v.x * T + 8, b.v.y * T + 8, '#ff922b');
@@ -1799,7 +1764,7 @@ window.RPG = (function () {
       const blink = (r.phase === 'warn' && !(tick(200) % 2)) || (now - (r.hit || 0) < 400 && tick(60) % 2);
       if (!blink) {   // 경고 중에는 깜빡이며 멀리서 노려본다
         chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', spd: r.phase === 'flee' ? PACE.flee : PACE.hurry, raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
-        if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab, r.t / 97);
+        if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab);
         else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
       if (r.phase === 'warn' || r.phase === 'raise') emo(r.x, r.y, '!');
@@ -1809,7 +1774,7 @@ window.RPG = (function () {
     if (h && mode === 'explore' && !(now - (h.hit || 0) < 400 && tick(60) % 2)) {
       const fight = h.phase === 'raise' || h.phase === 'stab';
       chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase === 'come' || h.phase === 'flee', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
-      if (fight) swordAt(h.x, h.y, h.dir, h.phase === 'stab' ? Math.min(1, (now - h.t) / STAB_LEN) : 'raise', h.t / 91);
+      if (fight) swordAt(h.x, h.y, h.dir, h.phase === 'stab' ? Math.min(1, (now - h.t) / STAB_LEN) : 'raise');
       if (h.phase === 'steal' || h.phase === 'raise') emo(h.x, h.y, '!');
     }
     if (fx.spark && now - fx.spark.t < 160) {   // 칼이 닿은 곳에 번쩍
@@ -1925,7 +1890,7 @@ window.RPG = (function () {
       if (v.claim && !f && !v.goPath) { if (dayPhase().night) emo(px, py, 'z'); else if (Math.hypot(v.x - me.x / T, v.y - me.y / T) < 5) emo(px, py, '!'); }
       if (f) {
         const q = f.phase === 'stab' ? Math.min(1, (now - f.t) / STAB_LEN) : 0;
-        swordAt(px, py, v.dir, f.phase === 'stab' ? q : f.phase === 'raise' ? 'raise' : 'hold', f.t / 97);
+        swordAt(px, py, v.dir, f.phase === 'stab' ? q : f.phase === 'raise' ? 'raise' : 'hold');
         const max = folkSpec(v).hp || 1;   // 머리 위 체력 칸
         add(9998, () => { for (let i = 0; i < max; i++) R(px + 8 - max * 2 + i * 4, py - 4, 3, 2, i < v.hp ? '#e03131' : '#5c5346'); });
         if (f.phase === 'raise' || f.phase === 'warn') emo(px, py, '!');
@@ -2852,29 +2817,32 @@ window.RPG = (function () {
       if (Math.sin(k * 2 + i) > 0.3) { ctx.globalAlpha = 0.8 * ph.dark; R(x, y, 1, 1, '#e9f99d'); ctx.globalAlpha = 1; }
     }
   }
-  // 잠: 문으로 들어가면 화면이 어두워졌다가 오두막 안이 보인다. 밤에는 침대에 누워 자고(Zz), 아주 까매지는 순간 아침이 되며,
-  // 아침에는 창으로 햇빛이 들고 일어나 앉는다. 다시 어두워졌다가 문 앞으로 나온다
+  // 잠: 밤에 문으로 들어감 → 어두운 방(달빛·화덕 불빛)에서 잠 → 해가 떠 방이 차츰 밝아짐 → 환한 방에서 일어나 앉음 → 밝은 빛과 함께 문 앞 아침으로 나옴
   function drawSleep() {
     if (!fx.sleep) return;
-    const now = performance.now(), k = (now - fx.sleep.t) / SLEEP_LEN;
-    // 안이 보이는 정도(room)와 까만 막(black)
-    const room = k < 0.12 ? 0 : k < 0.2 ? (k - 0.12) / 0.08 : k < 0.8 ? 1 : k < 0.88 ? (0.88 - k) / 0.08 : 0;
-    const black = k < 0.1 ? 0 : k < 0.14 ? (k - 0.1) / 0.04 : k < 0.44 ? 0 : k < 0.5 ? (k - 0.44) / 0.06 : k < 0.56 ? (0.56 - k) / 0.06 : k < 0.86 ? 0 : k < 0.9 ? (0.9 - k) / 0.04 : 0;
-    if (room > 0) { ctx.globalAlpha = room; drawRoom(k >= 0.5, k, now); ctx.globalAlpha = 1; }
-    if (black > 0 || (k >= 0.12 && k < 0.2 && room < 1)) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(black, k >= 0.12 && k < 0.2 ? 1 - room : 0))})`; ctx.fillRect(0, 0, CW, VH); }
+    const now = performance.now(), k = (now - fx.sleep.t) / SLEEP_LEN, up = (a, b) => Math.max(0, Math.min(1, (k - a) / (b - a)));
+    if (k >= 0.1 && k < 0.86) {
+      drawRoom(up(0.46, 0.62), now);
+      const dark = 1 - up(0.13, 0.2);   // 들어갈 때는 까만 밤에서
+      if (dark > 0) { ctx.fillStyle = `rgba(6,8,24,${dark})`; ctx.fillRect(0, 0, CW, VH); }
+    } else if (k < 0.1) { ctx.fillStyle = `rgba(6,8,24,${up(0.05, 0.1)})`; ctx.fillRect(0, 0, CW, VH); }
+    const light = k < 0.86 ? up(0.8, 0.86) : 1 - up(0.88, 1);   // 나올 때는 환한 아침 빛으로
+    if (light > 0) { ctx.fillStyle = `rgba(255,246,214,${light})`; ctx.fillRect(0, 0, CW, VH); }
   }
-  // 오두막 안 (화면 가운데, 게임 칸 기준 96×64): 나무 벽·바닥, 창, 화덕, 침대. morning이면 햇빛
-  function drawRoom(morning, k, now) {
-    ctx.fillStyle = '#0b0a12'; ctx.fillRect(0, 0, CW, VH);
-    const w = 96, h = 64, x = Math.round(CW / 2 - w / 2), y = Math.round(VH / 2 - h / 2) - 4;
+  // 오두막 안 (화면 가운데, 게임 칸 기준 96×64, 1.5배로 크게): 나무 벽·바닥, 창, 화덕, 침대. day: 0 = 한밤, 1 = 환한 아침
+  function drawRoom(day, now) {
+    const morning = day > 0.5, mix = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * day)).join(',');
+    ctx.fillStyle = `rgb(${mix([8, 10, 30], [255, 226, 160])})`; ctx.fillRect(0, 0, CW, VH);   // 방 둘레: 밤은 남색, 아침은 햇살 색
+    const w = 96, h = 64, Z = 1.5, x = 0, y = 0;
+    ctx.save(); ctx.translate(Math.round(CW / 2 - w * Z / 2), Math.round(VH / 2 - h * Z / 2) + 6); ctx.scale(Z, Z);
     R(x - 3, y - 3, w + 6, h + 6, OUT);
     for (let j = 0; j < 30; j += 6) R(x, y + j, w, 6, j % 12 ? '#7a5236' : '#6b4a2b');            // 통나무 벽
     for (let i = 0; i < w; i += 12) R(x + i, y + 30, 12, h - 30, (i / 12) % 2 ? '#9a6b42' : '#8b5f3a'); // 마루
     R(x, y + 30, w, 1, '#4a3020');
     // 창: 밤엔 별과 달, 아침엔 하늘과 햇빛
     const wx = x + 12, wy = y + 6;
-    R(wx - 2, wy - 2, 24, 18, '#4a3020'); R(wx, wy, 20, 14, morning ? '#9fd3ff' : '#1b2340');
-    if (morning) { R(wx + 13, wy + 2, 5, 5, '#ffe066'); ctx.globalAlpha *= 0.25; R(wx, wy + 14, 28, 30, '#fff3bf'); ctx.globalAlpha /= 0.25; }
+    R(wx - 2, wy - 2, 24, 18, '#4a3020'); R(wx, wy, 20, 14, `rgb(${mix([20, 27, 66], [159, 211, 255])})`);
+    if (morning) R(wx + 13, wy + 8 - Math.round(6 * day), 5, 5, '#ffe066');   // 해가 떠오른다
     else { R(wx + 13, wy + 2, 4, 4, '#ffe8a3'); [[3, 3], [7, 8], [10, 2]].forEach(([a, b2]) => P(wx + a, wy + b2, '#ffffff')); }
     R(wx + 9, wy, 2, 14, '#4a3020'); R(wx, wy + 6, 20, 2, '#4a3020');
     // 화덕: 밤엔 불씨가 깜빡
@@ -2894,6 +2862,19 @@ window.RPG = (function () {
       R(bx + 12, by + 8, 23, 7, '#3f7cac');
       drawChara(bx + 10, by - 6, { look: ME, dir: 'down', sit: true });
     }
+    // 빛: 밤에는 방 전체가 어둡고 화덕 둘레와 창 아래만 희미하게 보인다. 아침에는 창에서 햇살이 비스듬히 들어온다
+    if (day < 1) {
+      ctx.fillStyle = `rgba(8,12,44,${0.68 * (1 - day)})`; ctx.fillRect(x, y, w, h);
+      const glow2 = (cx, cy, r, c, a) => { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(${c},${a * (1 - day)})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); };
+      glow2(fx0 + 8, fy0 + 12, 30 + Math.sin(now / 160) * 1.5, '255,150,50', 0.55);
+      glow2(wx + 10, wy + 7, 22, '150,180,255', 0.3);
+    }
+    if (day > 0) {
+      ctx.fillStyle = `rgba(255,244,190,${0.42 * day})`;
+      ctx.beginPath(); ctx.moveTo(wx, wy + 14); ctx.lineTo(wx + 20, wy + 14); ctx.lineTo(wx + 52, y + h); ctx.lineTo(wx + 14, y + h); ctx.fill();
+      ctx.fillStyle = `rgba(255,236,170,${0.16 * day})`; ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
   }
   let sceneEl = null;
   function loop(now) {

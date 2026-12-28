@@ -36,8 +36,10 @@ const nextPg = async p => {
     await clickNpc();
     try {
       await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }).catch(async () => {
-        console.log('  ', id, '밤이라 아침까지 넘김'); await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(2500); await clickNpc();
-        await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 });
+        console.log('  ', id, '밤이라 아침까지 넘김'); await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(2500);
+        // 밤이 넘어가며 뜬 알림을 누르느라 인물을 못 누를 수 있어 몇 번 다시 누른다 (사람도 다시 누른다)
+        for (let k = 0; k < 4 && !(await p.isVisible('#card .choices')); k++) { await clickNpc(); await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 7000 }).catch(() => {}); }
+        await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 1000 });
       });
     } catch (e) { await shot(p, 'full-stuck'); console.log('  멈춘 곳:', id, '(화면: tests/out/full-stuck.png)'); break; }
     await p.waitForTimeout(1200);

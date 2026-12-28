@@ -375,7 +375,8 @@
   function renderCard(keep) {
     const card = E.currentCard(state);
     talking = null;
-    $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
+    // 홉스 섬은 하루하루 살아가는 흐름이라 '몇 장째 / 전체' 숫자를 보이지 않는다 (선생님)
+    $('card-count').textContent = view() === window.RPG ? '' : ` · ${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
     $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
     cardEl.classList.remove('hidden');
@@ -1055,6 +1056,7 @@
     if (howHTML === null) { howBox.classList.add('how-rule'); howHTML = howBox.innerHTML; }
     $('intro').classList.toggle('compact', !!(F && F.how));
     if (F && F.how) {
+      $('intro-island').textContent = data.name;   // '홉스 섬 · 홉스'는 같은 말이라 섬 이름만
       $('intro-text').innerHTML = `<img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}"><span>${esc(data.intro)}</span>`;
       const st = data.stake, s2 = data.stake2, row = (ic, name, txt) => `<dt>${ic} ${name}</dt><dd>${txt}</dd>`;
       $('intro-label').innerHTML = `<span class="intro-goal">${F.goal || ''}</span>`;
