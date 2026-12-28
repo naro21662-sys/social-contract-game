@@ -1159,7 +1159,7 @@ window.RPG = (function () {
       if (d < 1.6) {   // 그사이 내가 비켜났으면 헛찌름
         fx.shake = now; fx.meHit = now; fx.spark = { t: now, x: me.x + 8, y: me.y + 8 };
         if (window.Sound) window.Sound.play('hit');
-        const res = onFight && onFight(v.kind ? { kind: 'counter', what: v.kind, name: beastSpec(v).name } : { kind: f.first ? 'strike' : 'counter', name: talkOf(v).name });
+        const res = onFight && onFight(v.kind ? { kind: 'counter', what: v.kind, name: beastSpec(v).name } : { kind: f.first ? 'strike' : 'counter', claim: !!v.claim, name: talkOf(v).name });
         if (res && res.d) pop = { t: now, d: res.d };
         // 먼저 덤빈 주민은 두 번 베고 나면 물러난다 (내가 맞서 베면 계속 싸움)
         if (f.first && !v.kind && (f.hits = (f.hits || 0) + 1) >= 2 && v.hp >= (folkSpec(v).hp || 1)) { v.fight = null; v.scare = now + 3000; }
@@ -1494,7 +1494,7 @@ window.RPG = (function () {
     if (near === 'target') return 'talk';
     if (!canMove() || !fightData()) return null;
     if (fx.sleep || fx.busy) return 'wait';
-    if (dayData() && dayPhase().night && fx.sleptN !== dayPhase().n && Math.hypot(me.x - DOOR[0] * T, me.y - DOOR[1] * T) < 1.3 * T) return 'sleep';
+    if (dayData() && dayPhase().night && fx.sleptN !== dayPhase().n && Math.hypot(me.x - DOOR[0] * T, me.y - DOOR[1] * T) < 1.3 * T && !(swingHit() && threat())) return 'sleep';   // 문 앞에서 덤비는 사람이 있으면 맞서 싸울 수 있게
     // 🔒 계약 뒤에는 사람을 칠 수 없다. 사냥감이 닿는 곳에 있을 때만 무기를 쓴다
     if (lawful()) { if (swingList().some(o => o.v && o.v.kind && Math.hypot(o.x - me.x, o.y - me.y) < 2 * T)) return 'hunt'; }
     else if (swingHit()) return 'fight';
@@ -1559,8 +1559,14 @@ window.RPG = (function () {
   // ---------- 😴 집에 들어가 자기 (밤, 내 오두막 문 앞) ----------
   // 화면이 까매졌다가 아침이 된다. 계약 전에는 자는 사이 털릴 수도 있다 (문을 잠갔으면 덜)
   const SLEEP_LEN = 6400;   // 문으로 들어감 → 오두막 안(밤, 침대에서 잠) → 아침(일어나 앉음) → 문으로 나옴
+  // 나를 덮치려는 사람이 가까이 있는지: 습격자(물러가는 중은 빼고)·오두막 도둑·나와 싸우는 주민
+  function threat() {
+    const by = (o, d) => o && o.phase !== 'flee' && Math.hypot(o.x - me.x, o.y - me.y) < d * T;
+    return by(fx.raider, 10) || by(fx.homeThief, 6) || folk().some(v => v.fight && Math.hypot(v.x - me.x / T, v.y - me.y / T) < 6);
+  }
   function sleep() {
     if (!canMove()) return false;
+    if (threat()) { const S = dayData().sleep || {}; if (onSay && S.chased) onSay('나', S.chased, true); return false; }   // 쫓기는 중에 자면 습격이 없던 일이 되던 문제
     const now = performance.now(), ph = dayPhase();
     fx.sleep = { t: now, n: ph.n, jumped: false };
     fx.sleptN = ph.n;
@@ -2283,7 +2289,7 @@ window.RPG = (function () {
     const line = talkOf(n), p = [me.x / T, me.y / T];
     n.face = dirTo([n.x, n.y], p); n.until = performance.now() + 3500; me.dir = dirTo(p, [n.x, n.y]); me.path = [];
     if (window.Sound) window.Sound.play('talk');
-    const said = fx.wary && !lawful() && fightData() ? fightData().shun : has('leviathan') ? line.after : line.before;
+    const said = n.claim && !lawful() && claimData() ? (dayPhase().night ? claimData().asleep : claimData().talk) : fx.wary && !lawful() && fightData() ? fightData().shun : has('leviathan') ? line.after : line.before;
     if (onSay) onSay(line.name, said);
     // 계약 전: 누구와 말해도 서로 믿지 못한다 → 두 사람째(또는 나를 피하면 바로) '고독'
     if (fightData() && !lawful() && !fx.lonely) {

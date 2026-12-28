@@ -525,7 +525,7 @@
   window.RPG.onFight(e => {
     const F = window.FIGHT && window.FIGHT[state.islandId];
     if (!F || !state.islandId) return null;
-    let ok = true, hearts = 0, who = '나', text = '';
+    let ok = true, hearts = 0, who = '나', text = '', brief = false;
     if (e.kind === 'hunt') {
       const C = caps();
       if (C.hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
@@ -536,7 +536,7 @@
     }
     else if (e.kind === 'counter' && e.what) { const B = F.beast[e.what]; hearts = -B.loss; who = B.name; text = B.text; }
     else if (e.kind === 'counter') { hearts = -F.counter.loss; who = e.name; text = F.counter.text.replace('{name}', e.name); }
-    else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = F.wary.text.replace('{name}이(가)', e.name + ((e.name.charCodeAt(e.name.length - 1) - 0xac00) % 28 ? '이' : '가')).replace('{name}', e.name); }
+    else if (e.kind === 'strike') { hearts = -F.wary.loss; who = e.name; text = e.claim && F.claim ? F.claim.strike : josa((natlog().struck ? F.wary.again : F.wary.text).replace('{name}', e.name)); brief = e.claim || natlog().struck; if (!e.claim) natlog().struck = true; }   // 처음 한 번만 대화창, 그다음은 toast
     else if (e.kind === 'hunger' && F.pouch && natlog().pouch > 0) {
       // 🧺 주머니에 모아 둔 식량을 먼저 꺼내 먹는다: 하트는 그대로
       natlog().pouch -= 1; save(); renderGauge(); queueSay(F.hunger.pouchWho || '나', F.hunger.pouch, '나', true); window.Sound.play('eat');   // 앞의 toast(물 마심 등)가 끝난 뒤에
@@ -601,7 +601,7 @@
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
     // + 일상 알림(선생님 결정 2026-12-27): 배고픔·목마름 결과, 따기·사냥·낚시·마시기 결과, 잠 결과, 소문(주민 싸움·죽음)도 세상을 멈추지 않는 toast
-    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'locked', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
+    const toast = brief || ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'locked', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' || e.kind === 'killRaider' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
