@@ -3,7 +3,8 @@
 // 사진은 qa/ 폴더에 (보고서용), 말풍선 기록은 화면에 출력. 게임 파일은 건드리지 않고, 시험 중에만 브라우저 안에서 수치를 바꾼다
 const { open, sayText, checker, URL } = require('./lib');
 const path = require('path'), fs = require('fs');
-const QA = path.join(__dirname, '..', 'qa'); fs.mkdirSync(QA, { recursive: true });
+const QA = process.env.QA_OUT || path.join(__dirname, '..', 'qa');   // 사진 폴더 (QA_OUT 으로 바꿀 수 있음)
+ fs.mkdirSync(QA, { recursive: true });
 const DEV = { ipad: 'iPad Pro 11 landscape', iphone: 'iPhone 13' };
 const dev = DEV[process.argv[2]] ? process.argv[2] : 'ipad';
 const only = process.argv.slice(DEV[process.argv[2]] ? 3 : 2);
@@ -34,7 +35,7 @@ async function start(p, { weapon, tweak } = {}) {
   if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
   await wait(p, 300);
   if (tweak) await p.evaluate(tweak);
-  await p.click('.island[data-id=hobbes]'); await p.click('#btn-intro'); await wait(p, 900);
+  await p.click('.island[data-id=hobbes]'); for (let k = 0; k < 6 && await p.isVisible('#btn-intro'); k++) await p.click('#btn-intro'); /* 처음 안내는 여러 장 */ await wait(p, 900);
   await closeSay(p);
 }
 // 지도에서 글자 ch 인 칸 옆의 풀밭(g)을 찾아 그 칸을 바라보게 선다
@@ -66,7 +67,7 @@ async function card1(p, side = 'right') {
   const box = await p.locator('#scene-rpg').boundingBox(), d = await D(p);
   await p.mouse.click(box.x + ((2.4 + 0.5) * 16 - d.camX) / d.CW * box.width, box.y + ((4 + 0.8) * 16 - d.camY) / 172 * box.height);
   await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await wait(p, 1200);
-  await p.click('#btn-' + side);
+  await p.click(`#card .choices [data-side="${side}"]`);   // 버튼 순서가 섞이므로 고르는 쪽(data-side)으로
   await p.waitForSelector('#btn-next:not(.hidden)', { timeout: 20000 });
   for (let i = 0; i < 20; i++) {
     if (await p.isVisible('#screen-over')) return 'over';
@@ -150,7 +151,7 @@ const CASES = {
 
   // ③ 사냥: 토끼·사슴·멧돼지
   async hunt(p, c) {
-    await start(p, { tweak: () => { FIGHT.hobbes.wary.first = 999; FIGHT.hobbes.brawl.first = 999; FIGHT.hobbes.home.first = 999; } });
+    await start(p, { tweak: () => { FIGHT.hobbes.hunt.max = 99; FIGHT.hobbes.wary.first = 999; FIGHT.hobbes.brawl.first = 999; FIGHT.hobbes.home.first = 999; } });
     const got = {};
     for (const kind of ['deer', 'rabbit', 'boar']) {   // 사슴 찾기가 오래 걸려 밤이 되면 동물이 굴로 들어가므로 사슴 먼저
       await clearSays(p);
@@ -173,7 +174,9 @@ const CASES = {
         await p.evaluate(([x, y]) => RPG.warp(x, y, 'right'), [pos[0] + off[0], pos[1] + off[1]]); await wait(p, 120);
         await act(p); await wait(p, 650);
         const s = await sayText(p);
-        if (/잡았어요/.test(s)) { got[kind] = s; await snap(p, `${dev}-05-hunt-${kind}`); }
+        const hit = (await says(p)).find(t => t.includes('잡았어요') && t.includes({ rabbit: '토끼', deer: '사슴', boar: '멧돼지' }[kind]));   // 앞 동물의 말풍선과 헷갈리지 않게 이름까지, 화면 대신 기록으로
+        if (hit) { got[kind] = hit;
+          await snap(p, `${dev}-05-hunt-${kind}`); }
         await closeSay(p);
       }
       console.log('   ', kind, '→', got[kind] ? got[kind].slice(0, 50) : '잡지 못함', '| 말풍선:', (await says(p)).map(t => t.slice(0, 25)).join(' / '));
@@ -223,7 +226,7 @@ const CASES = {
     await standBy(p, 'b', [0, 0]); await act(p); await wait(p, 900); await closeSay(p);
     await p.evaluate(() => RPG.warp(-14, 12, 'down')); await clearSays(p);
     let stolen = '';
-    for (let i = 0; i < 120 && !stolen; i++) { await wait(p, 400); const s = await sayText(p); if (/털어|빼앗겼/.test(s)) { stolen = s; await snap(p, `${dev}-09-home-stolen`); } await closeSay(p); }
+    for (let i = 0; i < 120 && !stolen; i++) { await wait(p, 400); const s = (await says(p)).find(t => /털어|빼앗겼/.test(t)) || ''; if (s) { stolen = s; await snap(p, `${dev}-09-home-stolen`); } await closeSay(p); }
     console.log('    털림 말풍선:', stolen.slice(0, 90));
     c.ok(!!stolen, '그대로 두면 오두막을 털림');
   },
@@ -237,7 +240,7 @@ const CASES = {
     await p.evaluate(() => RPG.warp(2, 4.2, 'up')); await wait(p, 400);
     console.log('    문 앞 행동 버튼:', await label(p));
     await clearSays(p); await act(p); await wait(p, 2300); await snap(p, `${dev}-10-sleep-room`);
-    await wait(p, 5000); const s = await sayText(p); await snap(p, `${dev}-11-sleep-morning`);
+    await wait(p, 5000); const s = (await says(p)).join(' / '); await snap(p, `${dev}-11-sleep-morning`);
     console.log('    아침 말풍선:', s.slice(0, 90));
     c.ok(/아침|눈을 붙|자는 사이|푹 잤/.test(s), '자고 나면 아침 말풍선');
   },
@@ -286,10 +289,14 @@ const CASES = {
 
   // ⑧ 대화창이 떠 있는 동안 조작이 막히는지, 여러 방법으로 닫히는지
   async dialog(p, c) {
-    await start(p);
+    // 물 마시기 같은 일상 알림은 세상을 멈추지 않는 toast 로 바뀜 → 대화창으로 남은 '오두막이 위험해요' 안내로 확인한다
+    const openSay = async () => {
+      await start(p, { tweak: () => { const H = FIGHT.hobbes; H.home.first = 2; H.wary.first = 999; H.brawl.first = 999; H.calm = 0; } });
+      for (let i = 0; i < 40 && !(await p.evaluate(() => RPG.frozen())); i++) await wait(p, 250);
+      return p.evaluate(() => { const e = document.getElementById('say'); return RPG.frozen() && !e.classList.contains('hidden') && !e.classList.contains('toast'); });
+    };
     const tryClose = async (how) => {
-      await standBy(p, 'w'); await act(p); await wait(p, 1500);
-      const opened = !!(await sayText(p));
+      const opened = await openSay(); await wait(p, 600);
       const d0 = await D(p);
       // 막힘 확인: 방향 누르기·행동 버튼
       await p.keyboard.down('ArrowDown'); await wait(p, 500); await p.keyboard.up('ArrowDown');
@@ -305,12 +312,11 @@ const CASES = {
       return { how, opened, moved, closed, frozenAfter: await p.evaluate(() => RPG.frozen()), busy: d2.act };
     };
     const rows = [];
-    for (const how of ['tap-map', 'tap-bubble', 'btn', 'enter']) { rows.push(await tryClose(how)); await wait(p, 1200); await closeSay(p); }
+    for (const how of ['tap-map', 'tap-bubble', 'btn', 'enter']) { rows.push(await tryClose(how)); }
     console.table(rows);
     c.ok(rows.every(r => r.opened && !r.moved), '대화창이 떠 있는 동안 움직이지 않음');
     c.ok(rows.every(r => r.closed), '화면 누르기·말풍선 누르기·행동 버튼·엔터로 모두 닫힘');
-    // 뜨자마자(0.5초 안) 누르면 닫히지 않음 (실수 방지) → 사진
-    await standBy(p, 'w'); await act(p); await wait(p, 1300); await snap(p, `${dev}-13-dialog-open`);
+    await openSay(); await snap(p, `${dev}-13-dialog-open`);
   },
 };
 

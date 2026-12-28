@@ -60,7 +60,8 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   await wait(300);
   await p.click('.island[data-id=hobbes]'); await wait(500);
   const T0 = Date.now();
-  if (await vis('#btn-intro')) { await wait(readMs(await p.textContent('#intro'))); await p.click('#btn-intro'); }
+  // 처음 안내는 여러 장: 지금 보이는 장의 글(innerText)만 읽고 넘긴다
+  for (let k = 0; k < 6 && await vis('#btn-intro'); k++) { await wait(readMs(await p.innerText('#intro'))); await p.click('#btn-intro'); }
   note('섬에 들어옴 (처음 안내를 읽음)');
 
   // ── 읽고 넘기기

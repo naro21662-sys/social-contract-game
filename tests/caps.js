@@ -15,7 +15,7 @@ const LOW = () => { FIGHT.hobbes.gather.max = 2; FIGHT.hobbes.wary.first = 999; 
     await p.waitForTimeout(300); await p.evaluate(LOW);
     // 이어서 할 때는 섬 고르기 없이 바로 섬으로 들어갈 수 있다 (한도 수치는 그때그때 읽으므로 들어간 뒤 바꿔도 됨)
     if (await p.isVisible('.island[data-id=hobbes]')) await p.click('.island[data-id=hobbes]');
-    await p.waitForTimeout(500); await p.evaluate(LOW); if (await p.isVisible('#btn-intro')) await p.click('#btn-intro'); await p.waitForTimeout(900); await close();
+    await p.waitForTimeout(500); await p.evaluate(LOW); for (let k = 0; k < 6 && await p.isVisible('#btn-intro'); k++) await p.click('#btn-intro'); await p.waitForTimeout(900); await close();
   };
   // 열매 덤불 옆 풀밭 칸들 (덤불을 바라보는 방향과 함께)
   const bushes = () => p.evaluate(() => { const d = RPG.debugMap(), out = []; for (let y = 1; y < d.rows.length - 1; y++) for (let x = 1; x < d.rows[0].length - 1; x++) if (d.rows[y][x] === 'b') for (const [dx, dy, dir] of [[1, 0, 'left'], [-1, 0, 'right'], [0, 1, 'up'], [0, -1, 'down']]) if (d.rows[y + dy][x + dx] === 'g') { out.push([x + dx + d.x0, y + dy + d.y0, dir]); break; } return out; });
@@ -39,7 +39,7 @@ const LOW = () => { FIGHT.hobbes.gather.max = 2; FIGHT.hobbes.wary.first = 999; 
   const box = await p.locator('#scene-rpg').boundingBox(), d0 = await p.evaluate(() => RPG.debug());
   await p.mouse.click(box.x + ((2.4 + 0.5) * 16 - d0.camX) / d0.CW * box.width, box.y + ((4 + 0.8) * 16 - d0.camY) / 172 * box.height);
   await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await p.waitForTimeout(1200);
-  await p.click('#btn-right'); await p.waitForSelector('#btn-next:not(.hidden)', { timeout: 20000 });
+  await p.click('#card .choices [data-side="right"]'); await p.waitForSelector('#btn-next:not(.hidden)', { timeout: 20000 });
   for (let i = 0; i < 20; i++) { const t = await p.textContent('#btn-next').catch(() => ''); await p.click('#btn-next').catch(() => {}); await p.waitForTimeout(300); if (await p.locator('#quote-pop').isVisible()) await p.click('#btn-quote-ok'); if (/닫기|지도/.test(t)) break; }
   for (let i = 0; i < 4; i++) { await p.waitForTimeout(600); await close(); }
   const r1 = await pick(), r2 = await pick(), r3 = await pick();
