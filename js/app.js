@@ -388,8 +388,9 @@
       // 🌾 계약 뒤: 이제 애써 거둔 곡식이 내 것으로 남는다 (한 번만)
       const PH = window.FIGHT[state.islandId] && window.FIGHT[state.islandId].pouch;
       if (card.harvest && PH && PH.harvest && !natlog().harvested) {
-        const L = natlog(), H = PH.harvest; L.harvested = true; L.pouch = Math.min(PH.max, L.pouch + H.n); save(); renderGauge();
-        setTimeout(() => queueSay(H.who, H.text.replace('{n}', H.n), '나', true), 1500);
+        const L = natlog(), H = PH.harvest; n = Math.min(H.n, PH.max - L.pouch);   // 실제로 담긴 만큼만
+        L.harvested = true; L.pouch += n; save(); renderGauge();
+        setTimeout(() => queueSay(H.who, n > 0 ? H.text.replace('{n}', n) : H.full, '나', true), 1500);
       }
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
       window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
@@ -405,10 +406,10 @@
     $('seek').classList.toggle('banner', !!MS);
     if (MS && window.RPG.waiting()) {
       const g = survivalLeft()[0], t = mustLeft().find(x => x.seek), m = natlog().mission;
-      // 차례: 꼭 할 일 중 찾아갈 곳이 있는 것(연못 등) → 남은 생존 할 일 → 다 했으면 '내일 새로운 일' (할 일이 남았는데 '다 만났어요'가 뜨던 문제)
+      // 차례: 꼭 할 일 중 찾아갈 곳이 있는 것(연못 등) → 남은 생존 할 일 → 할 일을 막 마친 잠깐(between) → '쫓아내기'만 남음(guard) → 다 했으면 '내일 새로운 일' (할 일이 남았는데 '다 만났어요'가 뜨던 문제)
       if (t) $('seek').innerHTML = banner(`<b>!</b> ${t.seek}`);
       else if (g) { const n = g.n || 1, c = Math.min(m.got[taskKey(g)] || 0, n); $('seek').innerHTML = banner(MS.gate.replace('{task}', `${taskIcon(g)} ${g.text}${n > 1 ? ` ${c}/${n}` : ''}`)); }
-      else $('seek').innerHTML = banner(MS.wait);
+      else $('seek').innerHTML = banner(mustLeft().length ? MS.between : !lawfulNow() && missionToday().some(x => !taskDone(x, m.got)) ? MS.guard : MS.wait);
       return;
     }
     const card = seekCard; if (!card) return;
@@ -425,7 +426,7 @@
   function banner(main) {
     const MS = missionData();
     if (!MS) return main;
-    const m = natlog().mission, law = lawfulNow(), locked = survivalLeft().length > 0;
+    const m = natlog().mission, law = lawfulNow(), locked = survivalLeft().length > 0 || window.RPG.waiting();
     const chips = missionToday().filter(t => !law || MUST.includes(t.kind)).map(t => {
       const n = t.n || 1, c = Math.min(m.got[taskKey(t)] || 0, n), ok = c >= n;
       if (t.kind === 'meet' && !ok && locked) return '';   // 아직 나타나지 않은 ❗ 인물은 미리 보여 주지 않는다

@@ -32,5 +32,9 @@ const { jump, talk, pickAndRead, readAll, list } = require('./free-lib');
   const f8 = await p.evaluate(() => JSON.parse(localStorage.getItem(Storage.KEY)).flags);
   c.ok(f8.includes('leviathan') && !f8.includes('chaos') && (await list(p))[0].startsWith('off:'), '주권자가 서면 공격·빼앗기 🔒');
 
+  // 4일째 '쫓아내기'만 남으면 띠는 "다 만났어요"가 아니라 오두막 지키기
+  await jump(p, 4, 4); await p.evaluate(() => { AppDebug.finishSurvival(); AppDebug.step('meet:h4'); }); await p.waitForTimeout(400);
+  const sk = await p.textContent('#seek');
+  c.ok(/오두막을 지켜요/.test(sk) && !/다 만났어요/.test(sk), '쫓아내기만 남으면 띠에 오두막 지키기');
   c.end(errs, b);
 })();

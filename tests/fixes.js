@@ -162,7 +162,7 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     c.ok(stood && sec < 10, `경계하는 주민은 쫓기다 지쳐 멈춰 섬 (${sec.toFixed(1)}초 쫓음)`);
     c.ok(talk, '멈춰 선 주민에게 말 걸기 버튼이 보임');
   }
-  await hitG();
+  await p.evaluate(() => RPG.debugStill(3)); await hitG();   // 달아나는 사람을 빗맞히지 않게 잠깐 세워 둔다
   c.ok((await D(p)).dead.includes('grandma'), '다시 치면 쓰러져 죽음');
   await shot(p, 'fixes-death');
   for (let k = 0; k < 3 && await sayText(p); k++) await closeSay(p);

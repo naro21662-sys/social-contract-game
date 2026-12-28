@@ -1,12 +1,12 @@
 // 자유 시험(free.js·law.js)이 함께 쓰는 도구
 // 진행 기록을 원하는 카드·날짜로 바꿔 놓고 이어 하기
-const jump = async (p, index, day, flags = []) => {
-  await p.evaluate(([index, day, flags]) => {
+const jump = async (p, index, day, flags = [], pouch = 0) => {
+  await p.evaluate(([index, day, flags, pouch]) => {
     const s = JSON.parse(localStorage.getItem(Storage.KEY));
     Object.assign(s, { index, flags, gauge: 40, over: false, overBy: null });
-    s.natlog = { mission: { day, got: {}, done: false, cleared: 0 } };
+    s.natlog = { pouch, mission: { day, got: {}, done: false, cleared: 0 } };
     window.onbeforeunload = null; localStorage.setItem(Storage.KEY, JSON.stringify(s));
-  }, [index, day, flags]);
+  }, [index, day, flags, pouch]);
   await p.reload(); await p.waitForTimeout(600);
   if (await p.isVisible('#input-id')) { await p.fill('#input-id', '99999'); await p.fill('#input-name', '시험'); }   // 학번 0은 기록을 지우므로 다른 번호 (구글 폼은 보내지 않음)
   await p.click('#btn-start'); await p.waitForTimeout(500);

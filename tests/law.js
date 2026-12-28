@@ -5,6 +5,12 @@ const { jump, talk, pickAndRead, readAll, list, pouch, LAW } = require('./free-l
   const { b, p, errs } = await open(process.env.DEV || 'iPhone 13'); const c = checker('계약 뒤 할 수 있는 일');
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 700));
   await startHobbes(p);
+  // 주머니에 자리가 모자라면 실제로 담긴 수만 말한다
+  for (const [had, re] of [[4, /곡식 1개/], [5, /이미 가득/]]) {
+    await jump(p, 8, 6, LAW, had);
+    const said = await p.waitForFunction(() => { const t = document.getElementById('say').textContent; return /곡식/.test(t) && t; }, null, { timeout: 9000 }).then(h => h.jsonValue(), () => '');
+    c.ok(re.test(said) && await pouch(p) === 5, `주머니 ${had}개일 때 곡식 (${said.slice(0, 40)})`);
+  }
   // 계약 뒤: 거둔 곡식이 주머니에, 공격 버튼은 잠김
   await jump(p, 8, 6, LAW); await p.waitForTimeout(3000);
   const p0 = await pouch(p);
