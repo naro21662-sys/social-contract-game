@@ -405,6 +405,7 @@
     // 오늘 만날 ❗ 인물이 없을 때: 꼭 할 일(연못 등)이 남았으면 그쪽으로, 아니면 '자고 나면 내일' 안내
     $('seek').classList.toggle('banner', !!MS);
     if (MS && window.RPG.waiting()) {
+      if (D && D.sleepTip && window.RPG.asleep()) { $('seek').innerHTML = banner(D.sleepTip); return; }   // 🌙 밤에는 자는 법부터
       const g = survivalLeft()[0], t = mustLeft().find(x => x.seek), m = natlog().mission;
       // 차례: 꼭 할 일 중 찾아갈 곳이 있는 것(연못 등) → 남은 생존 할 일 → 할 일을 막 마친 잠깐(between) → '쫓아내기'만 남음(guard) → 다 했으면 '내일 새로운 일' (할 일이 남았는데 '다 만났어요'가 뜨던 문제)
       if (t) $('seek').innerHTML = banner(`<b>!</b> ${t.seek}`);

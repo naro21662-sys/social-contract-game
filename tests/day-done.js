@@ -1,5 +1,5 @@
 // 🌇 그날 할 일(물·열매 3개·❗ 낯선 사람)을 모두 하면 남은 낮을 기다리지 않고 곧 해가 지는지 (약 1분)
-const { open, startHobbes, checker } = require('./lib');
+const { open, startHobbes, shot, checker } = require('./lib');
 (async () => {
   const { b, p, errs } = await open('iPad Pro 11'); const c = checker('할 일을 다 하면 곧 밤');
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 900));
@@ -44,5 +44,12 @@ const { open, startHobbes, checker } = require('./lib');
   const wait = end.t - learn[learn.length - 1].t;
   c.ok(end.night && wait < 7.5, `남은 낮 ${left0.toFixed(0)}초를 기다리지 않고 ${wait.toFixed(1)}초 뒤 밤`);
   c.ok(!log.some(x => /해가 지고 있어요/.test(x.say)), '밤과 겹치는 해 질 녘 알림은 뜨지 않음');
+  // 🌙 밤에는 폰에서도 '자면 바로 아침'이 보임 (작은 글씨 small 은 폰에서 숨겨지므로 큰 줄에)
+  for (const [w, h] of [[390, 664], [834, 1194]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
+    const see = await p.evaluate(() => document.querySelector('#seek .sk-main').innerText);
+    c.ok(/자면 바로 아침/.test(see) && await p.isVisible('#seek .sk-main'), `밤 띠 (폭 ${w}): ${see.replace(/\n/g, ' / ')}`);
+    await shot(p, 'night-' + w);
+  }
   c.end(errs, b);
 })();
