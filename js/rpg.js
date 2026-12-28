@@ -874,7 +874,7 @@ window.RPG = (function () {
   const fightData = () => window.FIGHT && window.FIGHT[scene.island];
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], picked: {}, graves: [], talked: {}, grazed: {}, clock: 0, thirst: 0, hunger: 0, deaths: 0 };
   function resetFight() {
-    Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
+    Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeSoon: false, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
       clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, hungerT: 0, thirstT: 0, needSaid: 0, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, scream: null, actKind: null });
     allAnimals().forEach(a => { a.gone = false; a.died = 0; a.scare = 0; a.hp = undefined; a.fight = null; });
@@ -885,7 +885,8 @@ window.RPG = (function () {
   }
   const lawful = () => has('leviathan');
   // 😌 사건은 한 번에 하나: 주민 싸움·오두막 도둑·습격 중 하나가 진행 중이거나, 끝난 뒤 calm 초 동안은 다음 사건이 기다린다 (FIGHT.calm)
-  const calm = () => !fx.brawl && !fx.homeThief && !fx.raider && performance.now() > (fx.calmUntil || 0);
+  // homeSoon: '쫓아내기'만 남아 곧 도둑이 올 차례이면, 그 사이에 새 싸움·습격이 끼어들지 않는다
+  const calm = () => !fx.homeSoon && !fx.brawl && !fx.homeThief && !fx.raider && performance.now() > (fx.calmUntil || 0);
   const quiet = () => { fx.calmUntil = performance.now() + (((fightData() && fightData().calm) || 20) * 1000); };
   const raidDelay = () => ((fightData() && fightData().revenge.delay) || 15) * 1000;
   let onFight = null;
@@ -1335,7 +1336,7 @@ window.RPG = (function () {
   function tickHome(dt) {
     const H = homeData();
     if (!H) return;
-    if (lawful()) { fx.homeAt = 0; fx.homeThief = null; return; }
+    if (lawful()) { fx.homeAt = 0; fx.homeThief = null; fx.homeSoon = false; return; }
     const now = performance.now();
     if (mode !== 'explore') { if (fx.homeAt) fx.homeAt += dt * 1000; if (fx.homeThief) fx.homeThief.t += dt * 1000; return; }
     if (!fx.homeAt) fx.homeAt = now + homeDelay(true);
@@ -1343,10 +1344,11 @@ window.RPG = (function () {
     if (!h && now > fx.homeAt) {
       // 이야기 인물이 오두막 앞에 있거나 다른 습격 중이면 조금 미룬다
       const near = target && Math.hypot(npcAt()[0] - DOOR[0], npcAt()[1] - DOOR[1]) < 3;
-      if (near || fx.raider || fx.brawl || now < (fx.calmUntil || 0)) { fx.homeAt = now + (fx.visitor ? 3000 : 8000); return; }
+      if (near || fx.raider || fx.brawl || now < (fx.calmUntil || 0)) { fx.homeAt = now + (fx.homeSoon ? 1000 : fx.visitor ? 3000 : 8000); return; }   // 곧 올 차례면 그 사건이 끝나는 대로
       const far = THIEF_FROM.filter(([x, y]) => Math.hypot(x * T - me.x, y * T - me.y) > 7 * T && !blocked(x, y));
       const [sx, sy] = far[Math.floor(Math.random() * far.length)] || THIEF_FROM[0];
       h = fx.homeThief = { x: sx * T, y: sy * T, from: [sx, sy], phase: 'come', t: now, dir: 'down', path: findPath(DOOR[0], DOOR[1], [sx, sy]) };
+      fx.homeSoon = false;
       if (fx.visitor) { h.visitor = true; fx.visitor = false; fx.visitorDone = true; }
       if (onSay) onSay('❗ 내 오두막이 위험해요', h.visitor ? H.visitor.warn : H.warn);
       if (window.Sound) window.Sound.play('free');
@@ -1433,6 +1435,7 @@ window.RPG = (function () {
     } else {
       if (window.Sound) window.Sound.play('dawn');
       // 😌 아침(자고 일어났든 밤을 버텼든) 20초는 아무도 덤비지 않는다 (깨자마자 또 쫓기던 문제)
+      fx.homeSoon = false;   // 새 날이 오면 어제 앞당긴 도둑은 잊는다 (오늘 할 일에 맞춰 앱이 다시 부름)
       const now = performance.now(), calmMs = ((D.morningCalm || 20) * 1000);
       fx.calmUntil = Math.max(fx.calmUntil || 0, now + calmMs);
       ['waryAt', 'raidAt', 'homeAt'].forEach(k => { if (fx[k]) fx[k] = Math.max(fx[k], now + calmMs); });
@@ -3053,7 +3056,7 @@ window.RPG = (function () {
     },
     // 시험용: 지금 무기로 dir 쪽 맞는 거리(점) [그림에 맞춘 거리, data 의 reach]
     // 곧 오두막 도둑이 오게 한다 (sec 초 안에). 그날 남은 할 일이 '쫓아내기'뿐일 때 앱이 부른다 (선생님: "곧 도둑이 오게"). 아침 평화·사건 쉼(calm)은 tickHome 이 그대로 지킨다
-    hurryHome(sec) { if (lawful() || fx.homeThief || !homeData()) return; const t = performance.now() + sec * 1000; if (!fx.homeAt || fx.homeAt > t) fx.homeAt = t; },
+    hurryHome(sec) { if (lawful() || fx.homeThief || !homeData()) return; const t = performance.now() + sec * 1000; fx.homeSoon = true; if (!fx.homeAt || fx.homeAt > t) fx.homeAt = t; },
     // 시험용: sec 초 동안 주민이 제자리에 선다 (싸움·밀려남은 그대로)
     debugStill(sec) { fx.stillUntil = performance.now() + sec * 1000; },
     debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },

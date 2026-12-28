@@ -80,11 +80,21 @@ const { open, startHobbes, shot, checker } = require('./lib');
   const cap1 = await p.evaluate(() => AppDebug.caps());
   c.ok(cap1.day === 3 && cap1.gathers === cap0.gathers, `새로 고침해도 그날 채집 횟수는 그대로 (${cap1.gathers}번)`);
   // 🛡️ 3일째: ❗ 인물(이웃·언덕 무리)을 다 만나고 '쫓아내기'만 남으면 곧(5~8초) 오두막 도둑이 온다 (선생님: "곧 도둑이 오게")
-  const thiefSoon = async () => { const t0 = Date.now(); for (let i = 0; i < 60; i++) { const d = await p.evaluate(() => RPG.debug()); if (d.home) return (Date.now() - t0) / 1000; await p.waitForTimeout(250); } return null; };
+  // 마침 주민 싸움·습격이 벌어지고 있었으면 그것이 끝난 뒤에 온다: all 걸린 시간, after 다른 사건이 끝난 뒤 걸린 시간
+  const thiefSoon = async () => {
+    const t0 = Date.now(); let busy = t0;
+    while (Date.now() - t0 < 45000) {
+      const d = await p.evaluate(() => RPG.debug()), now = Date.now();
+      if (d.home) return { ok: now - t0 < 10000 || now - busy < 3000, all: (now - t0) / 1000, after: (now - busy) / 1000 };
+      if (d.brawl || d.raid) busy = now;
+      await p.waitForTimeout(250);
+    }
+    return { ok: false, all: null, after: null };
+  };
   await p.evaluate(() => { const H = FIGHT.hobbes; H.home.first = 999; H.home.every = [999, 999]; H.calm = 0.01; H.day.morningCalm = 0.01; });
   await p.evaluate(() => { AppDebug.step('meet:h2'); AppDebug.step('meet:h3'); });
   const s3 = await thiefSoon();
-  c.ok(s3 !== null && s3 < 10 && /쫓아내기/.test(await ms()), `3일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s3 && s3.toFixed(1)}초)`);
+  c.ok(s3.ok && /쫓아내기/.test(await ms()), `3일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s3.all}초, 다른 사건이 끝난 뒤 ${s3.after}초)`);
   for (let i = 0; i < 160 && (await p.evaluate(() => RPG.debug())).home; i++) await p.waitForTimeout(250);   // 그 도둑이 다 지나갈 때까지
   await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
   const cap2 = await p.evaluate(() => AppDebug.caps());
@@ -92,8 +102,10 @@ const { open, startHobbes, shot, checker } = require('./lib');
   // 🛡️ 4일째: 먹을 것을 모으고 ❗ 내 밭(h4)을 보고 나면 '쫓아내기'만 남는다 → 곧 도둑
   await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3000);
   c.ok(!(await p.evaluate(() => RPG.debug())).home, '4일째: 할 일이 남아 있는 동안은 도둑을 앞당기지 않음');
+  // 주민 싸움이 벌어지는 중에 '쫓아내기'만 남게 해서, 싸움이 길어져도 끝나는 대로 도둑이 오는지 본다
+  for (let i = 0; i < 40 && !(await p.evaluate(() => RPG.debug())).brawl; i++) await p.waitForTimeout(250);
   await p.evaluate(() => AppDebug.step('meet:h4'));
   const s4 = await thiefSoon();
-  c.ok(s4 !== null && s4 < 10, `4일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s4 && s4.toFixed(1)}초)`);
+  c.ok(s4.ok, `4일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s4.all}초, 다른 사건이 끝난 뒤 ${s4.after}초)`);
   c.end(errs, b);
 })();
