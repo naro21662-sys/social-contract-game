@@ -31,3 +31,7 @@ node tests/freeze.js           # 하나만
 ## 필요한 것
 - Playwright(브라우저 자동 조작 도구)와 Chromium. Claude Code 클라우드 환경에는 이미 깔려 있다.
 - 공통 부분은 `lib.js`.
+
+### 5일째 계약을 직접 하기 (QA)
+- `DAY5=1 node tests/sim-hobbes.js ipad r sleep`: 5일째만 떼어 실제 속도로 해 본다 (약 4분). `READ=60`을 붙이면 읽는 시간을 줄여 멈춤만 빨리 찾는다 (약 2분). 고르기 순서는 `rlrlrlllrlrr`처럼 카드마다 적을 수 있다
+- `node tests/day5-odd.js`: 하던 중에 새로 고침·지도로 나가기·멀리 가기·가만히 있기 (약 1분)

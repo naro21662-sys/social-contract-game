@@ -1,15 +1,17 @@
 // 홉스 섬 모의 플레이(시뮬레이션): 학생 한 명이 처음부터 섬 결과까지 혼자 해 보고, 어디에 시간이 드는지 잰다
 // 쓰는 법: node tests/sim-hobbes.js [ipad|iphone] [r|l|mix] [sleep|stay]
-//   r = 늘 홉스다운 쪽, l = 늘 반대쪽, mix = 섞어서 / sleep = 밤에 오두막에서 잠, stay = 밤을 버팀
+//   r = 늘 홉스다운 쪽, l = 늘 반대쪽, mix = 섞어서, rlrlrlllrlrr = 카드마다 차례로 / sleep = 밤에 오두막에서 잠, stay = 밤을 버팀
 // 이 학생은 '길을 다 아는 학생'이다(연못·덤불·인물 자리를 안다). 처음 하는 학생은 이보다 오래 걸린다
 // 결과: 화면에 시간 표, tests/out/sim-*.json 에 자세한 기록, tests/out/sim-*.png 장면
 const { open, checker, URL, OUT } = require('./lib');
+const { jump } = require('./free-lib');
 const path = require('path'), fs = require('fs');
 const DEV = { ipad: 'iPad Pro 11 landscape', iphone: 'iPhone 13' }[process.argv[2]] || 'iPad Pro 11 landscape';
 const SIDE = process.argv[3] || 'r', NIGHT = process.argv[4] || 'sleep';
 const PEACE = !!process.env.PEACE;   // PEACE=1: 싸우지 않는 학생 (연못은 밤에 몰래)
-const READ = 8;                 // 1초에 읽는 글자 수 (고등학생 쉬운 글 묵독)
-const LIMIT = 45 * 60 * 1000;   // 45분이 넘으면 멈춤
+const DAY5 = !!process.env.DAY5;     // DAY5=1: 5일째만 떼어 해 본다 (약 3분)
+const READ = +process.env.READ || 8;   // READ=80 이면 읽는 시간을 줄여 '멈춤'만 빨리 찾는다. 1초에 읽는 글자 수 (고등학생 쉬운 글 묵독)
+const LIMIT = (process.env.DAY5 ? 6 : 45) * 60 * 1000;   // 45분이 넘으면 멈춤
 const tag = `${process.argv[2] || 'ipad'}-${SIDE}-${NIGHT}` + (process.env.SIM_TAG ? '-' + process.env.SIM_TAG : '');   // 여러 판을 동시에 돌릴 때 기록이 섞이지 않게
 const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ * 1000);
 
@@ -35,7 +37,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
       else if (d.mode !== 'explore' && d.mode !== 'approach') st = 'scene';   // 선택 뒤 짧은 장면 등
       else if (d.day && d.day.night) st = 'night';
       else if (d.path > 0 || d.mode === 'approach') st = 'walk';
-      else if (left.length || d.tgt) st = 'task';
+      else if (left.length || d.tgt || d.task) st = 'task';
       else st = 'idle';   // 낮인데 할 일도 ❗ 인물도 없음 = 그냥 기다림
       // 화면 위 띠: 할 일(⬜)이 남았는데 '다 만났어요·밤이 지나면'이라고 하면 틀린 글 (QA N9)
       const bn = vis('seek') ? document.getElementById('seek').innerText.replace(/\s+/g, ' ') : '';
@@ -54,7 +56,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   const vis = sel => p.isVisible(sel).catch(() => false);
   const sayText = () => p.evaluate(() => { const s = document.getElementById('say'); return s.classList.contains('hidden') || s.classList.contains('toast') ? '' : s.textContent.replace('▼ 눌러서 계속', ''); });
   const log = [], note = m => { const t = Math.round((Date.now() - T0) / 1000); log.push(`${String(Math.floor(t / 60)).padStart(2)}:${String(t % 60).padStart(2, '0')} ${m}`); console.log('  ' + log[log.length - 1]); };
-  let choice = 0, deaths = 0;
+  let choice = 0, deaths = 0, lastTask = '', taskAt = 0; const stuck = [], covered = [];
 
   // ── 시작
   await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload(); await wait(500);
@@ -63,10 +65,11 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   if (await vis('#btn-me-ok')) { await wait(4000); await p.click('#btn-me-ok'); }   // 캐릭터 고르기 4초
   await wait(300);
   await p.click('.island[data-id=hobbes]'); await wait(500);
-  const T0 = Date.now();
+  let T0 = Date.now();
   // 처음 안내는 여러 장: 지금 보이는 장의 글(innerText)만 읽고 넘긴다
   for (let k = 0; k < 6 && await vis('#btn-intro'); k++) { await wait(readMs(await p.innerText('#intro'))); await p.click('#btn-intro'); }
   note('섬에 들어옴 (처음 안내를 읽음)');
+  if (DAY5) { await jump(p, 4, 5, ['hope']); choice = 4; T0 = Date.now(); }
 
   // ── 읽고 넘기기
   async function handleSay() {
@@ -90,7 +93,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
     // 고른 뒤 장면이 나오는 동안 버튼은 못 누르는 상태(disabled)로 남아 있으므로, 누를 수 있을 때만 고른다
     if (await vis('#card .choices:not(.hidden)') && await p.evaluate(() => !!document.querySelector('#card .choices [data-side]:not([disabled])'))) {
       const txt = await p.textContent('#card'); await wait(readMs(txt) + 2000);   // 읽고 2초 고민
-      const side = SIDE === 'mix' ? (choice % 3 === 2 ? 'left' : 'right') : SIDE === 'l' ? 'left' : 'right'; choice++;
+      const side = /^[rl]{2,}$/.test(SIDE) ? (SIDE[Math.min(choice, SIDE.length - 1)] === 'l' ? 'left' : 'right') : SIDE === 'mix' ? (choice % 3 === 2 ? 'left' : 'right') : SIDE === 'l' ? 'left' : 'right'; choice++;
       const id = await p.textContent('#card-stage').catch(() => '');
       await p.click(`#card .choices [data-side="${side}"]`).catch(() => p.click('#btn-' + side));
       note(`🃏 카드 ${choice} (${id}) 고름: ${side === 'right' ? '홉스다운 쪽' : '반대쪽'}`); return true;
@@ -110,7 +113,15 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
       if (Math.hypot(d.x - x, d.y - y) < near) return true;
       const box = await p.locator('#scene-rpg').boundingBox(); if (!box) return false;
       const sx = box.x + ((x + 0.5) * 16 - d.camX) / d.CW * box.width, sy = box.y + ((y + 0.5) * 16 - d.camY) / 172 * box.height;
-      await p.mouse.click(Math.min(box.x + box.width - 8, Math.max(box.x + 8, sx)), Math.min(box.y + box.height - 8, Math.max(box.y + 8, sy)));
+      const cx = Math.min(box.x + box.width - 8, Math.max(box.x + 8, sx)), cy = Math.min(box.y + box.height - 8, Math.max(box.y + 8, sy));
+      const hit = await p.evaluate(([x, y]) => (document.elementFromPoint(x, y) || {}).id || '다른 것', [cx, cy]);
+      await p.mouse.click(cx, cy);
+      if (hit !== 'scene-rpg') {   // 누른 곳을 단추·띠가 가리고 있음: 1.5초 뒤 알아채고 조이스틱으로 간다
+        if (d.task) covered.push(d.task[0] + d.task[1] + '←' + hit);
+        await wait(1500);
+        for (let t = 0; t < 12; t++) { const e = await D(), dx = x - e.x, dy = y - e.y, r = Math.hypot(dx, dy); if (r < near || e.mode !== 'explore' || await sayText()) break; await p.evaluate(([a, b]) => RPG.stick(a, b), [dx / r, dy / r]); await wait(120); }
+        await p.evaluate(() => RPG.stick(0, 0)); continue;
+      }
       for (let t = 0; t < 30; t++) { await wait(200); const e = await D(); if (!e.path && e.mode === 'explore') break; if (await sayText()) break; }
     }
     return false;
@@ -157,6 +168,22 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
     const d = await D();
     if (d.mode === 'approach' || d.mode === 'act' || d.mode === 'faint') { await wait(400); return; }
     if (d.mode !== 'explore') { await wait(400); return; }
+    if (d.task) {   // ✋ 직접 하는 일(5일째 계약): 할 곳을 눌러 걸어가 행동 단추를 누른다
+      if (!d.task[2]) { await wait(200); return; }
+      const key = d.task[0] + d.task[1];
+      if (key !== lastTask) { lastTask = key; taskAt = Date.now(); note('✋ ' + key + ' ' + await p.textContent('#seek .sk-main').catch(() => '')); await wait(1000); }   // 띠를 보고 1초 뒤 움직임
+      await goTo(d.task[2][0], d.task[2][1], 1.3);
+      if (Date.now() - taskAt > 15000 && !stuck.includes(key)) {   // 15초 넘게 못 하면 어디서 막혔는지 남기고, 조이스틱으로 다시 해 본다
+        stuck.push(key);
+        const box = await p.locator('#scene-rpg').boundingBox(), a = await D(), sx = box.x + ((a.task[2][0] + 0.5) * 16 - a.camX) / a.CW * box.width, sy = box.y + ((a.task[2][1] + 0.5) * 16 - a.camY) / 172 * box.height;
+        const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.id + '.' + e.className : ''; }, [sx, sy]);
+        await p.screenshot({ path: path.join(OUT, `sim-${tag}-stuck.png`) });
+        const w = await chase(() => { const t = RPG.debug().task; return t && t[2]; }, 4000), z = await D();
+        note(`⛔ ${key} 막힘: 선 자리 ${a.x.toFixed(2)},${a.y.toFixed(2)} 할 곳 ${a.task[2]} 누른 곳 ${sx | 0},${sy | 0} = ${hit} · 조이스틱(${w}) 뒤 ${z.x.toFixed(2)},${z.y.toFixed(2)} 차례 ${z.task}`);
+      }
+      const e = await D(); if (e.task && e.task[2] && Math.hypot(e.x - e.task[2][0], e.y - e.task[2][1]) < 1.4) { await p.keyboard.press('x'); await wait(650); }
+      return;
+    }
     // 습격자·도둑이 오면 맞선다 (쫓아내기 할 일이기도 함)
     if (d.raid && d.rx != null) { await chase(() => { const e = RPG.debug(); return e.rx != null ? [e.rx, e.ry] : null; }, 8000); return; }
     if (d.home && d.hx != null) { await chase(() => { const e = RPG.debug(); return e.hx != null ? [e.hx, e.hy] : null; }, 10000); return; }
@@ -210,6 +237,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
       if (await vis('#screen-island-end')) break;
     }
     const day = await p.evaluate(() => RPG.debug().day.n).catch(() => lastDay);
+    if (DAY5 && day > 5) break;
     if (day !== lastDay) { note(`☀️ ${day}일째`); lastDay = day; await p.screenshot({ path: path.join(OUT, `sim-${tag}-day${day}.png`) }); }
     if (Date.now() - (global.__lastStat || 0) > 30000) {   // 30초마다 지금 상태 (어디서 막히는지 보려고)
       global.__lastStat = Date.now();
@@ -238,6 +266,8 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   console.log(`\n  대화창(누르기) ${dialogs}개 · 저절로 닫히는 말풍선 ${toasts}개 · 쓰러짐 ${deaths}번 · 화면 오류 ${errs.length}개`);
   fs.writeFileSync(path.join(OUT, `sim-${tag}.json`), JSON.stringify({ tag, total, sum, perDay, deaths, log, ticks: ticks.map(t => [Math.round(t[0] / 100) / 10, t[1], t[2]]), bans: sim.bans, says: sim.says.map(s => ({ ...s, at: Math.round(s.at / 1000) })) }, null, 1));
   c.ok(sim.wrong.length === 0, `할 일이 남았는데 띠가 끝난 것처럼 말하지 않음 ${sim.wrong.join(' // ')}`);
-  c.ok(await vis('#screen-island-end'), '섬 결과까지 감');
+  if (covered.length) console.log('  ⚠️ 할 곳을 눌렀는데 다른 것이 가리고 있던 때:', covered.join(', '));
+  c.ok(!stuck.length, '직접 하는 일에서 막히지 않음 ' + stuck.join(', '));
+  c.ok(DAY5 ? await p.evaluate(() => RPG.debug().day.n) > 5 : await vis('#screen-island-end'), DAY5 ? '6일째까지 감' : '섬 결과까지 감');
   c.end(errs, b);
 })();

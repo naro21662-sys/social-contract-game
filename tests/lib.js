@@ -11,7 +11,7 @@ async function open(device = 'iPad Pro 11 landscape') {
   const p = await (await b.newContext({ ...devices[device], deviceScaleFactor: 1 })).newPage();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // 바깥 글꼴은 막는다(시험과 무관)
   const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
+  p.on('pageerror', e => errs.push(e.message + ((e.stack || '').match(/\((?:http[^)]*\/)?([^/)]+:\d+):\d+\)/) || ['', ''])[1].replace(/^/, ' @')));
   p.on('console', m => { if (m.type() === 'error' && !/font|ERR_|net::/.test(m.text())) errs.push(m.text()); });
   return { b, p, errs };
 }
@@ -29,6 +29,16 @@ async function startHobbes(p) {
 const shot = (p, name) => p.screenshot({ path: path.join(OUT, name + '.png') });
 const sayText = p => p.evaluate(() => { const s = document.getElementById('say'); return s.classList.contains('hidden') ? '' : s.textContent; });
 
+// ✋ 고른 뒤 직접 하는 일(5일째 계약)을 해낸다: 할 곳으로 옮겨 가 단추를 누른다
+async function doTasks(p) {
+  for (let i = 0; i < 40; i++) {
+    const t = await p.evaluate(() => RPG.debug().task);
+    if (!t) return;
+    if (t[2]) { await p.evaluate(([x, y]) => RPG.warp(x, y + 0.4, 'up'), t[2]); await p.waitForTimeout(120); await p.keyboard.press('x'); }
+    await p.waitForTimeout(650);
+  }
+}
+
 // 확인 결과를 모아 마지막에 통과/실패로 알려준다
 function checker(name) {
   const fails = [];
@@ -43,4 +53,4 @@ function checker(name) {
   };
 }
 
-module.exports = { open, startHobbes, shot, sayText, checker, OUT, URL };
+module.exports = { open, startHobbes, shot, sayText, doTasks, checker, OUT, URL };
