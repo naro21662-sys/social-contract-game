@@ -245,7 +245,6 @@ window.RPG = (function () {
     if (o.slash != null) return [stabFrame(o.slash, o.dir), 4 + r];
     if (o.kid) return [o.walk ? 1 + tick(stepMs(o.spd)) % 8 : 0, r];   // 아이 그림은 걷기만 있다
     if (o.raise) return [1, 4 + r];   // 팔(칼)을 치켜듦: 베기 첫 동작
-    if (o.bow) return [1, 8];         // 고개 숙여 빎: 다침 첫 칸(몸을 숙임)
     return [o.walk ? 1 + tick(stepMs(o.spd)) % 8 : 0, r];
   }
 
@@ -385,7 +384,7 @@ window.RPG = (function () {
     ['#2a2328', '#4bacc6'], ['#b0a8a0', '#7f6a5a'], ['#6b3e22', '#d4a017'], ['#3a2a1a', '#2a9d8f']].map(([h, c], i) =>
     look(h, c, { lpc: ['mother', 'youth', 'neighbor', 'grandma', 'potter', 'fisher', 'wanderer', 'carpenter', 'herbalist'][i] }));   // 마을 사람들(무리)
 
-  // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, bow, torch, bag, meat, stone, club, raise }
+  // o: { look, dir:'down'|'up'|'left'|'right', walk, sit, rope, spear, torch, bag, meat, stone, club, raise }
   function chara(px, py, o) {
     add(py + 15, () => drawChara(px, py, o));
     if (o.look.me) marks.push({ x: px, y: py + (o.sit ? 3 : 0) - (heroImg(o.look) ? 4 : 0) });   // LPC 주인공은 키가 커서 표시를 더 위에
@@ -471,7 +470,6 @@ window.RPG = (function () {
     if (lk.crown) { R(px + 4, y, 8, 2, '#f5c518'); P(px + 4, y - 1, '#f5c518'); P(px + 8, y - 1, '#f5c518'); P(px + 11, y - 1, '#f5c518'); }
     if (o.rope) { R(px + 3, y + 10, 10, 1, '#c8a060'); }
     if (o.spear) { R(ax(13), y - 4, 1, 17, '#8b5a2b'); R(ax(13), y - 7, 1, 3, '#e0e6ee'); }
-    if (o.bow) { R(ax(1), y + 7, 1, 6, '#8b5a2b'); P(ax(2), y + 6, '#8b5a2b'); P(ax(2), y + 13, '#8b5a2b'); }
     if (o.torch) { R(ax(13), y + 4, 1, 7, '#6b4226'); light(() => flame(ax(12), y + 1, 1)); glow(ax(12), y + 4, 44); }
     if (o.bag) { R(ax(12, 4), y + 10, 4, 4, '#c9a227'); P(ax(13), y + 9, '#8b6d1e'); }
     if (o.meat) { R(ax(11, 4), y + 9, 4, 3, '#a0522d'); P(ax(15), y + 9, '#f5f5f5'); }
@@ -762,7 +760,11 @@ window.RPG = (function () {
     add(y + 15, () => tile('dun', 66, x, y + 2));
   }
   function deer(px, py, left) { add(py + 14, () => beastArt('deer', px, py, 0, 0, left) || ctx.drawImage(sprite('deer', DEER, { A: '#d7c4a3', D: '#a0703c', E: '#222', W: '#f5f5f5', K: '#5a361f' }, left), px - 1, py + 3)); }
-  function deerDown(px, py) { add(py + 14, () => { R(px + 1, py + 9, 14, 6, OUT); R(px + 2, py + 10, 12, 4, '#a0703c'); P(px + 13, py + 9, '#d7c4a3'); }); }
+  function deerDown(px, py) { add(py + 14, () => {
+    if (beastImg('deer')) {   // 쓰러진 사슴 (LPC 그림을 뒤집어 납작하게)
+      ctx.save(); ctx.translate(0, py + 4); ctx.scale(1, -0.55); ctx.translate(0, -py - 8); const ok = beastArt('deer', px, py, 0, 0, true); ctx.restore(); if (ok) return;
+    }
+    R(px + 1, py + 9, 14, 6, OUT); R(px + 2, py + 10, 12, 4, '#a0703c'); P(px + 13, py + 9, '#d7c4a3'); }); }
   function rabbit(px, py) { add(py + 14, () => beastArt('rabbit', px, py, 1, 0, false) || ctx.drawImage(sprite('rabbit', RABBIT, { A: '#d0d0d0', W: '#e8e8e8', E: '#333' }), px + 3, py + 8)); }
   function item(px, py, kind) {
     add(py + 16, () => {
@@ -1089,7 +1091,7 @@ window.RPG = (function () {
   function kill(v, fought) {
     const now = performance.now();
     v.dead = true; v.fight = null; fx.deaths += 1;
-    if (fx.claim && fx.claim.v === v) fx.claim = null;
+    if (fx.claim && fx.claim.v === v) { if (!fx.claim.met && onClaim) onClaim(); fx.claim = null; }
     if (fx.brawl && (fx.brawl.a === v || fx.brawl.v === v || fx.brawl.h === v)) endBrawl();
     fx.graves.push({ x: Math.round(v.x), y: Math.round(v.y), t: now, look: v.look, dir: v.dir, px: v.x * T, py: v.y * T });   // 쓰러진 몸을 잠깐 보여 준 뒤 무덤
     fx.robbed[v.id] = true; fx.wary = true; fx.raids += 1;
@@ -1716,7 +1718,7 @@ window.RPG = (function () {
     if (!C || fx.claim || lawful() || n < C.day) return;
     // 정한 사람이 이미 털렸거나 쓰러졌으면, 맞서 싸우는 다른 주민이 대신 차지한다
     const ok = f => !fx.robbed[f.id] && !f.dead;
-    const v = folk().find(f => f.id === C.who && ok(f)) || folk().find(f => ok(f) && folkSpec(f).fight);
+    const v = folk().find(f => f.id === C.who && ok(f)) || folk().find(f => ok(f) && folkSpec(f).fight) || folk().find(f => ok(f) && !f.look.kid);
     if (!v) return;
     // 연못 가장자리 중 마을에서 가장 가까운 빈칸
     const m = curMap(), spots = [];
@@ -1729,12 +1731,16 @@ window.RPG = (function () {
     fx.claim = { v, post: spots[0], day: n };
     if (!v.home) v.home = { at: v.at, roam: v.roam };   // 새로 고침해 이어 하면 아직 없다 (계약 때 돌아갈 자리를 몰라 화면이 멈추던 문제)
     v.claim = true; v.at = spots[0]; v.roam = 0;
-    v.goPath = findPath(spots[0][0], spots[0][1], [Math.round(v.x), Math.round(v.y)]).map(([px, py]) => [px / T, py / T]);
+    // 내 눈에 안 보이면 벌써 연못에 가 있다 (내가 먼저 도착해 아무도 없던 문제). 보이는 곳이면 걸어서 간다
+    const near = (x, y) => Math.abs(x - me.x / T) < CW / T / 2 + 2 && Math.abs(y - me.y / T) < VH / T / 2 + 2;
+    const path = near(v.x, v.y) || near(...spots[0]) ? findPath(spots[0][0], spots[0][1], [Math.round(v.x), Math.round(v.y)]).map(([px, py]) => [px / T, py / T]) : [];
+    if (path.length) v.goPath = path; else { v.goPath = null; [v.x, v.y] = spots[0]; }
   }
   function endClaim(say) {
     const c = fx.claim;
     if (!c) return;
     const v = c.v;
+    if (!c.met && onClaim) onClaim();   // 만나기 전에 이미 맞붙어 끝났으면 만난 것으로 (해가 영영 안 지는 일이 없게)
     v.claim = false; v.at = v.home.at; v.roam = v.home.roam; v.goPath = null;
     fx.claim = null;
     if (say && onSay && claimData()[say]) onSay(say === 'won' ? '나' : talkOf(v).name, claimData()[say]);
@@ -1761,8 +1767,8 @@ window.RPG = (function () {
     if (!c) return;
     if (lawful()) return endClaim('freed');
     if (fx.robbed[c.v.id] || c.v.dead) return endClaim('won');
-    // 연못을 차지한 사람을 만났다 (2.5칸 안까지 다가감, 낮이든 밤이든): 오늘의 미션 한 줄
-    if (!c.met && mode === 'explore' && Math.hypot(c.v.x - me.x / T, c.v.y - me.y / T) < 2.5) { c.met = true; if (onClaim) onClaim(); }
+    // 연못을 차지한 사람을 만났다 (연못에 서 있을 때 2.5칸 안까지 다가감, 낮이든 밤이든): 오늘의 미션 한 줄. 연못으로 걸어가다 스친 것은 세지 않는다
+    if (!c.met && mode === 'explore' && !c.v.goPath && Math.hypot(c.v.x - me.x / T, c.v.y - me.y / T) < 2.5) { c.met = true; if (onClaim) onClaim(); }
     if (mode === 'explore' && claimAwake() && !c.v.fight && Math.hypot(c.v.x - me.x / T, c.v.y - me.y / T) < 2.4) claimCharge();
   }
 
@@ -1960,6 +1966,8 @@ window.RPG = (function () {
   // ---------- 선택 동작 ----------
   // dur: 길이(ms), hide: 동작 중 기본 장면에서 감출 인물, me: 내 움직임(끝 위치가 다음 카드의 내 자리),
   // end: 끝 위치를 따로 정할 때, early: 동작 도중 미리 나타나는 섬 변화
+  // h2 함께 사냥에서 내가 걷는 길 (이웃과 나란히 → 왼쪽에서 다가감). HUNT_END: 사슴을 잡고 서로 갈리는 순간
+  const HUNT_END = 0.62, HUNT_ME = [[0, 4, 3, 'right'], [0.1, 4, 3, 'right'], [0.24, 5.4, 2.6], [0.4, 6.4, 2.6], [0.41, 6.4, 2.6, 'right'], [0.62, 6.4, 2.6, 'right']];
   const ACTS = {
     'h1-give': { dur: 4200, hide: ['me', 'stranger'], me: [[0, 2, 4, 'right'], [0.12, 2, 3.5, 'up'], [0.3, 2, 3.5, 'up'], [0.4, 2, 4, 'right'], [1, 2, 4, 'right']], draw(k, M) {
       // 오두막에 들어가 먹을 것을 꺼내 와서 건넨다 → 받은 사람이 오두막 안을 슬쩍 보고 떠난다
@@ -1980,26 +1988,30 @@ window.RPG = (function () {
       ch({ x: S.x + shake(knock), y: S.y, walk: S.walk, dir: S.dir }, STR, { raise: knock && tick(150) % 2 });
       if (knock) emo(S.x, S.y, '!');
     } },
-    'h2-betray': { dur: 4200, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.28, 6, 3, 'right']], draw(k, M) {
-      hunt(k);
-      const N = at(k, [[0, 5, 3, 'left'], [0.25, 7, 3, 'right'], [0.5, 7, 3, 'right'], [0.56, 7.8, 2.4], [0.9, 10.5, 5.6]]);
-      ch(N, NB, { bow: 1, meat: k > 0.55 });
+    // 함께 사냥: 둘이 나란히 다가가 → 양쪽에서 에워싸고 → 이웃이 몰고 내가 치고, 둘이 같이 잡는다. 그다음이 갈린다 (선생님: "혼자 사냥하는 것 같아")
+    'h2-betray': { dur: 7200, hide: ['me', 'neighbor', 'deer'], me: HUNT_ME.concat([[1, 6.4, 2.6, 'right']]), draw(k, M) {
+      huntTogether(k, M);
+      if (k < HUNT_END) return;
+      const N = at(k, [[HUNT_END, 9, 2.6, 'left'], [0.7, 8, 2.6, 'left'], [0.76, 8, 2.6, 'left'], [0.97, 11.6, 5.6]]);
+      if (k < 0.72) item(7.8 * T, 2.9 * T, 'meat');
+      ch(N, NB, { meat: k >= 0.72, spd: k > 0.76 ? PACE.flee : PACE.go });   // 고기를 집어 들고 혼자 달아난다
       ch(M, ME);
-      if (k > 0.6) emo(M.x, M.y, '!');
-      if (k > 0.62 && k < 0.85) emo(N.x, N.y, 'note');
+      if (k > 0.78) emo(M.x, M.y, '!');
+      if (k > 0.8 && k < 0.95) emo(N.x, N.y, 'note');
     } },
-    'h2-share': { dur: 4400, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.28, 6, 3, 'right'], [0.56, 6, 3, 'right'], [0.85, 4, 2, 'right']], draw(k, M) {
-      hunt(k);
-      const sit = k > 0.86;
-      const N = at(k, [[0, 5, 3, 'left'], [0.25, 7, 3, 'right'], [0.5, 7, 3, 'right'], [0.56, 7.8, 2.4], [0.85, 6, 2, 'left']]);
-      if (k > 0.7) campfire(5, 2, sit);
-      ch(N, NB, { bow: !sit, meat: k > 0.55 && !sit, sit });
-      ch(M, ME, { sit });
+    'h2-share': { dur: 7600, hide: ['me', 'neighbor', 'deer'], me: HUNT_ME.concat([[0.68, 6.4, 2.6, 'left'], [0.84, 4, 2, 'left'], [1, 4, 2, 'right']]), draw(k, M) {
+      huntTogether(k, M);
+      if (k < HUNT_END) return;
+      const sit = k > 0.86, N = at(k, [[HUNT_END, 9, 2.6, 'left'], [0.68, 8, 2.6, 'left'], [0.84, 6, 2, 'left']]);
+      if (k < 0.68) item(7.8 * T, 2.9 * T, 'meat');
+      if (k > 0.76) campfire(5, 2, sit);
+      ch(N, NB, { meat: k >= 0.68 && !sit, sit });
+      ch(M, ME, { meat: k >= 0.68 && !sit, sit });   // 반씩 나눠 들고 모닥불로
       if (sit) { emo(M.x, M.y + 3, 'heart'); emo(N.x, N.y + 3, 'heart'); }
     } },
     'h2-alone': { dur: 3400, hide: ['me', 'neighbor', 'deer'], me: [[0, 4, 3, 'right'], [0.3, 4, 3, 'left'], [0.7, 2.4, 4.4, 'left']], draw(k, M) {
       const N = at(k, [[0, 5, 3, 'left'], [0.25, 5, 3, 'left'], [0.7, 10.5, 3]]);
-      ch(N, NB, { bow: 1 });
+      ch(N, NB);
       if (k < 0.25) emo(N.x, N.y, '?');
       const D = at(k, [[0, 8, 2], [0.3, 8, 2], [0.55, 10.5, 1]]);
       deer(D.x, D.y, false);
@@ -2158,11 +2170,20 @@ window.RPG = (function () {
       if (k > 0.72) { emo(S1.x, S1.y, '?'); emo(S2.x, S2.y, '?'); }
     } }
   };
-  function hunt(k) {   // h2 공통: 이웃이 사슴을 쏜다
-    const a = seg(k, 0.3, 0.42);
-    if (a > 0 && a < 1) light(() => { const x = L(7.7 * T, 8.2 * T, a), y = L(3.3 * T, 2.6 * T, a); R(x, y, 4, 1, '#f5f5f5'); P(x + 4, y, '#9aa5b1'); });
-    if (k < 0.42) deer(8 * T, 2 * T, true);
-    else if (k < 0.56) deerDown(8 * T, 2 * T);
+  // h2 함께 사냥 (HUNT_END 까지): 나는 왼쪽에서, 이웃은 아래로 돌아 오른쪽에서 사슴을 에워싼다
+  function huntTogether(k, M) {
+    if (k >= HUNT_END) return;
+    const N = at(k, [[0, 5, 3, 'left'], [0.08, 5, 3, 'left'], [0.2, 5.6, 3.7], [0.36, 9, 3.7], [0.42, 9, 2.6], [0.43, 9, 2.6, 'left'], [HUNT_END, 9, 2.6, 'left']]);
+    // 사슴: 이웃이 몰면 내 쪽으로 달아나다 둘 사이에 갇힌다
+    const D = at(k, [[0, 8, 2.2, 'right'], [0.4, 8, 2.2, 'right'], [0.46, 7.5, 2.6, 'left'], [HUNT_END, 7.6, 2.6, 'left']]);
+    const mine = seg(k, 0.46, 0.53), his = seg(k, 0.49, 0.56), swinging = q => q > 0 && q < 1;
+    if (k < 0.55) { if (!(k > 0.49 && tick(60) % 2)) deer(D.x, D.y, D.dir === 'left'); } else deerDown(7.6 * T, 2.4 * T);
+    ch(M, ME, swinging(mine) ? { slash: mine, move: 0 } : {});
+    ch(N, NB, swinging(his) ? { slash: his } : { raise: k > 0.43 && k <= 0.49 });
+    if (k > 0.14 && k < HUNT_END - 0.02) swordAt(N.x, N.y, N.dir, swinging(his) ? his : k > 0.43 && k <= 0.49 ? 'raise' : 'hold');
+    if (k < 0.08) emo(N.x, N.y, 'note');
+    if (k > 0.38 && k < 0.45) emo(D.x, D.y, '!');
+    if (k > 0.56) { emo(M.x, M.y, 'ok'); emo(N.x, N.y, 'ok'); }
   }
 
   // ---------- 홉스 섬 장면 ----------
@@ -2192,9 +2213,8 @@ window.RPG = (function () {
       const k = knockOff ? Math.min(1, (performance.now() - knockOff) / 500) : 1;
       chara((2.4 + 0.9 * k) * T, 4 * T, { look: STR, dir: k < 1 ? 'right' : 'left', walk: k < 1 });
     });
-    when('neighbor', () => chara(5 * T, 3 * T, { look: NB, dir: 'left', bow: 1 }));
+    when('neighbor', () => chara(5 * T, 3 * T, { look: NB, dir: 'left' }));
     when('deer', () => deer(8 * T, 2 * T, true));
-    when('betrayed', () => chara(9.4 * T, 5.6 * T, { look: NB, dir: 'right', meat: 1 }));
     when('shared-meat', () => campfire(5, 2, 1));
     when('rabbit', () => rabbit(1 * T, 4.4 * T));
     when('weapons-down', () => weaponPile(2, 5));
