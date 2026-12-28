@@ -236,11 +236,13 @@ window.RPG = (function () {
   const PACE = { stroll: 1.3, go: 2, hurry: 2.6, flee: 3.2 };
   // 다리 움직임을 실제 빠르기에 맞춘다: 걸음 한 칸(8장)에 약 2.4칸을 간다 → 1장 = 300ms ÷ 빠르기
   const stepMs = spd => Math.round(300 / (spd || PACE.go));
+  // 주민·습격자가 베는 칸: 치켜든 자세(1번 칸)에 이어 2~5번. 몸(heroFrame)과 칼(swordAt)이 같은 칸을 써야 칼이 손에 붙는다. 등을 보일 때는 칼이 보이는 칸만
+  const stabFrame = (q, dir) => { const fr = dir === 'up' ? SWORD_UP : [2, 3, 4, 5]; return fr[Math.min(fr.length - 1, Math.floor(q * fr.length))]; };
   function heroFrame(o) {
     const r = HERO_ROW[o.dir] ?? 2;
     if (o.faint != null) return [Math.min(5, Math.floor(o.faint * 6)), 8];   // 쓰러짐: 넘어지는 6칸을 차례로, 마지막 칸(누운 모습)에서 멈춤
     if (o.sit) return [2, 8];
-    if (o.slash != null) return [Math.min(5, Math.floor(o.slash * 6)), 4 + r];
+    if (o.slash != null) return [stabFrame(o.slash, o.dir), 4 + r];
     if (o.kid) return [o.walk ? 1 + tick(stepMs(o.spd)) % 8 : 0, r];   // 아이 그림은 걷기만 있다
     if (o.raise) return [1, 4 + r];   // 팔(칼)을 치켜듦: 베기 첫 동작
     if (o.bow) return [1, 8];         // 고개 숙여 빎: 다침 첫 칸(몸을 숙임)
@@ -365,6 +367,17 @@ window.RPG = (function () {
   const STR = look('#8a8580', '#9a8460', { beard: '#bdb6ad', pants: '#5c5346', lpc: 'stranger' });
   const NB = look('#2a2328', '#5a8a3a', { lpc: 'neighbor' });
   const THIEF = look('#2a2328', '#4a3a4a', { band: '#c0392b', pants: '#2e2a36', lpc: 'thief' });
+  // 습격자·오두막 도둑은 올 때마다 다른 사람 (선생님: "똑같으니까 실감이 안 나"). 그림: npc-raider1~6.png (주민 그림의 머리·옷 색을 바꾼 것)
+  const RAID_LOOKS = [THIEF, look('#46424e', '#7a2c26', { lpc: 'raider1' }), look('#d6c496', '#4a603a', { lpc: 'raider2' }), look('#96969e', '#705230', { lpc: 'raider3' }),
+    look('#2a2328', '#60544a', { band: '#467842', lpc: 'raider4' }), look('#3c302c', '#3c4868', { lpc: 'raider5' }), look('#c4beb4', '#463e4a', { lpc: 'raider6' })];
+  let raidDeck = [], lastFoe = THIEF;   // 일곱 명이 한 번씩 다 온 뒤에 다시 섞는다. lastFoe: 말풍선 얼굴
+  function newFoe() {
+    if (!raidDeck.length) {
+      raidDeck = RAID_LOOKS.slice().sort(() => Math.random() - 0.5);
+      if (raidDeck[raidDeck.length - 1] === lastFoe) raidDeck.unshift(raidDeck.pop());   // 바로 앞에 온 사람이 또 오지 않게
+    }
+    return raidDeck.pop();
+  }
   const TAX = look('#3a2a1a', '#2f3e66', { hat: '#1d262c', belt: '#d4a017', lpc: 'taxman' });
   const SOL = look('#9aa5b1', '#6b7686', { helmet: 1, pants: '#4a5260', lpc: 'soldier' });
   const AGI = look('#a0522d', '#b03a2e', { lpc: 'agitator' });
@@ -865,7 +878,7 @@ window.RPG = (function () {
       { kind: 'boar', at: [16, -3], roam: 2 }, { kind: 'boar', at: [-13, -3], roam: 2 }, { kind: 'boar', at: [20, 10], roam: 2 }   // 맞서는 멧돼지
     ].map(v => Object.assign(v, { at: gp(v.at), roam: Math.round(v.roam * 1.5) })).map(v => Object.assign(v, { x: v.at[0], y: v.at[1], side: 'right', wait: Math.random() * 3 }))
   };
-  [STR, NB, THIEF, TAX, SOL, AGI].concat(VILL, ...Object.values(FOLK).map(l => l.map(v => v.look))).forEach(npcImg);   // 그림을 미리 받아 둔다
+  [STR, NB, TAX, SOL, AGI].concat(RAID_LOOKS, VILL, ...Object.values(FOLK).map(l => l.map(v => v.look))).forEach(npcImg);   // 그림을 미리 받아 둔다
   const folk = () => (FOLK[scene.island] || []).filter(v => !v.dead);   // 쓰러진 주민은 빼고
   const allAnimals = () => ANIMALS[scene.island] || [];
   // 밤에는 동물들이 굴·숲속으로 들어가 잠든다: 지도에서 사라지고 사냥할 수 없다 (아침이면 돌아옴)
@@ -880,7 +893,7 @@ window.RPG = (function () {
   const fightData = () => window.FIGHT && window.FIGHT[scene.island];
   const fx = { robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], picked: {}, graves: [], talked: {}, grazed: {}, clock: 0, thirst: 0, hunger: 0, deaths: 0 };
   function resetFight() {
-    Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeSoon: false, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
+    Object.assign(fx, { hunger: 0, hungerWarned: false, waryAt: 0, homeAt: 0, homeSoon: false, homeThief: null, fish: null, picked: {}, robbed: {}, wary: false, raids: 0, raidAt: 0, raider: null, foeBack: null, swing: 0, guard: 0, drops: [], shake: 0, spark: null, meHit: 0,
       clock: (dayData() && dayData().start) || 0, phaseKey: '', visitor: false, visitorDone: false, lastCard: null, duskN: 0, thirst: 0, thirstWarned: false, hungerT: 0, thirstT: 0, needSaid: 0, busy: null, sleep: null, sleptN: 0, nightRaidC: 0, nightRaidN: 0,
       brawl: null, brawlC: 0, deaths: 0, graves: [], claim: null, claimCool: 0, talked: {}, lonely: false, grazed: {}, scream: null, actKind: null });
     allAnimals().forEach(a => { a.gone = false; a.died = 0; a.scare = 0; a.hp = undefined; a.fight = null; });
@@ -991,7 +1004,7 @@ window.RPG = (function () {
   // 몸 그림(heroFrame 의 베기 줄)과 같은 칸을 겹쳐야 칼이 손에 붙는다
   function swordAt(px, py, dir, pose) {
     if (!SWORD.complete || !SWORD.naturalWidth) return;
-    const f = typeof pose === 'number' ? Math.min(5, Math.floor(pose * 6)) : pose === 'raise' ? 1 : 0, sy = (HERO_ROW[dir] ?? 2) * 128;
+    const f = typeof pose === 'number' ? stabFrame(pose, dir) : pose === 'raise' ? 1 : 0, sy = (HERO_ROW[dir] ?? 2) * 128;
     // 몸(64점 칸 → 32)과 같은 비율·같은 자리
     add(py + 14.9, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, px - 24, py - 32, 64, 64));         // 몸 뒤로 가는 칼
     add(py + 15.1, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, px - 24, py - 32, 64, 64));   // 몸 앞으로 오는 칼
@@ -1205,7 +1218,7 @@ window.RPG = (function () {
         if (onSay && deadlyData().hurt && !r.said) { r.said = true; onSay('☠️ 습격자', deadlyData().hurt, true); }
         return;
       }
-      fx.graves.push({ x: Math.round(r.x / T), y: Math.round(r.y / T), t: now, look: THIEF, dir: r.dir, px: r.x, py: r.y });
+      fx.graves.push({ x: Math.round(r.x / T), y: Math.round(r.y / T), t: now, look: r.look, dir: r.dir, px: r.x, py: r.y });
       fx.raider = null; fx.deaths += 1; quiet(); ate();
       fx.raidAt = now + raidDelay() * 3;   // 쓰러뜨려도 끝이 아니다: 얼마 뒤 또 다른 누군가가 온다
       if (window.Sound) window.Sound.play('toll');
@@ -1230,6 +1243,7 @@ window.RPG = (function () {
       const side = me.x / T > 4 ? -1 : 1;
       fx.raider = { x: me.x + side * 6 * T, y: me.y, phase: 'warn', t: now, dir: side < 0 ? 'right' : 'left', night };
       // ☠️ 며칠째부터는 목숨을 노리는 습격자: 쫓아내도 물러서지 않고, 쓰러뜨려야 멈춘다 (선생님: 살기 위해 남을 죽여야 하는 상황)
+      fx.raider.look = lastFoe = fx.foeBack || newFoe(); fx.foeBack = null;   // 달아나 따돌린 습격자는 같은 사람이 다시 온다
       const K = deadlyData(), deadly = K && dayPhase().n >= K.from;
       if (deadly) { fx.raider.deadly = true; fx.raider.hp = K.hp; }
       const F = fightData(), w = deadly ? K.warn : night ? F.day.raid.warn : F.revenge.warn;
@@ -1281,6 +1295,7 @@ window.RPG = (function () {
       r.x += r.vx * PACE.flee * T * dt;
       if (now - r.t > 2200) {   // 쫓아냈으면 빼앗긴 게 없으니 언젠가 다시 온다
         fx.raider = null; quiet();
+        if (r.gaveUp) fx.foeBack = r.look;
         if (r.gaveUp) fx.raidAt = now + (deadlyData().back || 25) * 1000;   // 달아나 따돌린 습격자는 곧 다시 온다
         else if (!r.night) {
           if (!r.repelled) fx.raids = Math.max(0, fx.raids - 1);
@@ -1315,6 +1330,7 @@ window.RPG = (function () {
       h = fx.homeThief = { x: sx * T, y: sy * T, from: [sx, sy], phase: 'come', t: now, dir: 'down', path: findPath(DOOR[0], DOOR[1], [sx, sy]) };
       fx.homeSoon = false;
       if (fx.visitor) { h.visitor = true; fx.visitor = false; fx.visitorDone = true; }
+      h.look = lastFoe = h.visitor ? STR : newFoe();   // 낮에 왔던 낯선 사람이면 바로 그 사람
       if (onSay) onSay('❗ 내 오두막이 위험해요', h.visitor ? H.visitor.warn : H.warn);
       if (window.Sound) window.Sound.play('free');
     }
@@ -1763,7 +1779,7 @@ window.RPG = (function () {
       const [ux, uy] = DIRS[r.dir || 'left'], lunge = r.phase === 'stab' ? swingLunge(stab) : 0;
       const blink = (r.phase === 'warn' && !(tick(200) % 2)) || (now - (r.hit || 0) < 400 && tick(60) % 2);
       if (!blink) {   // 경고 중에는 깜빡이며 멀리서 노려본다
-        chara(r.x + ux * lunge, r.y + uy * lunge, { look: THIEF, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', spd: r.phase === 'flee' ? PACE.flee : PACE.hurry, raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
+        chara(r.x + ux * lunge, r.y + uy * lunge, { look: r.look, dir: r.dir, walk: r.phase === 'come' || r.phase === 'flee', spd: r.phase === 'flee' ? PACE.flee : PACE.hurry, raise: r.phase === 'raise', bag: r.phase === 'flee' && !r.repelled });
         if (r.phase === 'stab') swordAt(r.x + ux * lunge, r.y + uy * lunge, r.dir, stab);
         else if (r.phase !== 'flee') swordAt(r.x, r.y, r.dir, r.phase === 'raise' ? 'raise' : 'hold');
       }
@@ -1773,7 +1789,7 @@ window.RPG = (function () {
     const h = fx.homeThief;
     if (h && mode === 'explore' && !(now - (h.hit || 0) < 400 && tick(60) % 2)) {
       const fight = h.phase === 'raise' || h.phase === 'stab';
-      chara(h.x, h.y, { look: THIEF, dir: h.dir, walk: h.phase === 'come' || h.phase === 'flee', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
+      chara(h.x, h.y, { look: h.look, dir: h.dir, walk: h.phase === 'come' || h.phase === 'flee', spd: h.phase === 'flee' ? PACE.flee : PACE.go, bag: h.bag, raise: h.phase === 'steal' && tick(200) % 2 });
       if (fight) swordAt(h.x, h.y, h.dir, h.phase === 'stab' ? Math.min(1, (now - h.t) / STAB_LEN) : 'raise');
       if (h.phase === 'steal' || h.phase === 'raise') emo(h.x, h.y, '!');
     }
@@ -2159,7 +2175,7 @@ window.RPG = (function () {
     // h3: 멀리 언덕 위에 무기를 든 무리가 모여 있다 (내 쪽을 노려보지 않고, 저희끼리 모여 서 있음). 오른쪽에서 걸어와 모인다
     when('raiders', () => {
       const k = Math.min(1, (performance.now() - (born.raiders || 0)) / 2600);
-      RAIDERS.forEach(([x, y, d], i) => { const w = k < 1, p = at(k, [[0, x + 4, y], [1, x, y]]); chara(p.x, p.y, { look: THIEF, dir: w ? 'left' : d, walk: w, spd: PACE.stroll, spear: 1 }); });
+      RAIDERS.forEach(([x, y, d], i) => { const w = k < 1, p = at(k, [[0, x + 4, y], [1, x, y]]); chara(p.x, p.y, { look: RAID_LOOKS[[1, 0, 4][i]], dir: w ? 'left' : d, walk: w, spd: PACE.stroll, spear: 1 }); });
     });
     when('raided', () => bigFire(7, 5));
     when('fire', () => bigFire(8, 4));
@@ -2674,7 +2690,7 @@ window.RPG = (function () {
   // 이름 → 모습. 없는 이름도 이름에 따라 정해진 마을 사람 얼굴이 나온다 (모든 말에 얼굴이 있게)
   const FACES = {
     '나': ME, '상황': ME, '낯선 사람': STR, '이웃': NB, '친구': VILL[1], '마을 사람들': VILL[0], '주권자의 관리': TAX, '주권자의 병사': SOL, '병사': SOL,
-    '광장의 선동가': AGI, '누군가의 습격': THIEF, '오두막 도둑': THIEF, '오두막을 노리는 사람': THIEF,
+    '광장의 선동가': AGI, '낮에 왔던 낯선 사람': STR,
     '재판관': look('#d8d4cc', '#24212b', { beard: '#d8d4cc', collar: '#f8f9fa' }),
     '국민의 대표': look('#3a2a1a', '#2f3e66', { belt: '#d4a017', collar: '#e8f3ff' }),
     '울타리 친 사람': look('#6b3e22', '#8a5a2a', { hat: '#5a3a20' })
@@ -2683,7 +2699,7 @@ window.RPG = (function () {
     name = (name || '나').replace(/^[^\w가-힣]+\s*/, '');   // 앞의 💡·❗ 같은 표시는 빼고
     if (name.startsWith('왜 그럴까')) name = (window.CARDS && window.CARDS[scene.island] || {}).thinker || '나';
     if (THINKER_FACES[name]) return { thinker: THINKER_FACES[name] };
-    if (name.startsWith('조심') || name.startsWith('내 오두막')) return THIEF;
+    if (/^(조심|내 오두막|누군가의 습격|오두막 도둑|오두막을 노리는|어둠 속의 누군가|습격자)/.test(name)) return lastFoe;   // 지금 온 그 사람 얼굴
     if (FACES[name]) return FACES[name];
     const f = folk().find(v => talkOf(v).name === name);
     if (f) return f.look;
@@ -3055,9 +3071,11 @@ window.RPG = (function () {
     hurryHome(sec) { if (lawful() || fx.homeThief || !homeData()) return; const t = performance.now() + sec * 1000; fx.homeSoon = true; if (!fx.homeAt || fx.homeAt > t) fx.homeAt = t; },
     // 시험용: sec 초 동안 주민이 제자리에 선다 (싸움·밀려남은 그대로)
     debugStill(sec) { fx.stillUntil = performance.now() + sec * 1000; },
+    // 시험용: 다음에 올 습격자 n명의 그림 이름
+    debugFoes(n) { return [...Array(n)].map(() => (lastFoe = newFoe()).lpc); },
     debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },
     debugMap() { const m = curMap(); return { x0: m.x0, y0: m.y0, rows: m.rows, houses: HOUSES[scene.island] || [], folk: folk().map(v => [v.id, v.at]), animals: allAnimals().map(a => [a.kind, a.at]) }; },
-    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, scarce: scarce(), deadly: fx.raider && fx.raider.deadly ? fx.raider.hp : null, graves: fx.graves.length, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
+    debug() { return { x: me.x / T, y: me.y / T, mode, path: me.path.length, camX, camY, CW, near: near === 'target' ? 'target' : near && near.id, raid: fx.raider && fx.raider.phase, rabbits: animals().filter(a => a.kind === 'rabbit').map(a => [+a.x.toFixed(2), +a.y.toFixed(2)]), boars: animals().filter(a => a.kind === 'boar').map(a => [+a.x.toFixed(2), +a.y.toFixed(2), a.hp, a.fight && a.fight.phase, !!a.gone]), home: fx.homeThief && fx.homeThief.phase, hx: fx.homeThief && fx.homeThief.x / T, hy: fx.homeThief && fx.homeThief.y / T, fights: folk().filter(v => v.fight).map(v => v.id + ':' + v.hp + ':' + v.fight.phase), rx: fx.raider && fx.raider.x / T, ry: fx.raider && fx.raider.y / T, hunger: fx.hunger, thirst: fx.thirst, clock: fx.clock, day: dayPhase(), act: fx.actKind, brawl: fx.brawl && [fx.brawl.a.id, fx.brawl.v.id, fx.brawl.phase, fx.brawl.how, fx.brawl.h && fx.brawl.h.id], dead: (FOLK[scene.island] || []).filter(v => v.dead).map(v => v.id), claim: fx.claim && [fx.claim.v.id, fx.claim.post, Math.round(fx.claim.v.x), Math.round(fx.claim.v.y)], sleep: !!fx.sleep, stab: fx.stab, scarce: scarce(), deadly: fx.raider && fx.raider.deadly ? fx.raider.hp : null, foe: ((fx.raider || fx.homeThief || {}).look || {}).lpc, graves: fx.graves.length, dir: me.dir, tgt: target && !act ? npcAt() : null, folk: folk().map(v => [v.id, +v.x.toFixed(1), +v.y.toFixed(1)]) }; },
     stop() { mode = 'idle'; target = null; act = null; me.hold = null; me.path = []; me.autoTalk = null; fx.raider = null; fx.homeThief = null; fx.swing = 0; fx.sleep = null; fx.busy = null; fx.phaseKey = ''; if (fx.brawl) endBrawl(); setNear(null); if (window.Sound && window.Sound.ambient) { window.Sound.ambient(null); window.Sound.heartbeat(false); } }
   };
 })();

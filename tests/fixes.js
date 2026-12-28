@@ -142,6 +142,17 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     await closeSay(p);
   }
 
+  // ── 습격하러 오는 사람은 올 때마다 다르다 (선생님: "똑같으니까 실감이 안 나"). 말풍선 얼굴도 그 사람
+  {
+    const deck = await p.evaluate(() => RPG.debugFoes(21));
+    c.ok(new Set(deck.slice(-7)).size >= 6 && new Set(deck).size === 7 && deck.every((f, i) => !i || f !== deck[i - 1]), `습격하는 사람 7명이 번갈아 옴, 잇달아 같은 사람은 없음 (${deck.slice(0, 7).join(', ')})`);
+    await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 1; H.calm = 0; });
+    let foe = null; for (let i = 0; i < 40 && !foe; i++) { await wait(p, 200); foe = (await D(p)).foe; }
+    const same = await p.evaluate(() => { const a = RPG.faceURL('❗ 내 오두막이 위험해요'), b = RPG.faceURL('오두막을 노리는 사람'); return a === b && a !== RPG.faceURL('이웃'); });
+    c.ok(foe && same, `알림의 얼굴이 지금 온 사람 (${foe})`);
+    await closeSay(p);
+  }
+
   // ── 다친 사람은 멀쩡하지 않음: 빌며 내준 사람은 다리를 절고(느림), 다시 치면 쓰러져 4초 누워 있다가 무덤
   await start(p, null, () => { const H = FIGHT.hobbes; H.wary.first = 999; H.brawl.first = 999; H.home.first = 999; H.hunger.delay = 999; H.thirst.delay = 999; });
   const hitG = async () => { const v = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma')); await p.evaluate(([x, y]) => RPG.warp(x - 1, y, 'right'), [v[1], v[2]]); await wait(p, 60); await p.keyboard.press('x'); await wait(p, 900); };

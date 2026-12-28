@@ -4,7 +4,7 @@
 
 ## 캐릭터 조각 (hero-*.png, npc-*.png 합친 그림: CC-BY-SA 3.0)
 출처: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
-고친 점: 주인공(hero-*) 옆모습의 코·입·눈·눈썹을 다시 그림.
+고친 점: 주인공(hero-*)과 습격자(npc-raider1~6) 옆모습 얼굴을 다시 그림. 습격자는 주민 그림(youth·hunter·smith·fisher·woodcutter·agitator)의 머리·옷 색을 바꾼 것.
 
 - 몸(남) (`body/bodies/male`): bluecarrot16, JaidynReiman, Benjamin K. Smith (BenCreating), Evert, Eliza Wyatt (ElizaWy), TheraHedwig, MuffinElZangano, Durrani, Johannes Sjölund (wulax), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
 - 몸(여) (`body/bodies/female`): Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike) — OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
