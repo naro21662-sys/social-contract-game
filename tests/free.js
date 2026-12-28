@@ -1,55 +1,36 @@
-// 🕊 자유 칸: 계약(5일째 h6) 전에는 숨고, h6 대화에서 처음 나타나는지 / 위험 표시(빨강)는 목숨에만 뜨는지
+// 🕊 자유 1: 계약(5일째 h6) 전에는 숨고, h6 대화에서 '할 수 있는 일' 목록으로 처음 나타나는지 / h8 에서 따로 결정해도 결국 주권자가 서는지
 const { open, startHobbes, shot, checker } = require('./lib');
-// 진행 기록을 원하는 카드·날짜로 바꿔 놓고 이어 하기
-const jump = async (p, index, day, flags = [], free = 10) => {
-  await p.evaluate(([index, day, flags, free]) => {
-    const s = JSON.parse(localStorage.getItem(Storage.KEY));
-    Object.assign(s, { index, flags, free, gauge: 40, over: false, overBy: null });
-    s.natlog = { mission: { day, got: {}, done: false, cleared: 0 } };
-    window.onbeforeunload = null; localStorage.setItem(Storage.KEY, JSON.stringify(s));
-  }, [index, day, flags, free]);
-  await p.reload(); await p.waitForTimeout(600);
-  if (await p.isVisible('#input-id')) { await p.fill('#input-id', '99999'); await p.fill('#input-name', '시험'); }   // 학번 0은 기록을 지우므로 다른 번호 (구글 폼은 보내지 않음)
-  await p.click('#btn-start'); await p.waitForTimeout(500);
-  if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
-  await p.waitForTimeout(800);   // 하던 섬으로 바로 이어진다
-};
-// ❗ 인물과의 대화를 바로 연다
-const NPC = { h5: [2.3, 3.2], h6: [4.5, 6], h9: [8, 3] };
-const talk = async (p, id) => {
-  if ((await p.evaluate(() => AppDebug.survivalLeft())).length) { await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3500); }
-  for (let k = 0; k < 4 && !(await p.isVisible('#card .choices')); k++) {
-    const box = await p.locator('#scene-rpg').boundingBox(), D = await p.evaluate(() => RPG.debug()), [nx, ny] = NPC[id];
-    await p.mouse.click(box.x + ((nx + 0.5) * 16 - D.camX) / D.CW * box.width, box.y + ((ny + 0.8) * 16 - D.camY) / 172 * box.height);
-    await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 9000 }).catch(() => {});
-  }
-};
-const pickAndRead = async (p, side) => {
-  await p.click(`#card .choices [data-side="${side}"]`);
-  await p.waitForSelector('#btn-next:not(.hidden)', { timeout: 20000 });
-  return p.textContent('#card-chg');
-};
+const { jump, talk, pickAndRead, readAll, list } = require('./free-lib');
 (async () => {
-  const { b, p, errs } = await open('iPhone 13'); const c = checker('자유 칸은 계약 때 처음');
+  const { b, p, errs } = await open(process.env.DEV || 'iPhone 13'); const c = checker('자유는 할 수 있는 일로');
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 700));
   await startHobbes(p);
   c.ok(!(await p.textContent('#intro-stakes')).includes('자유'), '처음 안내에 자유가 없음');
   c.ok(!(await p.isVisible('#gauge-row2')), '1일째: 자유 칸이 안 보임');
   c.ok(!(await p.textContent('#gauge-help')).includes('자유'), '1일째: ? 도움말에도 자유가 없음');
-  await jump(p, 4, 5);
-  await talk(p, 'h5');
+  await jump(p, 4, 5); await talk(p, 'h5');
   const t5 = await pickAndRead(p, 'right');
   c.ok(t5.includes('목숨') && !t5.includes('자유'), `h5 결과에 자유 이야기가 없음 (${t5.trim()})`);
+
+  // 계약: 목록이 처음 나타남. 모두 할 수 있고, h12 의 '내 목숨 지키기'는 미리 보이지 않는다
   await jump(p, 5, 5);
   c.ok(!(await p.isVisible('#gauge-row2')), 'h6 인물을 찾아가는 동안에도 안 보임');
   await talk(p, 'h6'); await p.waitForTimeout(1200);
-  c.ok(await p.isVisible('#gauge-row2'), 'h6 대화가 열리면 자유 칸이 나타남');
+  c.ok(await p.isVisible('#gauge-row2'), 'h6 대화가 열리면 나타남');
   c.ok((await p.isVisible('#card-chg')) && (await p.textContent('#card-chg')).includes('자연권'), 'h6 대화창에 자유가 무엇인지 한 줄');
+  let L = await list(p);
+  c.ok(L.length === 3 && L.every(x => x.startsWith('ok:')) && !L.join().includes('목숨'), `처음에는 모두 할 수 있음 (${L.join(' / ')})`);
   await shot(p, 'free-h6');
-  const t6 = await pickAndRead(p, 'right');
-  c.ok(/자유 2칸 잃었어요/.test(t6), `h6 결과에 자유 변화 (${t6.trim()})`);
-  await jump(p, 8, 6, ['weapons-down', 'signed', 'leviathan'], 2);
-  c.ok(await p.isVisible('#gauge-row2'), '계약 뒤에는 이어 하기를 해도 자유 칸이 보임');
-  c.ok(!(await p.evaluate(() => document.getElementById('gauge').classList.contains('danger'))), '자유 2칸이어도 위험 표시가 없음 (목숨 6칸)');
+
+  // h8 '저마다 따로 결정한다': 다툼이 커져 결국 주권자가 선다. 중간에 새로 고침해도 주권자가 남는다
+  await jump(p, 7, 5, ['weapons-down', 'signed']); await talk(p, 'h8');
+  await pickAndRead(p, 'left');
+  c.ok((await p.evaluate(() => JSON.parse(localStorage.getItem(Storage.KEY)).flags)).includes('leviathan'), 'h8 왼쪽: 저장에는 바로 주권자가 있음');
+  c.ok((await list(p))[0].startsWith('ok:'), 'h8 왼쪽: 결과를 읽기 전에는 아직 잠기지 않음');
+  const pg8 = await readAll(p), end8 = pg8[pg8.length - 1];
+  c.ok(end8[0] === '그 뒤…' && /공격·빼앗기를 할 수 없어요/.test(end8[1]) && /습격과 도둑이 사라졌어요/.test(end8[1]), `h8 왼쪽: 결국 주권자가 섬 (${end8.join(' ').trim()})`);
+  const f8 = await p.evaluate(() => JSON.parse(localStorage.getItem(Storage.KEY)).flags);
+  c.ok(f8.includes('leviathan') && !f8.includes('chaos') && (await list(p))[0].startsWith('off:'), '주권자가 서면 공격·빼앗기 🔒');
+
   c.end(errs, b);
 })();

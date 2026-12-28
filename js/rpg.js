@@ -1504,12 +1504,14 @@ window.RPG = (function () {
     if (!canMove() || !fightData()) return null;
     if (fx.sleep || fx.busy) return 'wait';
     if (dayData() && dayPhase().night && fx.sleptN !== dayPhase().n && Math.hypot(me.x - DOOR[0] * T, me.y - DOOR[1] * T) < 1.3 * T) return 'sleep';
-    if (swingHit()) return 'fight';
+    // 🔒 계약 뒤에는 사람을 칠 수 없다. 사냥감이 닿는 곳에 있을 때만 무기를 쓴다
+    if (lawful()) { if (swingList().some(o => o.v && o.v.kind && Math.hypot(o.x - me.x, o.y - me.y) < 2 * T)) return 'hunt'; }
+    else if (swingHit()) return 'fight';
     const [gx, gy] = frontCell(), ch = cellAt(curMap(), gx, gy), key = gx + ',' + gy;
     if (ch === 'b' && ripe(key, fx.picked)) return 'pick';
     if (ch === 'o' && ripe(key, fx.grazed) && !lawful()) return 'herb';
     if (ch === 'w') return isSea(gx, gy) ? (fx.fish ? 'wait' : 'fish') : 'drink';
-    return 'fight';
+    return lawful() ? 'locked' : 'fight';
   }
   let onAct = null;
   function action() {
@@ -1518,7 +1520,17 @@ window.RPG = (function () {
     if (k === 'sleep') return sleep();
     if (k === 'pick' || k === 'herb' || k === 'drink' || k === 'fish') return interact(k);
     if (k === 'wait') return false;
+    if (k === 'locked') return lockedAct();
     return fight();
+  }
+  // 🔒 계약 뒤 공격 버튼: 휘두르지 않는다. 곁에 사람이 있으면 병사가 막아선다
+  function lockedAct() {
+    const now = performance.now();
+    if (!onFight || now < (fx.lockedT || 0)) return false;
+    fx.lockedT = now + 2500;
+    if (folk().some(v => Math.hypot(v.x - me.x / T, v.y - me.y / T) < 1.8)) { fx.guard = now; onFight({ kind: 'guarded' }); }
+    else onFight({ kind: 'locked' });
+    return true;
   }
   // 따기·풀 뜯기·마시기: 잠깐 쪼그려 앉는다 (그동안 못 움직임)
   function interact(k) {
@@ -1734,6 +1746,7 @@ window.RPG = (function () {
     spots.sort((p, q) => Math.hypot(p[0] - DOOR[0], p[1] - DOOR[1]) - Math.hypot(q[0] - DOOR[0], q[1] - DOOR[1]));
     if (!spots.length) return;
     fx.claim = { v, post: spots[0], day: n };
+    if (!v.home) v.home = { at: v.at, roam: v.roam };   // 새로 고침해 이어 하면 아직 없다 (계약 때 돌아갈 자리를 몰라 화면이 멈추던 문제)
     v.claim = true; v.at = spots[0]; v.roam = 0;
     v.goPath = findPath(spots[0][0], spots[0][1], [Math.round(v.x), Math.round(v.y)]).map(([px, py]) => [px / T, py / T]);
   }
@@ -2990,6 +3003,8 @@ window.RPG = (function () {
     nextDay() { const D = dayData(); if (D) fx.clock = dayPhase().n * (D.day + D.night) + 1; },
     // 시험용: 시계를 앞으로 돌림 (초)
     skipClock(sec) { fx.clock += sec; },
+    // 그날 낮을 sec 초 줄인다 (해 질 녘 직전까지만). 실제로 줄인 초를 돌려준다
+    spendDay(sec) { const p = dayPhase(); if (!dayData() || p.night) return 0; const s = Math.max(0, Math.min(sec, p.left - 14)); fx.clock += s; return s; },
     // 지금 밤인지 (❗ 인물이 잠들었는지)
     asleep() { return targetAsleep(); },
     // 목숨을 모두 잃었을 때: 지도 위에서 주인공이 쓰러진다 (움직임·시간이 멈춤. 다시 하면 explore 가 풀어 줌)

@@ -5,7 +5,7 @@ window.Engine = {
 
   newState() {
     return {
-      islandId: null, index: 0, gauge: 0, free: null, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null,
+      islandId: null, index: 0, gauge: 0, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null,
       quiz: { draft: null, result: null },   // 종합 퀴즈 (풀던 중인 답, 채점 결과)
       essays: ['', ''],                      // 성찰 서술형
       submitted: false                       // 구글 폼 제출 여부
@@ -16,8 +16,6 @@ window.Engine = {
   normalize(state) {
     const base = this.newState();
     Object.keys(base).forEach(k => { if (state[k] === undefined) state[k] = base[k]; });
-    const d = state.islandId && window.CARDS[state.islandId];
-    if (d && d.stake2 && state.free === null) state.free = d.stake2.start;
     return state;
   },
 
@@ -35,7 +33,6 @@ window.Engine = {
     state.index = 0;
     const data = window.CARDS[islandId];
     state.gauge = data.gauge.start;
-    state.free = data.stake2 ? data.stake2.start : null;   // 두 번째 지킬 것 (홉스: 자유)
     state.flags = [];
     state.choices = [];
     state.over = false;
@@ -64,6 +61,14 @@ window.Engine = {
     return choice.outcomes[choice.outcomes.length - 1];
   },
 
+  // 섬 그림에 남는 표시를 더하거나 지운다 (앞에 - 가 붙으면 지움)
+  setFlags(state, list) {
+    (list || []).forEach(f => {
+      if (f[0] === '-') state.flags = state.flags.filter(x => x !== f.slice(1));
+      else if (!state.flags.includes(f)) state.flags.push(f);
+    });
+  },
+
   // 선택을 처리하고 결과를 돌려준다
   choose(state, side) {
     const card = this.currentCard(state);
@@ -71,22 +76,13 @@ window.Engine = {
     const outcome = this.resolve(choice);
 
     // 실패했을 때 이 카드부터 다시 할 수 있게, 고르기 직전 상태를 기억해 둔다
-    state.snap = JSON.parse(JSON.stringify({ index: state.index, gauge: state.gauge, free: state.free, flags: state.flags, choices: state.choices }));
+    state.snap = JSON.parse(JSON.stringify({ index: state.index, gauge: state.gauge, flags: state.flags, choices: state.choices }));
 
     const before = state.gauge;
     state.gauge = Math.max(0, Math.min(100, before + (outcome.gauge || 0)));
 
-    const freeBefore = state.free;
-    if (state.free !== null) {
-      const df = outcome.free !== undefined ? outcome.free : (choice.free || 0);
-      state.free = Math.max(0, Math.min(this.island(state).stake2.max, state.free + df));
-    }
-
-    // 섬 그림에 남는 변화 (앞에 - 가 붙으면 지움)
-    (outcome.set || choice.set || []).forEach(f => {
-      if (f[0] === '-') state.flags = state.flags.filter(x => x !== f.slice(1));
-      else if (!state.flags.includes(f)) state.flags.push(f);
-    });
+    // 섬 그림에 남는 변화
+    this.setFlags(state, outcome.set || choice.set);
 
     const isThinker = side === card.thinker;
     state.choices.push({ id: card.id, side, thinker: isThinker });
@@ -97,21 +93,20 @@ window.Engine = {
       quote = card.quote;
     }
 
-    state.overBy = state.gauge >= 100 ? 'gauge' : (state.free !== null && state.free <= 0) ? 'free' : null;
+    state.overBy = choice.over ? 'order' : state.gauge >= 100 ? 'gauge' : null;   // order: 목숨까지 내놓으라는 명령을 따름 (선택지의 over)
     state.over = !!state.overBy;
     state.index += 1;
 
-    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, hunger: outcome.hunger || choice.hunger || 0, before, after: state.gauge, freeBefore, freeAfter: state.free, quote, over: state.over, card };
+    return { label: choice.label, act: outcome.act || choice.act, result: outcome.result, gaugeWhy: outcome.gaugeWhy || choice.gaugeWhy, hunger: outcome.hunger || choice.hunger || 0, before, after: state.gauge, tax: choice.tax || 0, dayCut: choice.dayCut || 0, then: choice.then || null, quote, over: state.over, card };
   },
 
-  // 지도에서 사냥·싸움·굶주림으로 하트·자유가 바뀔 때 (하트 칸 수, 자유 칸 수). 목숨은 0까지 줄 수 있다(선생님 결정: 자연상태에서는 죽을 수 있다). 자유는 1칸 남긴다
-  // 돌려주는 값: 실제로 바뀐 칸 수 { hearts, free }
-  adjust(state, hearts, free) {
-    const before = state.gauge, freeBefore = state.free;
+  // 지도에서 사냥·싸움·굶주림으로 하트가 바뀔 때 (하트 칸 수). 목숨은 0까지 줄 수 있다(선생님 결정: 자연상태에서는 죽을 수 있다)
+  // 돌려주는 값: 실제로 바뀐 칸 수 { hearts }
+  adjust(state, hearts) {
+    const before = state.gauge;
     if (hearts > 0) state.gauge = Math.max(0, state.gauge - hearts * 10);
     if (hearts < 0) state.gauge = Math.max(state.gauge, Math.min(100, state.gauge - hearts * 10));
-    if (free && state.free !== null) state.free = Math.max(Math.min(state.free, 1), state.free + free);
-    return { hearts: (before - state.gauge) / 10, free: state.free === null ? 0 : state.free - freeBefore };
+    return { hearts: (before - state.gauge) / 10 };
   },
 
   // 실패한 카드 직전으로 되돌린다 (원전 카드는 그대로)
@@ -119,9 +114,8 @@ window.Engine = {
     if (!state.snap) return this.startIsland(state, state.islandId);
     Object.assign(state, state.snap);
     state.snap = null;
-    // 다시 해도 또 실패만 하지 않게, 하트와 자유를 최소 3칸까지 채워 준다 (하트 1칸 = 게이지 10)
+    // 다시 해도 또 실패만 하지 않게, 하트를 최소 3칸까지 채워 준다 (하트 1칸 = 게이지 10)
     state.gauge = Math.min(state.gauge, 70);
-    if (state.free !== null) state.free = Math.max(state.free, 3);
     state.over = false;
     state.overBy = null;
   },

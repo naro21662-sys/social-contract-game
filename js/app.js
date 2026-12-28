@@ -14,7 +14,15 @@
   let forceInstant = false;   // 다시 하기: 지도 그림을 처음 상태로 바로 바꿈
   let player = null;          // 학번·이름은 메모리에만 (기기에 저장 안 함)
 
-  function save() { window.Storage.save(state); }
+  // 이어지는 일(선택지의 then)의 표시: 저장에는 고른 순간부터 들어가고(새로 고침해도 남음), 화면에는 그 장을 읽을 때 나타난다
+  let thenSet = null;
+  function save() {
+    if (!thenSet) return window.Storage.save(state);
+    const now = state.flags;
+    state.flags = now.slice(); E.setFlags(state, thenSet);
+    window.Storage.save(state); state.flags = now;
+  }
+  function applyThen() { if (thenSet) { E.setFlags(state, thenSet); thenSet = null; save(); } }
 
   // ---------- 시작 화면 ----------
   function hasProgress(s) {
@@ -276,11 +284,24 @@
   // '지킬 것'(stake): 게이지 대신 하트로 보여 준다. 하트 1칸 = 게이지 10
   const heartsLeft = (data, g) => Math.max(0, Math.min(data.stake.max, (100 - g) / 10));
   const fmtHearts = n => n === 0.5 ? '반 칸' : (n % 1 ? `${Math.floor(n)}칸 반` : `${n}칸`);
-  // 두 번째 지킬 것(홉스: 자유) 칸
-  function freeHTML(n, max) {
-    let h = '';
-    for (let i = 0; i < max; i++) h += `<i class="dove ${i < n ? 'full' : 'empty'}"></i>`;
-    return `<span class="hearts" role="img" aria-label="자유 ${n}칸">${h}</span>`;
+  // 🕊 자유(홉스): 숫자가 아니라 '할 수 있는 일' 목록. 표시(flags)에 따라 할 수 있음 / 일부만 / 🔒 잠김 (data/cards.js 의 stake2.can)
+  const canState = (c, flags) => c.show && !flags.includes(c.show) ? null : c.off && flags.includes(c.off) ? 'off' : c.part && flags.includes(c.part) ? 'part' : 'ok';
+  function canHTML(s2) {
+    return s2.can.map(c => {
+      const k = canState(c, state.flags);
+      if (!k) return '';
+      return `<span class="can ${k}">${c.icon} <span class="can-name">${c.name}</span>${k === 'off' ? ' 🔒' : k === 'part' ? ` <small>${c.partName}</small>` : ''}</span>`;
+    }).join('');
+  }
+  // 이번 선택으로 할 수 있는 일이 어떻게 바뀌었는지: 잃은 것과 얻은 것을 나란히
+  function canChange(s2, before, res) {
+    let lose = '', gain = '';
+    s2.can.forEach(c => {
+      if (canState(c, before) === canState(c, state.flags)) return;
+      if (c.lose) lose += ` <span class="chg down">${c.icon} ${c.lose.replace('{tax}', res.tax)}</span>`;
+      if (c.gain) gain += ` <span class="chg up">${c.show ? c.icon : '🛡️'} ${c.gain}</span>`;
+    });
+    return lose + gain;
   }
   function heartsHTML(n, max) {
     let h = '';
@@ -307,10 +328,10 @@
       $('gauge-name').textContent = st.name;
       $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
       $('gauge').classList.toggle('danger', n <= 3);   // 위험 표시는 목숨에만 (자유를 내려놓는 것은 홉스에게 합리적인 선택)
-      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc} ${s2.name}가 모두 사라져도 실패해요.` : '');
+      $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc}` : '');
       if (s2) {
         $('gauge-name2').textContent = s2.name;
-        $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
+        $('gauge-free').innerHTML = canHTML(s2);
       }
       const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
       // 📜 다섯 도장: 얻을 때 가운데에 잠깐 쾅, 모아 보기는 목숨 칸 ? 도움말에
@@ -364,6 +385,12 @@
     if (rpg) {
       if (MS) window.RPG.setDay(natlog().mission.day);   // 다시 들어왔을 때 시계를 미션 날짜에 맞춘다
       if (gated) { window.RPG.wait(); showSeek(null); repelOnly(); return; }
+      // 🌾 계약 뒤: 이제 애써 거둔 곡식이 내 것으로 남는다 (한 번만)
+      const PH = window.FIGHT[state.islandId] && window.FIGHT[state.islandId].pouch;
+      if (card.harvest && PH && PH.harvest && !natlog().harvested) {
+        const L = natlog(), H = PH.harvest; L.harvested = true; L.pouch = Math.min(PH.max, L.pouch + H.n); save(); renderGauge();
+        setTimeout(() => queueSay(H.who, H.text.replace('{n}', H.n), '나', true), 1500);
+      }
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
       window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
       showSeek(card);
@@ -473,7 +500,7 @@
   // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
   function doAction() { return window.RPG.action(); }
   // 행동 버튼 모양: 앞에 무엇이 있느냐에 따라 (말 걸기 💬 · 공격 ⚔️ · 열매 따기 · 풀 뜯기 · 물 마시기 · 낚시 · 잠자기)
-  const ACT_EMO = { pick: '🫐', herb: '🌿', drink: '💧', fish: '🎣', sleep: '🌙', wait: '⏳' };
+  const ACT_EMO = { pick: '🫐', herb: '🌿', drink: '💧', fish: '🎣', sleep: '🌙', wait: '⏳', locked: '🔒' };
   window.RPG.onAct(k => {
     const F = state && window.FIGHT && window.FIGHT[state.islandId], names = (F && F.acts) || {};
     const b = $('btn-fight');
@@ -482,6 +509,7 @@
     b.querySelector('.ico-emo').textContent = ACT_EMO[k] || '';
     $('act-label').textContent = k && names[k] ? names[k] : '';
     b.setAttribute('aria-label', `${(k && names[k]) || weaponName() + ' 휘두르기'} (키보드 X)`);
+    b.classList.toggle('locked', k === 'locked');
   });
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
   // 🍖 사냥·채집 한도는 하루마다 다시 채운다 (선생님 결정, QA N1): 그날 횟수를 날짜와 함께 진행 기록(natlog)에 저장 → 새로 고침해도 그대로 (N5)
@@ -493,7 +521,7 @@
   window.RPG.onFight(e => {
     const F = window.FIGHT && window.FIGHT[state.islandId];
     if (!F || !state.islandId) return null;
-    let ok = true, hearts = 0, free = 0, who = '나', text = '';
+    let ok = true, hearts = 0, who = '나', text = '';
     if (e.kind === 'hunt') {
       const C = caps();
       if (C.hunts >= F.hunt.max) { ok = false; text = F.hunt.full; }
@@ -530,7 +558,8 @@
     else if (e.kind === 'empty') { ok = false; who = e.name; text = F.rob.empty; }
     else if (e.kind === 'kill') { who = '☠️ ' + e.name; hearts = e.fought ? (F.kill.gain || 0) : 0; text = josa((e.fought ? F.kill.fought : F.kill.text).replace(/\{name\}/g, e.name)); }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
-    else if (e.kind === 'guarded') { ok = false; free = -F.guarded.free; who = F.guarded.who; text = F.guarded.text; }
+    else if (e.kind === 'guarded') { ok = false; who = F.guarded.who; text = F.guarded.text; }
+    else if (e.kind === 'locked') { ok = false; text = F.locked; }   // 🔒 계약 뒤 공격 버튼
     else if (e.kind === 'thirst') { hearts = -F.thirst.loss; who = '나'; text = F.thirst.text; }
     else if (e.kind === 'drink') { text = F.thirst.drink; }
     else if (e.kind === 'herb') { text = F.gather.herbText; }
@@ -555,7 +584,7 @@
     // 🧺 먹을 것을 구하면 주머니에도 하나 모아 둔다
     let full = false;
     if (F.pouch && ok && (e.kind === 'hunt' || e.kind === 'gather')) { if (L.pouch < F.pouch.max) L.pouch += 1; else full = true; }
-    const r = E.adjust(state, hearts, free);
+    const r = E.adjust(state, hearts);
     save(); renderGauge();
     // 📜 자연상태의 삶 다섯 도장: 겪은 일에 따라 하나씩
     const ST = { hunger: 'poor', thirst: 'poor', home: 'poor', sleepRobbed: 'poor', herb: 'poor',
@@ -566,16 +595,15 @@
     // 바뀐 만큼 한 줄 덧붙이기
     const data = E.island(state), parts = [];
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
-    if (r.free) parts.push(`${data.stake2.name} ${-r.free}칸 잃었어요`);
     // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
     // + 일상 알림(선생님 결정 2026-12-27): 배고픔·목마름 결과, 따기·사냥·낚시·마시기 결과, 잠 결과, 소문(주민 싸움·죽음)도 세상을 멈추지 않는 toast
-    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
+    const toast = ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'locked', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' || e.kind === 'killRaider' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
     if (ok) { missionStep(mk); if (['gather', 'hunt', 'rob', 'kill', 'killRaider'].includes(e.kind)) missionStep('food'); }
     const sfx = { gather: 'eat', hunt: 'eat', rob: 'eat', drink: null, herb: null, sleep: 'heal', sleepSafe: 'heal', brawl: null, death: null, kill: null }[e.kind];
-    if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : r.free < 0 ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
+    if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : e.kind === 'guarded' || e.kind === 'locked' ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     // 💀 목숨 ♥이 0이 되면 그 자리에서 쓰러진다 (굶주림·목마름·반격·습격·도둑 모두). 무엇 때문인지 말풍선은 남겨 둔 채로
     if (data.stake && state.gauge >= 100 && !state.over) {
       state.over = true; state.overBy = 'gauge'; save();
@@ -637,7 +665,7 @@
     m.got[kind] = (m.got[kind] || 0) + 1;
     if (list.every(t => taskDone(t, m.got) || (lawfulNow() && !MUST.includes(t.kind)))) {
       m.done = true; m.cleared += 1;
-      const day = m.day, learn = missionDay(day).learn, r = !lawfulNow() ? E.adjust(state, M.reward, 0) : { hearts: 0 };
+      const day = m.day, learn = missionDay(day).learn, r = !lawfulNow() ? E.adjust(state, M.reward) : { hearts: 0 };
       if (learn) m.learned[day] = 1;
       setTimeout(() => {
         if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`, null, true);
@@ -684,7 +712,7 @@
     // 오늘 할 일 목록은 화면 위 '지금 할 일' 띠(banner)로 옮김. 여기에는 목표와 식량만 (선생님: 한 칸에 몰려 눈에 안 들어옴)
     const goal = law ? M.lawful : M.goal;
     return `<span class="ms-goal">${goal}</span>`
-      + (F.pouch && !law ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
+      + (F.pouch ? `<span class="ms pouch">🧺 ${F.pouch.name} ${L.pouch}/${F.pouch.max}</span>` : '');
   }
   // 도장 찍기: 처음 겪었을 때만, 지도 위쪽에 쾅 (저절로 닫히고, 떠 있는 동안에도 계속 움직일 수 있음)
   let stampQ = [], stampOn = false;
@@ -842,7 +870,7 @@
 
   $('btn-left').addEventListener('click', () => pick($('btn-left').dataset.side || 'left'));
   $('btn-right').addEventListener('click', () => pick($('btn-right').dataset.side || 'right'));
-  $('btn-card-map').addEventListener('click', () => { pickToken++; window.RPG.stop(); showMap(); });
+  $('btn-card-map').addEventListener('click', () => { applyThen(); pickToken++; window.RPG.stop(); showMap(); });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
@@ -860,6 +888,8 @@
     if (res.hunger) window.RPG.addHunger(res.hunger);   // 먹을 것을 나눠 줌 → 배부름 막대가 줄어듦
     // 마지막 카드였으면 바로 클리어를 기록한다 (동작·결과를 보는 중에 지도로 나가거나 새로고침해도 남도록)
     if (E.isIslandDone(state)) E.finishIsland(state);
+    if (res.tax) { const L = natlog(); res.tax = Math.min(L.pouch, res.tax); L.pouch -= res.tax; }   // 🧺 세금: 식량 주머니에서 낸다
+    if (res.then) thenSet = res.then.set;
     save();
     window.Dex.updateCount(state);
 
@@ -874,6 +904,7 @@
   function showResult(res) {
     $('screen-card').classList.remove('acting');
     talking = null;
+    if (res.dayCut && view() === window.RPG) window.RPG.spendDay(res.dayCut);   // ⏳ 성벽 공사로 그날 낮이 줄어든다
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
@@ -881,22 +912,18 @@
     const data = E.island(state), g = data.gauge;
     const d = res.after - res.before;
     // 지킬 것(하트·자유)이 어떻게 바뀌었는지 한 줄로
-    let chg;
+    let chg, canChg = '';
     if (data.stake) {
       const dn = heartsLeft(data, res.after) - heartsLeft(data, res.before);
       chg = dn < 0 ? `<span class="chg down">${data.stake.name} ♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">${data.stake.name} ♥ ${fmtHearts(dn)} 되찾았어요</span>` : `<span class="chg">${data.stake.name} 그대로예요</span>`;
       const s2 = stake2Now(data);
-      if (s2) {
-        const df = res.freeAfter - res.freeBefore;
-        chg += ' ' + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : `<span class="chg">${s2.name} 그대로예요</span>`);
-      }
+      if (s2) { canChg = canChange(s2, state.snap ? state.snap.flags : [], res); chg += canChg; }
     } else chg = `${g.name} <b>${res.before} → ${res.after}</b> `
       + (d > 0 ? `<span class="chg down">▲ ${d} 커졌어요</span>` : d < 0 ? `<span class="chg up">▼ ${-d} 줄었어요</span>` : '<span class="chg">그대로예요</span>');
     // 결과 효과음: 잃으면 '쿵', 되찾으면 '띠링'
     {
       const dn = data.stake ? heartsLeft(data, res.after) - heartsLeft(data, res.before) : -d;
-      const df = data.stake2 ? res.freeAfter - res.freeBefore : 0;
-      window.Sound.play(dn < 0 ? 'hurt' : df < 0 ? 'free' : (dn > 0 || df > 0) ? 'heal' : 'same');
+      window.Sound.play(dn < 0 ? 'hurt' : canChg.includes('chg down') ? 'free' : dn > 0 ? 'heal' : 'same');
     }
 
     const done = !res.over && E.isIslandDone(state);
@@ -910,6 +937,12 @@
     };
     pages = [{ who: res.label, text: res.result, chg, face: '나' }];
     if (res.gaugeWhy) pages.push({ who: '💡 왜 그럴까?', text: res.gaugeWhy, face: data.thinker });
+    // 이어지는 일(then): 결과를 다 읽은 뒤에 일어나고, 그때 섬 그림과 '할 수 있는 일'이 바뀐다
+    if (res.then) pages.push({ who: '그 뒤…', text: res.then.text, face: '나', go() {
+      const was = state.flags.slice(), s2 = stake2Now(data);
+      applyThen(); updateScene(res.card); renderGauge();
+      this.chg = s2 ? canChange(s2, was, res) : '';
+    } });
     pages[pages.length - 1].last = res.over ? '왜 실패했을까? ▶' : done ? '섬 결과 보기 ▶' : '▼ 닫기';
     pageEnd = () => res.quote ? showQuotePop(res.quote, finish) : finish();
     nextPage();
@@ -923,6 +956,7 @@
   function nextPage() {
     const pg = pages.shift();
     if (!pg) { $('btn-next').classList.add('hidden'); $('screen-card').classList.remove('paging'); const f = pageEnd; pageEnd = null; if (f) f(); return; }
+    if (pg.go) pg.go();
     cardEl.classList.remove('hidden');
     cardEl.querySelector('.choices').classList.add('hidden');
     $('screen-card').classList.add('paging');   // 결과를 넘기는 동안에는 💬 말 걸기 버튼을 숨긴다
@@ -1100,9 +1134,9 @@
     hideSay();   // 쓰러진 까닭을 보여 주던 말풍선은 실패 창이 뜰 때 닫는다 (떠 있으면 버튼 누르기를 가로챔)
     const data = E.island(state);
     $('over-emoji').textContent = data.emoji;
-    const byFree = state.overBy === 'free' && data.stake2;
-    $('over-title').textContent = byFree ? `${data.stake2.name}를 모두 잃었어요` : data.stake ? (data.stake.overTitle || `${data.stake.name}(♥)을 모두 잃었어요`) : `${data.gauge.name} 게이지가 100이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${byFree ? data.stake2.gameOver : data.gameOver}`;
+    const byOrder = state.overBy === 'order' && data.stake2;
+    $('over-title').textContent = byOrder ? data.stake2.overTitle : data.stake ? (data.stake.overTitle || `${data.stake.name}(♥)을 모두 잃었어요`) : `${data.gauge.name} 게이지가 100이 되었어요`;
+    $('over-text').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${byOrder ? data.stake2.gameOver : data.gameOver}`;
     $('btn-retry').classList.toggle('hidden', !state.snap);
     setTimeout(() => window.Sound.play('over'), 120);
     $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
@@ -1127,12 +1161,13 @@
   });
 
   // ---------- 섬 결과 ----------
-  // 홉스 섬: 자유를 얼마나 내주고 목숨을 얼마나 얻었는지
+  // 홉스 섬: 무엇을 할 자유를 내려놓고 목숨을 얼마나 얻었는지
   function tradeText(data) {
-    const lostFree = data.stake2.start - state.free;
+    const s2 = data.stake2, gave = s2.can.filter(c => ['off', 'part'].includes(canState(c, state.flags))).map(c => `${c.icon} ${c.name}${canState(c, state.flags) === 'part' ? ' 일부' : ''}`);
     const dh = heartsLeft(data, state.gauge) - heartsLeft(data, data.gauge.start);
-    const h = dh > 0 ? `목숨 ${fmtHearts(dh)}을 얻었어요` : dh < 0 ? `목숨도 ${fmtHearts(-dh)} 잃었어요` : '목숨은 그대로예요';
-    return `⚖️ 당신은 <b>자유 ${lostFree}칸</b>을 내주고, <b>${h}</b>. ${data.stake2.trade || ''}`;
+    const h = dh > 0 ? `목숨 ${fmtHearts(dh)}을 얻었어요` : dh < 0 ? `목숨은 ${fmtHearts(-dh)} 잃었어요` : '목숨은 그대로예요';
+    const safe = s2.can.filter(c => c.off && canState(c, state.flags) === 'off' && c.gain).map(c => c.gain + ' · ').join('');
+    return `⚖️ 내려놓은 자유: <b>${gave.join(', ') || '없음'}</b><br>얻은 것: <b>${safe}${h}</b><br>${s2.trade || ''}`;
   }
 
   function showIslandEnd() {

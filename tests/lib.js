@@ -11,7 +11,7 @@ async function open(device = 'iPad Pro 11 landscape') {
   const p = await (await b.newContext({ ...devices[device], deviceScaleFactor: 1 })).newPage();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // 바깥 글꼴은 막는다(시험과 무관)
   const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
+  p.on('pageerror', e => errs.push(e.message + ((e.stack || '').match(/\((?:http[^)]*\/)?([^/)]+:\d+):\d+\)/) || ['', ''])[1].replace(/^/, ' @')));
   p.on('console', m => { if (m.type() === 'error' && !/font|ERR_|net::/.test(m.text())) errs.push(m.text()); });
   return { b, p, errs };
 }
