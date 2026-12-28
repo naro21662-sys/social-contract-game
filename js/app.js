@@ -288,21 +288,29 @@
     return `<span class="hearts" role="img" aria-label="하트 ${fmtHearts(n)}">${h}</span>`;
   }
 
+  // 🕊 자유는 stake2.from 카드(5일째 계약)의 대화가 열릴 때 처음 나타난다. 그전에는 칸도 '그대로예요'도 보이지 않는다 (선생님 결정)
+  let talking = null;   // 지금 열려 있는 카드 대화 (지도를 걷는 중이면 null)
+  function stake2Now(data) {
+    const s2 = data.stake && data.stake2;
+    if (!s2 || !s2.from) return s2 || null;
+    const i = data.cards.findIndex(c => c.id === s2.from);
+    return state.index > i || talking === s2.from ? s2 : null;
+  }
+
   function renderGauge() {
     const data = E.island(state), g = data.gauge, st = data.stake;
-    const s2 = st && data.stake2;
+    const s2 = stake2Now(data);
     $('gauge').classList.toggle('has-stake', !!st);
     $('gauge').classList.toggle('has-stake2', !!s2);   // 다른 섬으로 가면 자유 줄을 숨긴다
     if (st) {
       const n = heartsLeft(data, state.gauge);
       $('gauge-name').textContent = st.name;
       $('gauge-hearts').innerHTML = heartsHTML(n, st.max);
-      $('gauge').classList.toggle('danger', n <= 3);
+      $('gauge').classList.toggle('danger', n <= 3);   // 위험 표시는 목숨에만 (자유를 내려놓는 것은 홉스에게 합리적인 선택)
       $('gauge-help').textContent = `${st.name}: ${st.desc} 하트가 모두 사라지면 실패해요.` + (s2 ? `\n${s2.name}: ${s2.desc} ${s2.name}가 모두 사라져도 실패해요.` : '');
       if (s2) {
         $('gauge-name2').textContent = s2.name;
         $('gauge-free').innerHTML = freeHTML(state.free, s2.max);
-        if (state.free <= 3) $('gauge').classList.add('danger');
       }
       const F = window.FIGHT && window.FIGHT[state.islandId], M = F && F.misery;
       // 📜 다섯 도장: 얻을 때 가운데에 잠깐 쾅, 모아 보기는 목숨 칸 ? 도움말에
@@ -345,6 +353,7 @@
   // keep: 지도를 걷는 중에 ❗ 인물만 새로 띄울 때(할 일을 마침·새 날). 섬에 처음 들어온 것처럼 처음 자리로 순간이동하지 않게
   function renderCard(keep) {
     const card = E.currentCard(state);
+    talking = null;
     $('card-count').textContent = `${state.index + 1} / ${E.island(state).cards.length}`;
     const token = ++pickToken;
     $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
@@ -422,6 +431,14 @@
     $('card-speaker').textContent = card.speaker || '상황';
     setFace(card.speaker || '나');
     typeText($('card-text'), card.text);
+    // 자유 칸이 처음 나타나는 카드: 칸을 보여 주고, 무엇인지 대화창에 한 줄로 알려 준다
+    talking = card.id;
+    const s2 = E.island(state).stake2;
+    if (s2 && s2.from === card.id) {
+      renderGauge();
+      $('card-chg').innerHTML = `<span class="chg">🕊 ${s2.name}: ${s2.short}</span>`;
+      $('card-chg').classList.remove('hidden');
+    }
     // 🔀 위·아래 순서를 카드마다 무작위로 섞는다 (사상가다운 선택이 늘 같은 자리에 있으면 생각 없이도 맞히므로)
     // 버튼의 data-side 가 그 버튼이 고르는 카드 쪽(left/right). 카드 문장은 그대로
     const swap = Math.random() < 0.5;
@@ -856,6 +873,7 @@
   let pages = [], pageEnd = null;
   function showResult(res) {
     $('screen-card').classList.remove('acting');
+    talking = null;
     // 섬 그림: 선택 결과가 반영된 모습 (이 카드의 인물은 그대로)
     updateScene(res.card);
     renderGauge();
@@ -867,7 +885,7 @@
     if (data.stake) {
       const dn = heartsLeft(data, res.after) - heartsLeft(data, res.before);
       chg = dn < 0 ? `<span class="chg down">${data.stake.name} ♥ ${fmtHearts(-dn)} 잃었어요</span>` : dn > 0 ? `<span class="chg up">${data.stake.name} ♥ ${fmtHearts(dn)} 되찾았어요</span>` : `<span class="chg">${data.stake.name} 그대로예요</span>`;
-      const s2 = data.stake2;
+      const s2 = stake2Now(data);
       if (s2) {
         const df = res.freeAfter - res.freeBefore;
         chg += ' ' + (df < 0 ? `<span class="chg down">${s2.name} ${-df}칸 잃었어요</span>` : df > 0 ? `<span class="chg up">${s2.name} ${df}칸 되찾았어요</span>` : `<span class="chg">${s2.name} 그대로예요</span>`);
@@ -1000,7 +1018,7 @@
       $('intro-text').innerHTML = `<img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}"><span>${esc(data.intro)}</span>`;
       const st = data.stake, s2 = data.stake2, row = (ic, name, txt) => `<dt>${ic} ${name}</dt><dd>${txt}</dd>`;
       $('intro-label').innerHTML = `<span class="intro-goal">${F.goal || ''}</span>`;
-      $('intro-stakes').innerHTML = row('♥', st.name, st.short || st.desc) + (s2 ? row('🕊', s2.name, s2.short || s2.desc) : '');
+      $('intro-stakes').innerHTML = row('♥', st.name, st.short || st.desc) + (s2 && !s2.from ? row('🕊', s2.name, s2.short || s2.desc) : '');   // 나중에 나타나는 자유는 처음 안내에 넣지 않는다
       // 📖 한 장씩 넘겨 본다 (선생님: 한 번에 다 보여 주지 말고 뒷장을 넘기듯): 1 홉스 한마디 → 2 목표·지킬 것 → 3·4 이렇게 해요 두 칸씩
       const card = ([ic, b, t]) => `<div class="how-card"><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`;
       const half = Math.ceil(F.how.length / 2);
