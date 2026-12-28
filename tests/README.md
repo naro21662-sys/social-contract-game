@@ -24,6 +24,7 @@ node tests/freeze.js           # 하나만
 | `sim-hobbes.js` | 홉스 섬 모의 플레이: 학생 한 명이 끝까지 해 보며 걷기·대화창·카드·기다림에 든 시간을 잰다. `node tests/sim-hobbes.js ipad r sleep` (약 20분). 결과 `qa/sim-report.md` |
 | `day4-food.js` | 먹을 것이 줄어든 4일째에 '먹을 것' 할 일이 몇 초 걸리는지만 짧게 잰다. `node tests/day4-food.js see` (약 1분, 여러 판 동시에 돌려도 됨) |
 | `after-contract.js` | 계약 뒤 6일째: 사냥은 되고 주민은 안 다치는지, 습격·도둑·배고픔이 없는지, 곡식을 한 번만 받는지 (`free-lib.js` 사용). 약 1분 |
+| `night-hint.js` | 밤에 '오두막 문 앞에서 자면 바로 아침'이 띠에 보이는지. `DEV='iPad Pro 11 landscape'`로 기기 바꿈. 약 30초 |
 
 ## 필요한 것
 - Playwright(브라우저 자동 조작 도구)와 Chromium. Claude Code 클라우드 환경에는 이미 깔려 있다.
