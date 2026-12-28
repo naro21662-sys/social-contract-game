@@ -23,12 +23,15 @@ const C = {
   async pond() {
     const { b, p } = await page(2); await p.evaluate(() => RPG.warp(2, 5, 'down')); await p.waitForTimeout(500);
     const d = await D(p), S = await shore(p); put(!!d.claim, '2일째: 연못을 막는 사람이 있음', JSON.stringify(d.claim));
-    const free = []; let quiet = 0;
+    const free = [], log = []; let quiet = 0;
     for (const s of S) { await said(p); const t0 = await p.evaluate(() => RPG.debug().thirst); await p.evaluate(s => RPG.warp(...s), s); await p.waitForTimeout(180); const lab = await p.textContent('#act-label'); if (!/마시/.test(lab)) { await close(p); continue; }
-      await p.keyboard.press('x'); const t = await said(p, 1150), e = await D(p);
-      if (/꿀꺽/.test(t)) free.push([s[0], s[1], +Math.hypot(e.claim ? e.folk.find(f => f[0] === e.claim[0])[1] - s[0] : 99, e.claim ? e.folk.find(f => f[0] === e.claim[0])[2] - s[1] : 99).toFixed(1)]); else if (!t) quiet++; await close(p); await p.evaluate(() => RPG.warp(2, 5, 'down')); await p.waitForTimeout(120); }
+      await p.keyboard.press('x'); await p.waitForTimeout(250);
+      // 같은 글이 이미 떠 있으면 '새 글'로는 안 잡히므로, 누른 직후 화면에 글이 보이는지로 판단한다
+      const seen = await p.evaluate(() => { const e = document.getElementById('say'), r = e.getBoundingClientRect(); return !e.classList.contains('hidden') && r.width > 0 && r.bottom > 0 && r.top < innerHeight ? e.textContent.replace('▼ 눌러서 계속', '') : ''; }); log.push([s.join(','), seen.slice(0, 40)]);
+      const t = await said(p, 900), e = await D(p);
+      if (/꿀꺽/.test(t)) free.push([s[0], s[1], +Math.hypot(e.claim ? e.folk.find(f => f[0] === e.claim[0])[1] - s[0] : 99, e.claim ? e.folk.find(f => f[0] === e.claim[0])[2] - s[1] : 99).toFixed(1)]); else if (!seen) quiet++; await close(p); await p.evaluate(() => RPG.warp(2, 5, 'down')); await p.waitForTimeout(120); }
     put(!free.length, `연못 둘레 ${S.length}자리 가운데 아무도 안 막고 마신 자리`, free.length + '곳 ' + JSON.stringify(free.slice(0, 6)) + ' (x, y, 막는 사람까지 칸)');
-    put(!quiet, '물 마시기를 눌렀는데 아무 반응도 글도 없는 자리', quiet + '곳');
+    put(!quiet, '물 마시기를 눌렀는데 화면에 아무 글도 없는 자리', quiet + '곳'); if (process.env.QA_DEBUG) console.log(log.map(x => '    ' + x.join(' → ')).join('\n'));
     await b.close();
   },
   // 연못 옆에서 아침을 맞으면 / 막는 사람에게 말 걸기 / 연달아 누르기 / 밤에 마시기
