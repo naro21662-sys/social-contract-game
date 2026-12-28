@@ -483,6 +483,8 @@ body.kbd .rpg-box .btn.choice.cur:not(:disabled)::before { color: var(--accent);
 .can.off { background: #e9ecef; color: #495057; }
 .can.off .can-name { text-decoration: line-through; }
 .fight-btn.locked .fight-knob { opacity: .75; }
+.fight-btn.ready .fight-knob { animation: beat .9s steps(2) infinite; background: #ffd43b; }   /* 직접 하는 일: 지금 누를 수 있음 */
+@media (prefers-reduced-motion: reduce) { .fight-btn.ready .fight-knob { animation: none; } }
 .gauge-row2 { display: none; }
 .gauge.has-stake2 { flex-wrap: wrap; row-gap: 6px; }
 .gauge.has-stake2 .gauge-row2 { display: flex; align-items: center; gap: 10px; flex-basis: 100%; order: 5; }

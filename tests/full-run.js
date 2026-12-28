@@ -1,6 +1,6 @@
 // 홉스 섬 카드 12장을 처음부터 끝까지 걸어 다니며 진행 (약 4분)
 // 고르는 쪽: node full-run.js lrlrlrlrlrlr  (l=왼쪽, r=오른쪽, 기본값 그대로)
-const { open, startHobbes, shot, checker } = require('./lib');
+const { open, startHobbes, shot, doTasks, checker } = require('./lib');
 const SIDES = process.argv[2] || 'lrlrlrlrlrlr';
 // ❗ 인물이 서 있는 칸 (data/cards.js 카드 순서와 맞춰야 함)
 const NPC = { h1: [2.4, 4], h2: [5, 3], h3: [7, 1.2], h4: [7, 4], h5: [2.3, 3.2], h6: [4.5, 6], h7: [5, 5], h8: [4.5, 6], h9: [8, 3], h10: [5, 4.6], h11: [6, 3], h12: [3, 5.2] };
@@ -20,6 +20,7 @@ const nextPg = async p => {
   for (let i = 0; i < 12; i++) {
     const id = 'h' + (i + 1);
     await p.waitForSelector('#dpad:not(.hidden), #card .choices:not(.hidden)'); await p.waitForTimeout(400);
+    if (await p.evaluate(() => RPG.debug().task)) { console.log('  ', id, '전에 무기 내려놓기 (감시를 골랐던 길)'); await doTasks(p); await p.waitForTimeout(1500); }
     await p.locator('#scene-rpg').scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
     // 📋 하루 목표 미션: 오늘 만날 ❗ 인물이 없으면(카드의 day 가 내일 이후) 다음 날 아침으로 넘긴다
     // 그날 생존 할 일(물·먹을 것)을 다 해야 ❗ 인물이 나타나므로, 시험에서는 할 일을 해낸 것으로 친다
@@ -45,6 +46,7 @@ const nextPg = async p => {
     await p.waitForTimeout(1200);
     if ((await p.getAttribute('#btn-left', 'data-side')) === 'right') topRight++;   // 🔀 사상가다운 선택(right)이 위에 온 횟수
     await p.click('#card .choices [data-side="' + (SIDES[i] === 'r' ? 'right' : 'left') + '"]');   // 버튼 순서가 섞이므로 고르는 쪽(data-side)으로 누른다
+    await p.waitForTimeout(300); await doTasks(p);   // 5일째 계약은 직접 해야 결과가 나온다
     await toEnd(p); await p.waitForTimeout(300);
     last = await p.textContent('#btn-next'); done = i + 1;
     console.log('  ', id, '완료');

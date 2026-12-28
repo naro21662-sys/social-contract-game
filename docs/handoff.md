@@ -27,7 +27,7 @@
 
 ## 2. 지금 상태 (2026-12-22)
 - 작업 브랜치 `2-6단계-완성` (PR naro21662-sys/social-contract-game#2 는 아직 합치지 않음. 선생님 허락 받고만 합친다). 하루 목표 미션 1단계(`plan-daily-mission`)는 여기에 합쳐짐.
-- 최신 일: '자유를 행동으로' 1·2단계 끝(2026-12-28): 계약(h6) 때 '할 수 있는 일' 목록이 나타나고, 공격 잠금·세금·짧아지는 낮으로 이어짐(`docs/design.md` 참고). 시험 14개(`bash tests/run-all.sh`) 모두 통과. 쫓아내기만 남으면 곧 도둑이 오는데, 그사이 새 싸움·습격은 끼어들지 않고 이미 벌어진 싸움은 끝나는 대로 온다(`fx.homeSoon`).
+- 최신 일: '자유를 행동으로' 1·2단계 끝(2026-12-28): 계약(h6) 때 '할 수 있는 일' 목록이 나타나고, 공격 잠금·세금·짧아지는 낮으로 이어짐(`docs/design.md` 참고). 시험 15개(`bash tests/run-all.sh`) 모두 통과. 쫓아내기만 남으면 곧 도둑이 오는데, 그사이 새 싸움·습격은 끼어들지 않고 이미 벌어진 싸움은 끝나는 대로 온다(`fx.homeSoon`).
 - 주인공 옆모습은 견본 D(살짝 돌려 두 눈이 보이는 얼굴)로 정함(12-28 선생님, B는 납작해 보여 바꿈). 그림 32장의 옆모습 칸 80개씩 모두 적용. 주민·습격자도 같은 방식(두건 쓴 떠돌이만 원래대로). 그림을 고칠 때는 견본을 먼저 보여 드린다.
 - 홉스 섬에서 지금 되는 것:
   - 걸어 다니는 RPG 지도, ❗ 인물 카드 12장(날짜 `day`별). 세상을 멈추는 대화창은 ❗ 카드·💭 돌아보기·처음 보는 사건 안내·쓰러짐만, 나머지 일상 알림(배고픔·따기·사냥·마시기·해 질 녘·잠·소문·미션 성공)은 저절로 닫히는 말풍선(toast, 2026-12-27 선생님 결정).
@@ -44,7 +44,7 @@
 
 ## 3. 남은 일 (위가 먼저)
 1. **선생님 답 대기**
-   - **5일째 계약을 행동으로**: 계획 `docs/plan-day5-contract.md`를 보여 드리고 확인 대기. 확인 전에는 만들지 않는다.
+   - 5일째 계약을 직접 하기(만듦, `docs/plan-day5-contract.md`): 해 보신 소감, 직접 움직이는 시간을 더 늘릴지.
    - 3일째부터 어려워진 정도(먹을 것 줄이기·목숨을 노리는 습격자)가 알맞은지. 숫자는 `data/cards.js`의 `FIGHT.hobbes.scarce`, `deadly`.
    - "목숨보다 체력이면 어때?" — 목숨(♥) 유지를 추천해 둠(자기보존과 바로 이어짐).
    - '자유를 행동으로' 2단계를 해 보신 소감. 고칠 수 있는 숫자: `data/cards.js`의 h9 `tax`(세금 개수), h11 `dayCut`(줄어드는 초), `pouch.harvest.n`(거둔 곡식).
@@ -69,7 +69,7 @@
 - ❗ 인물 위치나 카드 순서를 바꾸면 `tests/full-run.js`의 `NPC` 표도 고친다. 카드의 날짜(`day`)를 바꾸면 `data/cards.js` `mission.days`의 meet 줄도 같이.
 - 시험용 `RPG.nextDay()` 다음 날 아침으로(해 멈춤 무시), `RPG.waiting()` 오늘 ❗ 인물이 없는지.
 - 시험용 `RPG.debugStill(초)` 그동안 주민을 제자리에 세움(무기 거리 시험이 흔들리지 않게), `RPG.debugReach(dir)` 지금 무기의 맞는 거리, `AppDebug.finishSurvival()` 오늘 생존 할 일을 해낸 것으로, `AppDebug.survivalLeft()` 남은 생존 할 일.
-- 시험 목록: start·free·law·freeze·sleep·kill·toast·faint·days·pond·react·day-done·fixes·full-run (`tests/README.md`). `fixes.js`는 고친 것들을 한데 모은 시험이라 가장 길다.
+- 시험 목록: start·free·law·freeze·sleep·kill·toast·faint·days·pond·react·day5·day-done·fixes·full-run (`tests/README.md`). `fixes.js`는 고친 것들을 한데 모은 시험이라 가장 길다.
 
 ## 6. 코드 지도
 | 파일 | 하는 일 |

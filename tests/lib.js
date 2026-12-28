@@ -29,6 +29,16 @@ async function startHobbes(p) {
 const shot = (p, name) => p.screenshot({ path: path.join(OUT, name + '.png') });
 const sayText = p => p.evaluate(() => { const s = document.getElementById('say'); return s.classList.contains('hidden') ? '' : s.textContent; });
 
+// ✋ 고른 뒤 직접 하는 일(5일째 계약)을 해낸다: 할 곳으로 옮겨 가 단추를 누른다
+async function doTasks(p) {
+  for (let i = 0; i < 40; i++) {
+    const t = await p.evaluate(() => RPG.debug().task);
+    if (!t) return;
+    if (t[2]) { await p.evaluate(([x, y]) => RPG.warp(x, y + 0.4, 'up'), t[2]); await p.waitForTimeout(120); await p.keyboard.press('x'); }
+    await p.waitForTimeout(650);
+  }
+}
+
 // 확인 결과를 모아 마지막에 통과/실패로 알려준다
 function checker(name) {
   const fails = [];
@@ -43,4 +53,4 @@ function checker(name) {
   };
 }
 
-module.exports = { open, startHobbes, shot, sayText, checker, OUT, URL };
+module.exports = { open, startHobbes, shot, sayText, doTasks, checker, OUT, URL };

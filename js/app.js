@@ -382,6 +382,16 @@
     $('screen-card').classList.remove('paging');   // 결과를 넘기다 지도로 나갔다 와도 💬 버튼이 다시 보이게
     cardEl.classList.remove('hidden');
     // 📋 하루 목표 미션(홉스 섬): 카드의 day 가 오늘보다 뒤면 아직 ❗ 인물이 나타나지 않는다
+    // ✋ 새로 고침해도 직접 하던 일부터 / '감시'를 골랐던 학생은 주권자가 선 뒤 무기를 내려놓는다
+    if (card && state.task && state.task.id === card.id && view() === window.RPG) {
+      updateScene(card, forceInstant || !keep); forceInstant = false;
+      if (missionData()) window.RPG.setDay(natlog().mission.day);
+      return startTask(card[state.task.side].task, () => afterTask(state.task.side));
+    }
+    if (card && view() === window.RPG && lawfulNow() && !state.flags.includes('weapons-down') && tasksOf().late) {
+      updateScene(null, forceInstant); forceInstant = false;
+      return startTask('late', () => { E.setFlags(state, ['weapons-down']); save(); renderCard(true); });
+    }
     const rpg = view() === window.RPG, MS = rpg && missionData(), gated = !!(MS && ((card.day && card.day > natlog().mission.day) || survivalLeft().length));
     updateScene(gated ? null : card, !keep && (state.index === 0 || forceInstant)); forceInstant = false;
     if (rpg) {
@@ -404,6 +414,7 @@
   let seekCard = null;
   function seekText() {
     const F = window.FIGHT && window.FIGHT[state.islandId], D = F && F.day, MS = missionData();
+    if (step) { $('seek').classList.toggle('banner', !!MS); $('seek').innerHTML = banner(step.seek); return; }   // ✋ 직접 하는 일
     // 오늘 만날 ❗ 인물이 없을 때: 꼭 할 일(연못 등)이 남았으면 그쪽으로, 아니면 '자고 나면 내일' 안내
     $('seek').classList.toggle('banner', !!MS);
     if (MS && window.RPG.waiting()) {
@@ -504,15 +515,17 @@
   // 행동 하나로: ❗ 이야기 인물 옆이면 말 걸기, 그 밖에는 칼 휘두르기 (아이패드 버튼과 노트북 X·ㅌ 키가 똑같이 동작)
   function doAction() { return window.RPG.action(); }
   // 행동 버튼 모양: 앞에 무엇이 있느냐에 따라 (말 걸기 💬 · 공격 ⚔️ · 열매 따기 · 풀 뜯기 · 물 마시기 · 낚시 · 잠자기)
-  const ACT_EMO = { pick: '🫐', herb: '🌿', drink: '💧', fish: '🎣', sleep: '🌙', wait: '⏳', locked: '🔒' };
+  const ACT_EMO = { pick: '🫐', herb: '🌿', drink: '💧', fish: '🎣', sleep: '🌙', wait: '⏳', locked: '🔒', bare: '✋', far: '👣' };
   window.RPG.onAct(k => {
     const F = state && window.FIGHT && window.FIGHT[state.islandId], names = (F && F.acts) || {};
     const b = $('btn-fight');
+    const now = k && k.startsWith('task') ? step : null, emo = now ? now.icon : ACT_EMO[k], label = now ? now.btn : k && names[k] || '';
     b.classList.toggle('talk', k === 'talk');
-    b.classList.toggle('emo', !!ACT_EMO[k]);
-    b.querySelector('.ico-emo').textContent = ACT_EMO[k] || '';
-    $('act-label').textContent = k && names[k] ? names[k] : '';
-    b.setAttribute('aria-label', `${(k && names[k]) || weaponName() + ' 휘두르기'} (키보드 X)`);
+    b.classList.toggle('emo', !!emo);
+    b.classList.toggle('ready', !!now);
+    b.querySelector('.ico-emo').textContent = emo || '';
+    $('act-label').textContent = label;
+    b.setAttribute('aria-label', `${label || weaponName() + ' 휘두르기'} (키보드 X)`);
     b.classList.toggle('locked', k === 'locked');
   });
   $('btn-fight').addEventListener('pointerdown', e => { e.preventDefault(); doAction(); });
@@ -563,6 +576,7 @@
     else if (e.kind === 'kill') { who = '☠️ ' + e.name; hearts = e.fought ? (F.kill.gain || 0) : 0; text = josa((e.fought ? F.kill.fought : F.kill.text).replace(/\{name\}/g, e.name)); }
     else if (e.kind === 'revenge') { hearts = -F.revenge.loss; who = F.revenge.who; text = F.revenge.text; }
     else if (e.kind === 'guarded') { ok = false; who = F.guarded.who; text = F.guarded.text; }
+    else if (e.kind === 'bare') { ok = false; text = F.bare; }
     else if (e.kind === 'locked') { ok = false; text = F.locked; }   // 🔒 계약 뒤 공격 버튼
     else if (e.kind === 'thirst') { hearts = -F.thirst.loss; who = '나'; text = F.thirst.text; }
     else if (e.kind === 'drink') { text = F.thirst.drink; }
@@ -601,7 +615,7 @@
     if (r.hearts) parts.push(`${data.stake.name} ♥ ${fmtHearts(Math.abs(r.hearts))} ${r.hearts > 0 ? '얻었어요' : '잃었어요'}`);
     // ⚔️ 내가 무기를 휘둘러 생긴 일은 누를 필요 없는 말풍선(toast)으로 (싸움 흐름이 끊기지 않게)
     // + 일상 알림(선생님 결정 2026-12-27): 배고픔·목마름 결과, 따기·사냥·낚시·마시기 결과, 잠 결과, 소문(주민 싸움·죽음)도 세상을 멈추지 않는 toast
-    const toast = brief || ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'locked', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
+    const toast = brief || ['hunt', 'rob', 'empty', 'counter', 'kill', 'guarded', 'locked', 'bare', 'hunger', 'thirst', 'gather', 'herb', 'drink', 'sleep', 'sleepRobbed', 'sleepSafe', 'brawl', 'death'].includes(e.kind);
     showSay(who, text + (parts.length ? ` (${parts.join(', ')})` : '') + (full ? ' ' + F.pouch.full : ''), e.kind === 'kill' ? e.name : null, toast);   // 죽은 사람 말풍선에는 그 사람 얼굴 ('☠️ 이름'으로는 얼굴을 못 찾음)
     // 📋 오늘의 생존 미션
     const mk = e.kind === 'gather' ? e.what : e.kind === 'homeRepel' || e.kind === 'homeClash' || e.kind === 'killRaider' ? 'repel' : e.kind === 'sleepRobbed' ? 'sleep' : e.kind;
@@ -617,7 +631,7 @@
   });
   // 받침에 따라 이(가)·을(를) 고르기
   // 고른 무기 이름 (data/cards.js 의 WEAPONS). 글 속 {weapon} 자리에 들어간다
-  const weaponName = () => { const L = (window.WEAPONS && window.WEAPONS.list) || []; return (L.find(w => w.id === me.weapon) || L[0] || { name: '무기' }).name; };
+  const weaponName = () => { const F = state && window.FIGHT && window.FIGHT[state.islandId]; if (F && F.huntTool && (state.flags || []).includes('weapons-down')) return F.huntTool; const L = (window.WEAPONS && window.WEAPONS.list) || []; return (L.find(w => w.id === me.weapon) || L[0] || { name: '무기' }).name; };
   const withWeapon = t => (t && t.includes('{weapon}') ? josa(t.replace(/\{weapon\}/g, weaponName())) : t);
   function josa(t) {
     const has = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0;
@@ -879,7 +893,7 @@
 
   $('btn-left').addEventListener('click', () => pick($('btn-left').dataset.side || 'left'));
   $('btn-right').addEventListener('click', () => pick($('btn-right').dataset.side || 'right'));
-  $('btn-card-map').addEventListener('click', () => { applyThen(); pickToken++; window.RPG.stop(); showMap(); });
+  $('btn-card-map').addEventListener('click', () => { applyThen(); step = null; pickToken++; window.RPG.stop(); showMap(); });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && window.Dex.isOpen()) window.Dex.close();
@@ -887,10 +901,36 @@
 
   var pickToken = 0;   // 동작 재생 중 지도로 나가면 늦게 끝난 동작은 무시
 
-  function pick(side) {
+  // ✋ 고른 뒤 학생이 직접 하는 일 (선택지의 task): 지도에서 걸어가 단추를 누르고, 다 하면 결과가 나온다
+  let step = null;   // 지금 할 차례 (FIGHT.tasks 의 steps 한 줄)
+  const tasksOf = () => { const F = window.FIGHT && window.FIGHT[state.islandId]; return (F && F.tasks) || {}; };
+  function startTask(name, done) {
+    const K = tasksOf()[name], token = ++pickToken;
+    $('screen-card').classList.remove('acting', 'paging');
+    talking = null; step = K.steps[0];
+    window.RPG.task({ id: name, steps: K.steps,
+      on: (i, s) => { step = K.steps[i] || null; if (step) seekText(); else $('seek').classList.add('hidden'); if (s.say) queueSay(s.who, s.say, null, true); },
+      hint: () => queueSay('나', tasksOf().hint, null, true),
+      cb: () => { step = null; if (token === pickToken) done(); } });
+    showSeek(null);
+  }
+  function afterTask(side) {
+    state.task = null;
+    $('dpad').classList.add('hidden'); $('btn-fight').classList.add('hidden');
+    $('btn-left').disabled = $('btn-right').disabled = false;
+    pick(side, true);
+  }
+
+  function pick(side, did) {
     if ($('btn-left').disabled) return;
     $('btn-left').disabled = $('btn-right').disabled = true;
-    cardEl.querySelector(`.choices [data-side="${side}"]`).classList.add('picked');
+    const now = E.currentCard(state), btn = cardEl.querySelector(`.choices [data-side="${side}"]`);
+    if (btn) btn.classList.add('picked');
+    if (!did && now[side].task && view() === window.RPG) {   // 먼저 직접 해 본다
+      window.Sound.play('tap');
+      state.task = { id: now.id, side }; save();
+      return startTask(now[side].task, () => afterTask(side));
+    }
     $('screen-card').classList.add('acting');   // 가로 전체 화면: 동작이 보이게 대화창을 잠시 숨김
     window.Sound.play('tap');
     const res = E.choose(state, side);
@@ -905,7 +945,7 @@
     // 섬 그림에서 선택 동작을 먼저 보여 주고, 끝나면 결과를 띄운다
     const token = ++pickToken;
     $('scene').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    view().play(res.act, () => { if (token === pickToken) showResult(res); });
+    view().play(res.act, () => { if (token === pickToken) showResult(res); }, did);
   }
 
   // 선택 결과: 대화창에서 한 장씩 넘겨 본다 (① 결과 → ② 💡 왜 그럴까?). 원전 카드를 얻었으면 마지막에 '획득!' 알림

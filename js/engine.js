@@ -5,7 +5,7 @@ window.Engine = {
 
   newState() {
     return {
-      islandId: null, index: 0, gauge: 0, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null, morn: null,
+      islandId: null, index: 0, gauge: 0, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null, morn: null, task: null,
       quiz: { draft: null, result: null },   // 종합 퀴즈 (풀던 중인 답, 채점 결과)
       essays: ['', ''],                      // 성찰 서술형
       submitted: false                       // 구글 폼 제출 여부
@@ -39,6 +39,7 @@ window.Engine = {
     state.overBy = null;
     state.snap = null;
     state.morn = null;
+    state.task = null;   // ✋ 고른 뒤 직접 하는 중인 일 { id: 카드, side: 고른 쪽 }
   },
 
   // 🌅 그날 아침 상태를 기억해 둔다: 카드가 아니라 지도에서(싸움·굶주림) 쓰러지면 여기로 되돌린다
@@ -123,6 +124,7 @@ window.Engine = {
     if (!from) return this.startIsland(state, state.islandId);
     Object.assign(state, JSON.parse(JSON.stringify(from === 'day' ? state.morn : state.snap)));
     state.snap = null;
+    state.task = null;
     // 다시 해도 또 실패만 하지 않게, 하트를 최소 3칸까지 채워 준다 (하트 1칸 = 게이지 10)
     state.gauge = Math.min(state.gauge, 70);
     state.over = false;
