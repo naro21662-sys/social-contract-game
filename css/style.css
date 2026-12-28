@@ -27,7 +27,7 @@ body {
   display: flex; flex-direction: column; gap: 14px;
 }
 .hidden { display: none !important; }
-h1, h2, h3 { margin: 0; line-height: 1.3; }
+h1, h2, h3 { margin: 0; line-height: 1.3; word-break: keep-all; }
 h1 { font-size: 2rem; }
 h1 small { font-size: 1.2rem; color: var(--muted); }
 h3 { font-size: 1.05rem; margin-top: 10px; }
@@ -148,6 +148,7 @@ h3 { font-size: 1.05rem; margin-top: 10px; }
 .quote-get, .quote-card {
   background: #fff7dc; border: 2px solid #e2c56b; border-radius: 14px; padding: 12px; word-break: keep-all;
 }
+.quote-card + .quote-card { margin-top: 10px; }
 .quote-card p { margin: 6px 0; }
 .quote-card .extra { color: var(--muted); font-size: .95rem; }
 .quote-get small, .quote-card small { color: var(--muted); }
@@ -155,14 +156,41 @@ h3 { font-size: 1.05rem; margin-top: 10px; }
 
 /* ===== 섬 결과 ===== */
 .score { font-size: 1.5rem; font-weight: 800; color: var(--accent); margin: 0; }
-.miss { border-left: 4px solid var(--accent); padding: 4px 12px; word-break: keep-all; }
-.miss p { margin: 4px 0; }
-.miss-q { font-weight: 600; }
-.why { color: var(--muted); }
+.compare { width: 100%; border-collapse: collapse; font-size: .92rem; word-break: keep-all; }
+.compare th, .compare td { border: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
+.compare tr.same td { background: #e3f1e3; }
+
+/* ===== 계약서·위기·예측 ===== */
+.clauses, .options { display: flex; flex-direction: column; gap: 14px; }
+.clause {
+  background: var(--card); border: 2px solid var(--line); border-radius: var(--radius);
+  padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.clause h3 { margin: 0; }
+.clause.changed { border-color: var(--accent); }
+.tag { font-size: .75rem; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 8px; }
+.option {
+  font: inherit; color: var(--ink); text-align: left; background: #fff; border: 2px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; min-height: 52px; cursor: pointer; word-break: keep-all;
+  display: flex; flex-direction: column; justify-content: center; touch-action: manipulation;
+}
+.option small { color: var(--muted); }
+.option[aria-pressed="true"] { border-color: var(--accent); background: #eef5f4; }
+.card.static { margin: 0 auto; min-height: 220px; cursor: default; }
+.paper {
+  background: #fff7dc; border: 2px solid #e2c56b; border-radius: 14px; padding: 12px 14px;
+  width: 100%; max-width: 400px; margin: 0 auto;
+}
+.log { text-align: left; }
+.log small { color: var(--muted); }
+.result-head { font-weight: 700; color: var(--accent); }
+.overlay .panel { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
 
 /* ===== 태블릿 ===== */
 @media (min-width: 700px) {
   #app { max-width: 640px; }
   .card { max-width: 480px; min-height: 340px; }
+  .card.static { min-height: 260px; }
+  .paper { max-width: 480px; }
   .card-text { font-size: 1.3rem; }
 }

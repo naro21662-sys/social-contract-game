@@ -23,9 +23,10 @@
 index.html
 css/style.css
 js/          게임 로직
-data/cards.js     섬별 카드 (상황, 선택지, 지표 변화, 사상가다운 선택 표시)
+data/cards.js     1막 자연상태 카드 (상황, 선택지, 지표 변화)
+data/contracts.js 2막 계약서 조항, 3막 위기와 결과
 data/quotes.js    원전 카드 문장
-data/quiz.js      확인 문제, 종합 퀴즈
+data/quiz.js      4막 예측 문제, 종합 퀴즈
 data/config.js    구글 폼 주소와 entry ID
 docs/             설계서, 내용 기준
 ```

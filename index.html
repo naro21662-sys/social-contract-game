@@ -36,7 +36,7 @@
     <section id="screen-card" class="screen hidden">
       <header class="top">
         <div id="stats" class="stats"></div>
-        <div class="progress"><span id="island-name"></span> · <span id="card-count"></span></div>
+        <div class="progress">1막 · 자연상태 · <span id="card-count"></span></div>
       </header>
 
       <div class="card-area">
@@ -53,45 +53,83 @@
         <button class="btn choice" id="btn-left"></button>
         <button class="btn choice" id="btn-right"></button>
       </div>
-
-      <!-- 선택 결과 -->
-      <div id="result" class="overlay hidden">
-        <div class="panel">
-          <p id="result-text" class="result-text"></p>
-          <div id="result-changes" class="changes"></div>
-          <div id="result-quote" class="quote-get hidden"></div>
-          <button class="btn primary" id="btn-next">다음 ▶</button>
-        </div>
-      </div>
     </section>
 
-    <!-- 게임 오버 -->
-    <section id="screen-over" class="screen hidden">
+    <!-- 2막 계약서 -->
+    <section id="screen-contract" class="screen hidden">
+      <div class="progress">2막 · 계약서</div>
+      <h2 id="contract-title"></h2>
+      <p class="sub" id="contract-sub"></p>
+      <div id="clauses" class="clauses"></div>
+      <button class="btn primary" id="btn-sign">✍️ 서명하기</button>
+    </section>
+
+    <!-- 3막 위기 -->
+    <section id="screen-crisis" class="screen hidden">
+      <header class="top">
+        <div id="crisis-stats" class="stats"></div>
+        <div class="progress" id="crisis-count"></div>
+      </header>
+      <div class="card static">
+        <div class="card-stage" id="crisis-title"></div>
+        <div class="card-emoji" id="crisis-emoji"></div>
+        <p class="card-text" id="crisis-text"></p>
+      </div>
+      <div class="paper" id="crisis-contract"></div>
+      <button class="btn primary" id="btn-face">📜 내 계약으로 맞서기</button>
+    </section>
+
+    <!-- 3막 결말: 계약이 무너졌거나 버텼을 때 -->
+    <section id="screen-verdict" class="screen hidden">
       <div class="panel center">
-        <div class="big-emoji" id="over-emoji"></div>
-        <h2 id="over-title"></h2>
-        <p id="over-text" class="speech"></p>
-        <p class="hint">지금까지 얻은 원전 카드는 그대로 남아요.</p>
-        <button class="btn primary" id="btn-retry">섬 처음부터 다시 하기</button>
+        <div class="big-emoji" id="verdict-emoji"></div>
+        <h2 id="verdict-title"></h2>
+        <div id="verdict-log" class="log"></div>
+        <p id="verdict-text" class="speech"></p>
+        <button class="btn primary" id="btn-verdict"></button>
+        <button class="btn link" id="btn-experiment">조항 하나만 바꿔 다시 시험해 보기</button>
       </div>
     </section>
 
-    <!-- 섬 결과 (2단계에서 완성) -->
+    <!-- 4막 예측 -->
+    <section id="screen-predict" class="screen hidden">
+      <div class="progress" id="predict-count"></div>
+      <div class="big-emoji" id="predict-emoji"></div>
+      <h2 id="predict-question"></h2>
+      <div id="predict-options" class="options"></div>
+    </section>
+
+    <!-- 섬 결과 -->
     <section id="screen-island-end" class="screen hidden">
       <div class="panel">
         <h2 id="end-title"></h2>
         <p class="score" id="end-score"></p>
-        <div id="end-misses"></div>
-        <h3>📜 이번 섬에서 얻은 원전 카드</h3>
+        <h3>📜 계약서 비교</h3>
+        <div id="end-compare"></div>
+        <h3>🃏 이번 섬에서 얻은 원전 카드</h3>
         <div id="end-quotes"></div>
         <button class="btn primary" id="btn-to-map">지도로 ▶</button>
       </div>
     </section>
 
+    <!-- 결과 창 (모든 화면에서 함께 사용) -->
+    <div id="result" class="overlay hidden">
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="result-text">
+        <div id="result-head" class="result-head hidden"></div>
+        <p id="result-text" class="result-text"></p>
+        <div id="result-changes" class="changes"></div>
+        <p id="result-comment" class="speech hidden"></p>
+        <div id="result-quote" class="quote-get hidden"></div>
+        <button class="btn primary" id="btn-next">다음 ▶</button>
+      </div>
+    </div>
+
   </main>
 
   <!-- 내용 데이터 (선생님이 고치는 파일) -->
   <script src="data/cards.js"></script>
+  <script src="data/contracts.js"></script>
+  <script src="data/quiz.js"></script>
   <script src="data/quotes.js"></script>
   <!-- 게임 로직 -->
   <script src="js/storage.js"></script>

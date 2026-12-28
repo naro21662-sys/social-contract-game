@@ -48,10 +48,19 @@
     player = { id: $('input-id').value.trim(), name: $('input-name').value.trim() };
     if (!state) state = window.Engine.newState();
 
-    if (state.over) return showGameOver();
-    if (state.islandId && state.index > 0 && !window.Engine.isIslandDone(state)) return enterCards();
-    showMap();
+    if (isPlaying()) route(); else showMap();
   });
+
+  // 섬을 진행하는 중인가 (첫 카드를 고른 뒤부터 섬 결과 전까지)
+  function isPlaying() {
+    return !!state.islandId && state.phase !== 'end' && !(state.phase === 'cards' && state.index === 0);
+  }
+
+  // 저장된 단계에 맞는 화면을 연다
+  function route() {
+    ({ cards: enterCards, contract: showContract, crisis: showCrisis, broken: showVerdict,
+       survived: showVerdict, predict: showPredict, end: showIslandEnd })[state.phase]();
+  }
 
   // ---------- 지도 ----------
   function showMap() {
@@ -62,8 +71,8 @@
       const cleared = state.cleared[id];
       let status = '🔒 앞 섬을 클리어하면 열려요';
       if (!ready && E.isUnlocked(state, id)) status = '🚧 준비 중';
+      else if (state.islandId === id && isPlaying()) status = '▶ 이어서 하기';
       else if (cleared) status = `✅ 클리어 · ${window.CARDS[id].thinker} 이해도 ${cleared.score}%`;
-      else if (open && state.islandId === id && state.index > 0) status = `▶ 이어서 하기 (${state.index}/${window.CARDS[id].cards.length})`;
       else if (open) status = '▶ 출발!';
       return `<button class="island ${open ? '' : 'locked'}" data-id="${id}" ${open ? '' : 'disabled'}>
         <span class="island-name">${E.ISLAND_LABELS[id]}</span>
@@ -77,24 +86,17 @@
     const btn = e.target.closest('.island');
     if (!btn || btn.disabled) return;
     const id = btn.dataset.id;
-    const E = window.Engine;
-    const resuming = state.islandId === id && state.index > 0 && !E.isIslandDone(state) && !state.over;
-    if (!resuming) {
-      E.startIsland(state, id);
-      save();
-      enterCards();
-      const data = window.CARDS[id];
-      openOverlay(`<span class="speaker">${data.emoji} ${data.thinker}</span>${data.intro}`, '', '', '시작 ▶', null);
-    } else {
-      enterCards();
-    }
+    if (state.islandId === id && isPlaying()) return route();
+    window.Engine.startIsland(state, id);
+    save();
+    enterCards();
+    openOverlay({ comment: window.CARDS[id].intro, btn: '시작 ▶' });
   });
 
-  // ---------- 카드 ----------
+  // ---------- 1막 카드 ----------
   function enterCards() {
     window.Stats.build(statsEl);
     window.Stats.update(statsEl, state.stats);
-    $('island-name').textContent = window.Engine.island(state).name;
     show('screen-card');
     renderCard();
   }
@@ -161,35 +163,33 @@
     save();
     window.Stats.update(statsEl, state.stats, res.changes);
 
-    let quoteHTML = '';
-    if (res.quote) {
-      const q = window.QUOTES[res.quote];
-      quoteHTML = `<b>📜 원전 카드 획득! · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`;
-    }
-
     setTimeout(() => {
-      openOverlay(res.result, window.Stats.changesHTML(res.changes), quoteHTML, '다음 ▶', () => {
-        if (res.over) return showGameOver();
-        if (window.Engine.isIslandDone(state)) {
-          window.Engine.finishIsland(state);
-          save();
-          return showIslandEnd();
-        }
-        renderCard();
-      });
+      openOverlay({ text: res.result, changes: res.changes, comment: res.comment, next: () => {
+        if (!res.done) return renderCard();
+        openOverlay({ comment: window.Engine.island(state).outro, quote: res.quote, btn: '계약서 쓰러 가기 ▶', next: showContract });
+      } });
     }, 250);
   }
 
   // ---------- 결과 창 ----------
-  function openOverlay(text, changesHTML, quoteHTML, btnText, next) {
-    $('result-text').innerHTML = text;
-    $('result-changes').innerHTML = changesHTML;
-    $('result-quote').innerHTML = quoteHTML;
-    $('result-quote').classList.toggle('hidden', !quoteHTML);
-    $('btn-next').textContent = btnText;
+  // head: 맨 위 한 줄, text: 상황, changes: 지표 변화, comment: 사상가의 말, quote: 원전 카드 id
+  function openOverlay({ head, text, changes, comment, quote, btn, next }) {
+    const fill = (id, html) => { $(id).innerHTML = html || ''; $(id).classList.toggle('hidden', !html); };
+    fill('result-head', head);
+    fill('result-text', text);
+    fill('result-changes', changes && window.Stats.changesHTML(changes));
+    fill('result-comment', comment && speakerHTML() + comment);
+    const q = quote && window.QUOTES[quote];
+    fill('result-quote', q && `<b>🃏 원전 카드 획득! · ${q.concept}</b><br>${q.text}<br><small>${q.source}</small>`);
+    $('btn-next').textContent = btn || '다음 ▶';
     $('result').classList.remove('hidden');
-    afterOverlay = next;
+    afterOverlay = next || null;
     $('btn-next').focus();
+  }
+
+  function speakerHTML() {
+    const data = window.Engine.island(state);
+    return `<span class="speaker">${data.emoji} ${data.thinker}</span>`;
   }
 
   $('btn-next').addEventListener('click', () => {
@@ -199,44 +199,160 @@
     if (next) next();
   });
 
-  // ---------- 게임 오버 ----------
-  function showGameOver() {
-    const data = window.Engine.island(state);
-    const info = window.Stats.INFO[state.over];
-    $('over-emoji').textContent = data.emoji;
-    $('over-title').textContent = `${info.emoji} ${info.name}이(가) 0이 되었어요`;
-    $('over-text').innerHTML = `<span class="speaker">${data.emoji} ${data.thinker}</span>${data.gameOver[state.over]}`;
-    show('screen-over');
+  // ---------- 2막 계약서 ----------
+  let draft = {};
+
+  function showContract() {
+    const again = !!state.previous;
+    draft = Object.assign({}, state.previous);
+    $('contract-title').textContent = again ? '조항 하나만 고쳐 봐요' : '우리 섬의 계약서';
+    $('contract-sub').textContent = again
+      ? '다른 조항을 누르면 앞서 바꾼 것은 원래대로 돌아가요.'
+      : '정답은 없어요. 이 계약으로 위기 3개를 버텨야 해요.';
+    renderClauses();
+    show('screen-contract');
   }
 
-  $('btn-retry').addEventListener('click', () => {
-    window.Engine.startIsland(state, state.islandId);
-    save();
-    enterCards();
+  function renderClauses() {
+    $('clauses').innerHTML = window.CLAUSES.map(c => {
+      const changed = state.previous && state.previous[c.id] !== draft[c.id];
+      return `<div class="clause ${changed ? 'changed' : ''}">
+        <h3>${c.no} ${c.title}${changed ? ' <span class="tag">바꿈</span>' : ''}</h3>
+        ${c.options.map(o => `<button type="button" class="option" data-clause="${c.id}" data-option="${o.id}" aria-pressed="${draft[c.id] === o.id}">
+          <b>${o.label}</b><small>${o.desc}</small></button>`).join('')}
+      </div>`;
+    }).join('');
+    $('btn-sign').disabled = !window.Engine.canSign(state, draft);
+  }
+
+  $('clauses').addEventListener('click', e => {
+    const btn = e.target.closest('.option');
+    if (!btn) return;
+    const { clause, option } = btn.dataset;
+    if (state.previous) draft = Object.assign({}, state.previous); // 한 번에 하나만 바꾸기
+    draft[clause] = option;
+    renderClauses();
+    const again = $('clauses').querySelector(`[data-clause="${clause}"][data-option="${option}"]`);
+    again.focus({ preventScroll: true });
   });
 
-  // ---------- 섬 결과 (기본형, 2단계에서 계약 정리·확인 문제 추가) ----------
+  $('btn-sign').addEventListener('click', () => {
+    const res = window.Engine.sign(state, draft);
+    save();
+    showCrisis();
+    openOverlay({ head: '✍️ 계약 성립!', text: res.result, changes: res.changes, btn: '첫 번째 위기 ▶' });
+  });
+
+  // ---------- 3막 위기 ----------
+  function showCrisis() {
+    const E = window.Engine;
+    const crisis = E.currentCrisis(state);
+    window.Stats.build($('crisis-stats'));
+    window.Stats.update($('crisis-stats'), state.stats);
+    $('crisis-count').textContent = `3막 · 위기 ${state.index + 1} / ${E.rules(state).crises.length}`;
+    $('crisis-title').textContent = crisis.title;
+    $('crisis-emoji').textContent = crisis.emoji;
+    $('crisis-text').textContent = E.fill(state, crisis.text);
+    $('crisis-contract').innerHTML = '<b>내 계약서</b>' + window.CLAUSES.map(c =>
+      `<div>${c.no} ${E.option(c.id, state.contract[c.id]).label}</div>`).join('');
+    $('btn-face').disabled = false;
+    show('screen-crisis');
+  }
+
+  $('btn-face').addEventListener('click', () => {
+    const E = window.Engine;
+    $('btn-face').disabled = true;
+    const res = E.face(state);
+    save();
+    window.Stats.update($('crisis-stats'), state.stats, res.changes);
+    const clause = E.clause(res.clause);
+    openOverlay({
+      head: `조항 ${clause.no} ‘${E.option(clause.id, state.contract[clause.id]).label}’ 때문에…`,
+      text: res.result + (res.neighbor ? `<br><br>${res.neighbor}` : ''),
+      changes: res.changes, comment: res.comment, next: route
+    });
+  });
+
+  function showVerdict() {
+    const E = window.Engine;
+    const rules = E.rules(state);
+    const broken = state.phase === 'broken';
+    $('verdict-emoji').textContent = broken ? '💥' : '🏰';
+    $('verdict-title').textContent = broken
+      ? `계약이 무너졌어요 (${window.Stats.INFO[state.over].emoji} ${window.Stats.INFO[state.over].name} 0)`
+      : `${state.tries}번째 계약으로 버텼어요!`;
+    $('verdict-log').innerHTML = rules.crises.map((c, i) => {
+      const entry = state.log[i];
+      const clause = E.clause(c.clause);
+      return `<div>${entry ? (entry.ok ? '✅' : '💥') : '▫️'} ${c.title} <small>${clause.no} ${E.option(clause.id, state.contract[clause.id]).label}</small></div>`;
+    }).join('');
+    $('verdict-text').innerHTML = speakerHTML() + (broken ? rules.broken[state.over] : rules.survived);
+    $('btn-verdict').textContent = broken ? '조항 하나 고쳐 다시 도전 ▶' : `${E.island(state).thinker}의 계약서 예측하기 ▶`;
+    $('btn-experiment').classList.toggle('hidden', broken);
+    show('screen-verdict');
+  }
+
+  function rewrite() {
+    window.Engine.reopen(state);
+    save();
+    showContract();
+  }
+
+  $('btn-verdict').addEventListener('click', () => {
+    if (state.phase === 'broken') return rewrite();
+    window.Engine.startPredict(state);
+    save();
+    showPredict();
+  });
+  $('btn-experiment').addEventListener('click', rewrite);
+
+  // ---------- 4막 예측 ----------
+  function showPredict() {
+    const E = window.Engine;
+    const q = E.currentQuestion(state);
+    $('predict-count').textContent = `4막 · 예측 ${state.answers.length + 1} / ${E.questions(state).length}`;
+    $('predict-emoji').textContent = E.island(state).emoji;
+    $('predict-question').textContent = q.question;
+    $('predict-options').innerHTML = E.questionView(state, q).options.map((label, i) =>
+      `<button type="button" class="option" data-i="${i}"><b>${label}</b></button>`).join('');
+    show('screen-predict');
+  }
+
+  $('predict-options').addEventListener('click', e => {
+    const btn = e.target.closest('.option');
+    if (!btn || btn.disabled) return;
+    $('predict-options').querySelectorAll('.option').forEach(b => { b.disabled = true; });
+    const res = window.Engine.answer(state, Number(btn.dataset.i));
+    save();
+    openOverlay({
+      head: res.ok ? '⭕ 예측 성공!' : `❌ 아쉬워요. 답은 <b>${res.right}</b>`,
+      text: res.explain, quote: res.quote, next: route
+    });
+  });
+
+  // ---------- 섬 결과 ----------
   function showIslandEnd() {
     const E = window.Engine;
     const data = E.island(state);
+    const answer = E.rules(state).answer;
+    const notes = E.rules(state).answerNotes || {};
     $('end-title').textContent = `${data.emoji} ${data.name} 클리어!`;
     $('end-score').textContent = `${data.thinker} 이해도 ${E.score(state)}%`;
 
-    const misses = E.misses(state);
-    $('end-misses').innerHTML = misses.length
-      ? `<h3>🤔 ${data.thinker}라면 다르게 골랐을 선택</h3>` + misses.map(c =>
-          `<div class="miss"><p class="miss-q">${c.emoji} ${c.text}</p>
-           <p>${data.thinker}의 선택: <b>${c[c.thinker].label}</b></p>
-           <p class="why">${c.why}</p></div>`).join('')
-      : `<p>모든 선택이 ${data.thinker}다웠어요! 🎉</p>`;
+    const same = window.CLAUSES.filter(c => state.contract[c.id] === answer[c.id]).length;
+    $('end-compare').innerHTML = `<table class="compare">
+      <tr><th>조항</th><th>나</th><th>${data.thinker}</th></tr>
+      ${window.CLAUSES.map(c => `<tr class="${state.contract[c.id] === answer[c.id] ? 'same' : ''}">
+        <th>${c.no} ${c.title}</th>
+        <td>${E.option(c.id, state.contract[c.id]).label}</td>
+        <td>${E.option(c.id, answer[c.id]).label}${notes[c.id] ? `<br><small>${notes[c.id]}</small>` : ''}</td></tr>`).join('')}
+    </table><p class="hint">조항 3개 중 ${same}개가 같아요. 다르다고 틀린 것은 아니에요. 나는 무엇을 더 중요하게 여겼나요?</p>`;
 
-    const mine = state.quotes.filter(id => window.QUOTES[id] && window.QUOTES[id].island === state.islandId);
-    $('end-quotes').innerHTML = mine.length
-      ? mine.map(id => {
-          const q = window.QUOTES[id];
-          return `<div class="quote-card"><b>${q.concept}</b><p>${q.text}</p>${q.extra ? `<p class="extra">${q.extra}</p>` : ''}<small>${q.source}</small></div>`;
-        }).join('')
-      : '<p>아직 없어요. 다시 도전해 보세요!</p>';
+    $('end-quotes').innerHTML = state.quotes
+      .map(id => window.QUOTES[id])
+      .filter(q => q && q.island === state.islandId)
+      .map(q => `<div class="quote-card"><b>${q.concept}</b><p>${q.text}</p>${q.extra ? `<p class="extra">${q.extra}</p>` : ''}<small>${q.source}</small></div>`)
+      .join('');
     show('screen-island-end');
   }
 
