@@ -9,7 +9,7 @@ const DEV = { ipad: 'iPad Pro 11 landscape', iphone: 'iPhone 13' }[process.argv[
 const SIDE = process.argv[3] || 'r', NIGHT = process.argv[4] || 'sleep';
 const READ = 8;                 // 1초에 읽는 글자 수 (고등학생 쉬운 글 묵독)
 const LIMIT = 45 * 60 * 1000;   // 45분이 넘으면 멈춤
-const tag = `${process.argv[2] || 'ipad'}-${SIDE}-${NIGHT}`;
+const tag = `${process.argv[2] || 'ipad'}-${SIDE}-${NIGHT}` + (process.env.SIM_TAG ? '-' + process.env.SIM_TAG : '');   // 여러 판을 동시에 돌릴 때 기록이 섞이지 않게
 const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ * 1000);
 
 (async () => {
