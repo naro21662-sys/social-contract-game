@@ -208,8 +208,10 @@ window.RPG = (function () {
       else if (uy > 0) g.rect(cx - L, cy - L, 2 * L, L + stop); else g.rect(cx - L, cy - stop, 2 * L, L + stop);
       g.clip(); g.drawImage(W, wf * F, sy, F, F, dx, dy, S, S); g.restore();
     };
-    weapon(M.wy + r * F);                                                                                            // 몸 뒤 무기
+    // 위(등 쪽)를 볼 때는 무기를 몸 앞에 그린다: 뒤층을 몸 뒤에 그리면 단검·몽둥이가 몸에 가려 아무것도 안 휘두르는 것처럼 보였다
+    if (dir !== 'up') weapon(M.wy + r * F);                                                                          // 몸 뒤 무기
     g.drawImage(lpc, bf * 64, M.body === 'thrust' ? 2112 + r * 64 : (4 + r) * 64, 64, 64, px - 8, py - 16, 32, 32);   // 몸
+    if (dir === 'up') weapon(M.wy + r * F);
     weapon(M.wy + (4 + r) * F);                                                                                      // 몸 앞 무기
     return true;
   }
@@ -990,6 +992,14 @@ window.RPG = (function () {
       add(py + 16, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, dx, dy, S, S));   // 몸 앞으로 오는 칼
       return;
     }
+    // 들고 걸을 때: 주인공과 같은 LPC 장검 그림의 '칼을 쥐고 선 칸'으로 (손으로 그린 칼은 발치로 비스듬히 늘어져 바닥에 끌리는 것처럼 보였다)
+    if (pose !== 'raise' && typeof pose !== 'number' && SWORD.complete && SWORD.naturalWidth) {
+      const [hm, hq] = holdPose('sword', dir), M = HERO_MOVES[hm], f = Math.min(M.n - 1, Math.floor(hq / (1 - M.hold) * M.n)), r = HERO_ROW[dir] ?? 2, sy = hm * 1024 + r * 128;
+      const S = 51, dx = Math.round(px + 8 - S / 2), dy = Math.round(py + 16 - S * 0.75);
+      add(py + 14, () => ctx.drawImage(SWORD, f * 128, sy, 128, 128, dx, dy, S, S));
+      add(py + 16, () => ctx.drawImage(SWORD, f * 128, sy + 512, 128, 128, dx, dy, S, S));
+      return;
+    }
     const [ux, uy] = DIRS[dir], a0 = Math.atan2(uy, ux), flip = dir === 'left' || dir === 'down' ? -1 : 1, deg = Math.PI / 180;
     // 옆으로 볼 때: 머리 위에서 앞 아래로 내리친다. 위·아래로 볼 때: 몸 앞쪽에서 좌우로 가로질러 벤다(얼굴·발을 지나지 않게)
     const vert = !!uy;
@@ -1029,6 +1039,9 @@ window.RPG = (function () {
     autoFace();
     const t0 = performance.now();
     fx.move = fx.swingEnd && t0 - fx.swingEnd < COMBO_GAP ? ((fx.move || 0) + 1) % movesOf(ME.weapon).length : 0;
+    // 위를 볼 때 쓸 동작만: 장검은 내려찍기(쓸어 베기는 등 뒤에서 보면 옆으로 휘두르는 것처럼 보였다), 단검은 베기(찌르기 위쪽 그림이 비어 있어 아무것도 안 보였다)
+    const UP_MOVE = { sword: 1, dagger: 0 };
+    if (me.dir === 'up' && UP_MOVE[ME.weapon] !== undefined) fx.move = UP_MOVE[ME.weapon];
     const ms = movesOf(ME.weapon), M = ms[fx.move % ms.length];
     fx.swing = t0; fx.swingLen = M.len;
     if (window.Sound) window.Sound.play('swish');
@@ -1860,9 +1873,19 @@ window.RPG = (function () {
         if (b) { fx.picked[b[0] + ',' + b[1]] = now; v.dir = dirTo([v.x, v.y], b); v.until = now + 1200; v.munch = now; }
       }
       // 맞았거나, 내가 빼앗은 뒤(계약 전)에는 나를 피해 달아난다
-      const flee = canMove() && ((v.scare || 0) > now || (fx.wary && !lawful() && Math.hypot(v.x - p[0], v.y - p[1]) < 2.4));
+      // 달아나기 (선생님: "가까이 가면 너무 빨리 뛰어서 말도 못 걸고 싸우지도 못한다"):
+      // 맞은 직후(scare)는 서둘러(2.6칸/초), 내가 빼앗은 뒤 경계할 때(wary)는 2칸 안에 오면 걸음으로(2칸/초) 피하고,
+      // 2.5초 넘게 쫓기면 지쳐서 3.5초 멈춰 선다(그동안 말 걸기·싸움 가능). 나는 4칸/초라 따라잡을 수 있다
+      const scared = (v.scare || 0) > now, tired = (v.stand || 0) > now;
+      const flee = canMove() && (scared || (fx.wary && !lawful() && !tired && Math.hypot(v.x - p[0], v.y - p[1]) < 2));
       const limp = v.hp !== undefined && v.hp < (folkSpec(v).hp || 1) ? 0.55 : 1;   // 다친 사람은 다리를 절어 느리다
-      if (flee) { v.spd = PACE.flee * limp; return roam(v, dt, PACE.flee * limp, p); }
+      if (flee) {
+        v.fleeT = (v.fleeT || 0) + dt;
+        if (!scared && v.fleeT > 2.5) { v.stand = now + 3500; v.fleeT = 0; v.walk = false; v.dir = dirTo([v.x, v.y], p); return; }
+        const sp = (scared ? PACE.hurry : PACE.go) * limp; v.spd = sp; return roam(v, dt, sp, p);
+      }
+      v.fleeT = Math.max(0, (v.fleeT || 0) - dt * 0.5);   // 잠깐 벗어났다고 바로 기운이 돌아오지는 않는다 (0으로 되돌리면 끝없이 달아날 수 있었다)
+      if (tired) { v.walk = false; v.dir = dirTo([v.x, v.y], p); return; }   // 지쳐 멈춰 서서 나를 본다
       if (v.until > now || near === v || me.autoTalk === v) { v.walk = false; return; }   // 말하는 중이거나 내가 다가오면 멈춤
       v.spd = PACE.stroll * limp; roam(v, dt, PACE.stroll * limp);
     });

@@ -1001,12 +1001,21 @@
       const st = data.stake, s2 = data.stake2, row = (ic, name, txt) => `<dt>${ic} ${name}</dt><dd>${txt}</dd>`;
       $('intro-label').innerHTML = `<span class="intro-goal">${F.goal || ''}</span>`;
       $('intro-stakes').innerHTML = row('♥', st.name, st.short || st.desc) + (s2 ? row('🕊', s2.name, s2.short || s2.desc) : '');
-      howBox.innerHTML = '<p class="intro-head">이렇게 해요</p><div class="how-grid">'
-        + F.how.map(([ic, b, t]) => `<div class="how-card"><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`).join('') + '</div>';
+      // 📖 한 장씩 넘겨 본다 (선생님: 한 번에 다 보여 주지 말고 뒷장을 넘기듯): 1 홉스 한마디 → 2 목표·지킬 것 → 3·4 이렇게 해요 두 칸씩
+      const card = ([ic, b, t]) => `<div class="how-card"><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`;
+      const half = Math.ceil(F.how.length / 2);
+      introPages = [
+        { show: ['intro-text'] },
+        { show: ['stakes'] },
+        { show: ['how'], how: F.how.slice(0, half).map(card).join('') },
+        { show: ['how'], how: F.how.slice(half).map(card).join('') }];
+      introBox = howBox;
+      introPage(0);
       $('intro').classList.remove('hidden');
       $('btn-intro').focus();
       return;
     }
+    introPages = null; introNav();
     howBox.innerHTML = howHTML;
     // 1) 지킬 것: 한 줄에 하나씩 (이름 + 뜻풀이)
     const st = data.stake, s2 = st && data.stake2;
@@ -1021,7 +1030,38 @@
     $('intro').classList.remove('hidden');
     $('btn-intro').focus();
   }
-  $('btn-intro').addEventListener('click', () => $('intro').classList.add('hidden'));
+  // 처음 안내를 장으로 나눠 볼 때 (홉스 섬): introPages 가 있으면 '다음 ▶'으로 넘기고, 마지막 장에서 '시작하기'
+  let introPages = null, introPg = 0, introBox = null;
+  function introPage(i) {
+    introPg = Math.max(0, Math.min(introPages.length - 1, i));
+    const P = introPages[introPg], stakesBox = $('intro-stakes').closest('.intro-rule');
+    $('intro-text').classList.toggle('hidden', !P.show.includes('intro-text'));
+    stakesBox.classList.toggle('hidden', !P.show.includes('stakes'));
+    introBox.classList.toggle('hidden', !P.show.includes('how'));
+    if (P.how) introBox.innerHTML = `<p class="intro-head">이렇게 해요 (${introPg - 1}/2)</p><div class="how-grid">${P.how}</div>`;
+    introNav();
+    $('btn-intro').focus();
+  }
+  function introNav() {
+    const on = !!introPages, last = !on || introPg >= introPages.length - 1;
+    $('btn-intro').textContent = last ? '시작하기' : '다음 ▶';
+    $('btn-intro-prev').classList.toggle('hidden', !on || introPg === 0);
+    $('intro-dots').classList.toggle('hidden', !on);
+    if (on) $('intro-dots').textContent = introPages.map((_, k) => (k === introPg ? '●' : '○')).join(' ');
+    if (!on) ['intro-text'].forEach(id => $(id).classList.remove('hidden'));
+    if (!on) $('intro-stakes').closest('.intro-rule').classList.remove('hidden');
+    if (!on && introBox) introBox.classList.remove('hidden');
+  }
+  $('btn-intro').addEventListener('click', () => {
+    if (introPages && introPg < introPages.length - 1) { introPage(introPg + 1); window.Sound.play('tap'); return; }
+    $('intro').classList.add('hidden');
+  });
+  $('btn-intro-prev').addEventListener('click', () => { if (introPages) introPage(introPg - 1); });
+  document.addEventListener('keydown', e => {   // 화살표로도 넘김
+    if ($('intro').classList.contains('hidden') || !introPages) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); $('btn-intro').click(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); introPage(introPg - 1); }
+  });
 
   // ---------- 게임 오버 ----------
   function showGameOver() {

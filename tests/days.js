@@ -76,7 +76,7 @@ const { open, startHobbes, shot, checker } = require('./lib');
   await p.reload(); await p.waitForTimeout(800);
   await p.click('#btn-start'); await p.waitForTimeout(800);
   if (await p.isVisible('.island[data-id=hobbes]')) { await p.click('.island[data-id=hobbes]'); await p.waitForTimeout(800); }
-  if (await p.isVisible('#btn-intro')) { await p.click('#btn-intro'); await p.waitForTimeout(800); }
+  if (await p.isVisible('#btn-intro')) { for (let k = 0; k < 6 && await p.isVisible('#btn-intro'); k++) await p.click('#btn-intro'); /* 처음 안내는 여러 장 */ await p.waitForTimeout(800); }
   const cap1 = await p.evaluate(() => AppDebug.caps());
   c.ok(cap1.day === 3 && cap1.gathers === cap0.gathers, `새로 고침해도 그날 채집 횟수는 그대로 (${cap1.gathers}번)`);
   // 🛡️ 3일째: ❗ 인물(이웃·언덕 무리)을 다 만나고 '쫓아내기'만 남으면 곧(5~8초) 오두막 도둑이 온다 (선생님: "곧 도둑이 오게")

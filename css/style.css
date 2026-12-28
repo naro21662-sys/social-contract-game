@@ -278,6 +278,14 @@ p { margin: 0; }
 .how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .how-card { background: #fff; border-radius: 12px; padding: 9px 10px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 6px; font-size: .84rem; line-height: 1.4; color: var(--ink-2); }
 .how-card .ic { font-size: 1.3rem; line-height: 1; }
+/* 처음 안내를 장으로 넘겨 볼 때: 아래 점(몇 장째) + 이전·다음 버튼 */
+.intro-nav { display: flex; gap: 8px; }
+.intro-nav .btn { flex: 1; }
+.intro-nav #btn-intro-prev { flex: 0 0 auto; }
+.intro-dots { margin: 0; text-align: center; letter-spacing: 4px; color: #4c6ef5; font-size: .8rem; }
+.intro-dots.hidden, #intro .hidden { display: none !important; }
+#intro.compact .how-card { padding: 12px; }
+#intro.compact .how-grid { grid-template-columns: 1fr; }
 .how-card b { color: var(--ink); font-size: .95rem; }
 .how-card > span:last-child { grid-column: 1 / -1; }
 

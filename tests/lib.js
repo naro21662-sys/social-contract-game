@@ -23,7 +23,7 @@ async function startHobbes(p) {
   await p.click('#btn-start'); await p.waitForTimeout(600);
   if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
   await p.waitForTimeout(300);
-  await p.click('.island[data-id=hobbes]'); await p.click('#btn-intro'); await p.waitForTimeout(800);
+  await p.click('.island[data-id=hobbes]'); for (let k = 0; k < 6 && await p.isVisible('#btn-intro'); k++) await p.click('#btn-intro'); /* 처음 안내는 여러 장 */ await p.waitForTimeout(800);
 }
 
 const shot = (p, name) => p.screenshot({ path: path.join(OUT, name + '.png') });

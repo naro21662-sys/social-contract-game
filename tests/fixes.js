@@ -14,7 +14,7 @@ async function start(p, weapon, tweak) {
   if (await p.isVisible('#btn-me-ok')) await p.click('#btn-me-ok');
   await wait(p, 300);
   if (tweak) await p.evaluate(tweak);
-  await p.click('.island[data-id=hobbes]'); await p.click('#btn-intro'); await wait(p, 900);
+  await p.click('.island[data-id=hobbes]'); for (let k = 0; k < 6 && await p.isVisible('#btn-intro'); k++) await p.click('#btn-intro'); /* 처음 안내는 여러 장 */ await wait(p, 900);
   await closeSay(p);
 }
 // 지도에서 글자 ch 인 칸을 바라보는 풀밭 자리로 순간 이동
@@ -140,6 +140,19 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
   const g0 = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma')); await wait(p, 3000);
   const g1 = await p.evaluate(() => RPG.debug().folk.find(f => f[0] === 'grandma'));
   c.ok(Math.hypot(g1[1] - g0[1], g1[2] - g0[2]) < 3 * 2.6 * 0.6 + 0.5, '빼앗긴 사람은 다쳐서 느리게 달아남');
+  // 빼앗은 뒤 마을이 경계할 때: 다가가면 걸음으로 피하다가(2칸/초) 지쳐 멈춰 섬 → 말 걸기·싸움 가능 (선생님: "너무 빨리 뛰어서 말도 못 건다")
+  {
+    const who = 'potter', at = async () => p.evaluate(id => RPG.debug().folk.find(f => f[0] === id), who);
+    const t0 = Date.now(); let stood = false, talk = false;
+    for (let i = 0; i < 30 && !stood; i++) {   // 1.4칸 거리로 계속 쫓아간다. 0.5초 동안 제자리면 멈춰 선 것
+      const f = await at(); await p.evaluate(([x, y]) => RPG.warp(x - 1.4, y, 'right'), [f[1], f[2]]); await wait(p, 500);
+      const g = await at();
+      if (Date.now() - t0 > 1500 && Math.hypot(g[1] - f[1], g[2] - f[2]) < 0.11) { stood = true; await p.evaluate(([x, y]) => RPG.warp(x - 1, y, 'right'), [g[1], g[2]]); await wait(p, 200); talk = await p.isVisible('#btn-talk'); }
+    }
+    const sec = (Date.now() - t0) / 1000;
+    c.ok(stood && sec < 10, `경계하는 주민은 쫓기다 지쳐 멈춰 섬 (${sec.toFixed(1)}초 쫓음)`);
+    c.ok(talk, '멈춰 선 주민에게 말 걸기 버튼이 보임');
+  }
   await hitG();
   c.ok((await D(p)).dead.includes('grandma'), '다시 치면 쓰러져 죽음');
   await shot(p, 'fixes-death');
