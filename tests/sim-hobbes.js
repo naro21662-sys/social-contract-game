@@ -7,6 +7,7 @@ const { open, checker, URL, OUT } = require('./lib');
 const path = require('path'), fs = require('fs');
 const DEV = { ipad: 'iPad Pro 11 landscape', iphone: 'iPhone 13' }[process.argv[2]] || 'iPad Pro 11 landscape';
 const SIDE = process.argv[3] || 'r', NIGHT = process.argv[4] || 'sleep';
+const PEACE = !!process.env.PEACE;   // PEACE=1: 싸우지 않는 학생 (연못은 밤에 몰래)
 const READ = 8;                 // 1초에 읽는 글자 수 (고등학생 쉬운 글 묵독)
 const LIMIT = 45 * 60 * 1000;   // 45분이 넘으면 멈춤
 const tag = `${process.argv[2] || 'ipad'}-${SIDE}-${NIGHT}` + (process.env.SIM_TAG ? '-' + process.env.SIM_TAG : '');   // 여러 판을 동시에 돌릴 때 기록이 섞이지 않게
@@ -135,10 +136,11 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
     }
     tried.clear(); return 'none';
   }
-  async function chase(getPos, ms = 15000) {   // 조이스틱으로 쫓아가 가까우면 휘두름
+  async function chase(getPos, ms = 15000, keep = false) {   // keep: 대화창이 떠도 읽고 이어서 싸운다
+      // 조이스틱으로 쫓아가 가까우면 휘두름
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
-      if (await sayText()) { await p.evaluate(() => RPG.stick(0, 0)); return 'say'; }
+      if (await sayText()) { await p.evaluate(() => RPG.stick(0, 0)); if (keep) { await handleSay(); continue; } return 'say'; }
       const d = await D(), w = await p.evaluate(getPos); if (!w) break;
       const dx = w[0] - d.x, dy = w[1] - d.y, dist = Math.hypot(dx, dy);
       if (dist < 1.1) { await p.evaluate(() => RPG.stick(0, 0)); await p.keyboard.press('x'); await wait(350); }
@@ -159,17 +161,20 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
     if (d.raid && d.rx != null) { await chase(() => { const e = RPG.debug(); return e.rx != null ? [e.rx, e.ry] : null; }, 8000); return; }
     if (d.home && d.hx != null) { await chase(() => { const e = RPG.debug(); return e.hx != null ? [e.hx, e.hy] : null; }, 10000); return; }
     if (d.day.night) {
+      if (PEACE && d.claim && !d.sleep && (await p.evaluate(() => AppDebug.survivalLeft())).includes('drink')) { const r = await useSpot('w', /마시/, 'pond'); if (r === 'done') note('🌙 밤에 몰래 물을 마심'); return; }
       if (NIGHT === 'sleep' && !d.sleep) { if (await goTo(2, 4.2, 0.5)) { await face('up'); await wait(200); if (/자기/.test(await actLabel())) { await p.keyboard.press('x'); note('🌙 오두막에서 잠'); await wait(7000); } } }
       else { await wait(800); }
       return;
     }
-    const left = await p.evaluate(() => AppDebug.survivalLeft());
+    let left = await p.evaluate(() => AppDebug.survivalLeft());
+    if (PEACE && d.claim && left.includes('drink')) left = left.filter(k => k !== 'drink');   // 싸우지 않는 학생: 낮에는 물을 미룬다
     if (left.includes('drink')) {
       const r = await useSpot('w', /마시/, 'pond');
       if (r === 'done' && /막아|차지|쓰러뜨려/.test(await sayText())) {   // 연못을 막아선 사람: 맞서 싸운다
         note('연못을 막아선 사람과 싸움');
         await handleSay();
-        await chase(() => { const e = RPG.debug(); return e.claim ? [e.claim[2], e.claim[3]] : null; }, 12000);
+        const f0 = Date.now(), h0 = await p.evaluate(() => JSON.parse(localStorage.getItem(Storage.KEY)).gauge); await chase(() => { const e = RPG.debug(), f = e.claim && e.folk.find(v => v[0] === e.claim[0]); return f ? [f[1], f[2]] : null; }, 60000, true);
+        note(`연못 싸움 ${Math.round((Date.now() - f0) / 1000)}초, 잃은 목숨 ${(await p.evaluate(() => JSON.parse(localStorage.getItem(Storage.KEY)).gauge) - h0) / 10}칸, 막는 사람 ${(await D()).claim ? '그대로' : '물러남'}`);
       }
       return;
     }
@@ -231,7 +236,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   Object.entries(perDay).forEach(([dd, o]) => console.log(`  ${dd}일째: ` + Object.entries(o).map(([k, v]) => `${NAME[k] || k} ${Math.round(v)}`).join(' · ')));
   const dialogs = sim.says.filter(s => !s.toast).length, toasts = sim.says.filter(s => s.toast).length;
   console.log(`\n  대화창(누르기) ${dialogs}개 · 저절로 닫히는 말풍선 ${toasts}개 · 쓰러짐 ${deaths}번 · 화면 오류 ${errs.length}개`);
-  fs.writeFileSync(path.join(OUT, `sim-${tag}.json`), JSON.stringify({ tag, total, sum, perDay, deaths, log, bans: sim.bans, says: sim.says.map(s => ({ ...s, at: Math.round(s.at / 1000) })) }, null, 1));
+  fs.writeFileSync(path.join(OUT, `sim-${tag}.json`), JSON.stringify({ tag, total, sum, perDay, deaths, log, ticks: ticks.map(t => [Math.round(t[0] / 100) / 10, t[1], t[2]]), bans: sim.bans, says: sim.says.map(s => ({ ...s, at: Math.round(s.at / 1000) })) }, null, 1));
   c.ok(sim.wrong.length === 0, `할 일이 남았는데 띠가 끝난 것처럼 말하지 않음 ${sim.wrong.join(' // ')}`);
   c.ok(await vis('#screen-island-end'), '섬 결과까지 감');
   c.end(errs, b);

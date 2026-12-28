@@ -25,6 +25,8 @@ node tests/freeze.js           # 하나만
 | `day4-food.js` | 먹을 것이 줄어든 4일째에 '먹을 것' 할 일이 몇 초 걸리는지만 짧게 잰다. `node tests/day4-food.js see` (약 1분, 여러 판 동시에 돌려도 됨) |
 | `after-contract.js` | 계약 뒤 6일째: 사냥은 되고 주민은 안 다치는지, 습격·도둑·배고픔이 없는지, 곡식을 한 번만 받는지 (`free-lib.js` 사용). 약 1분 |
 | `night-hint.js` | 밤에 '오두막 문 앞에서 자면 바로 아침'이 띠에 보이는지. `DEV='iPad Pro 11 landscape'`로 기기 바꿈. 약 30초 |
+| `interact.js` | 상호작용이 이야기와 어긋나는 곳(연못 막는 사람, 다시 하기, 쫓기며 자기, 새로 고침 등). 약 1분. 결과 `qa/play-review.md` |
+| `sim-fun.js` | 모의 플레이 기록에서 직접 움직인 비율·읽기만 이어진 시간·되풀이된 글을 잰다 |
 
 ## 필요한 것
 - Playwright(브라우저 자동 조작 도구)와 Chromium. Claude Code 클라우드 환경에는 이미 깔려 있다.
