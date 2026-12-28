@@ -35,5 +35,10 @@ const { jump, pouch, LAW } = require('./free-lib');
   await p.reload(); await p.waitForTimeout(600); await p.click('#btn-start'); await p.waitForTimeout(3500);
   const n = await pouch(p), t = (await said()).match(/곡식 (\d)개/);
   c.ok(n === 5 && t && +t[1] === 1, `주머니 4 → ${n}: 글에는 "곡식 ${t && t[1]}개" (실제로 담은 것은 1개)`);
+  // 가득 찼을 때 (5개)
+  await jump(p, 8, 6, LAW); await p.evaluate(() => { const s = JSON.parse(localStorage.getItem(Storage.KEY)); s.natlog.pouch = 5; s.natlog.harvested = false; localStorage.setItem(Storage.KEY, JSON.stringify(s)); });
+  await p.reload(); await p.waitForTimeout(600); await p.click('#btn-start'); await p.waitForTimeout(3500);
+  const full = (await said()).split(' // ').find(x => /밭/.test(x)) || '';
+  c.ok(await pouch(p) === 5 && /가득/.test(full) && !/곡식 \d개/.test(full), `주머니 5개일 때: ${full.slice(0, 70)}`);
   c.end(errs, b);
 })();

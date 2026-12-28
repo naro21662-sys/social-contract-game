@@ -16,7 +16,7 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   const { b, p, errs } = await open(DEV); const c = checker('홉스 섬 모의 플레이 ' + tag);
   // 0.5초마다 지금 상태를 한 칸씩 기록 (브라우저 안에서, 시험 코드가 바쁠 때도 빠짐없이)
   await p.addInitScript(() => {
-    window.__sim = { says: [], ticks: [] };
+    window.__sim = { says: [], ticks: [], bans: [], wrong: [] };
     const vis = id => { const e = document.getElementById(id); return !!(e && !e.classList.contains('hidden') && e.offsetParent !== null); };
     setInterval(() => {
       if (!window.RPG || !window.RPG.debug) return;
@@ -36,6 +36,9 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
       else if (d.path > 0 || d.mode === 'approach') st = 'walk';
       else if (left.length || d.tgt) st = 'task';
       else st = 'idle';   // 낮인데 할 일도 ❗ 인물도 없음 = 그냥 기다림
+      // 화면 위 띠: 할 일(⬜)이 남았는데 '다 만났어요·밤이 지나면'이라고 하면 틀린 글 (QA N9)
+      const bn = vis('seek') ? document.getElementById('seek').innerText.replace(/\s+/g, ' ') : '';
+      if (bn && bn !== window.__sim.bans[window.__sim.bans.length - 1]) { window.__sim.bans.push(bn); if (/⬜/.test(bn) && /다 만났어요|밤이 지나면/.test(bn)) window.__sim.wrong.push((d.day ? d.day.n : 0) + '일째: ' + bn.slice(0, 160)); }
       window.__sim.ticks.push([Math.round(performance.now()), st, d.day ? d.day.n : 0]);
     }, 500);
     const hook = () => {
@@ -228,7 +231,8 @@ const readMs = t => 700 + Math.round((t || '').replace(/\s+/g, '').length / READ
   Object.entries(perDay).forEach(([dd, o]) => console.log(`  ${dd}일째: ` + Object.entries(o).map(([k, v]) => `${NAME[k] || k} ${Math.round(v)}`).join(' · ')));
   const dialogs = sim.says.filter(s => !s.toast).length, toasts = sim.says.filter(s => s.toast).length;
   console.log(`\n  대화창(누르기) ${dialogs}개 · 저절로 닫히는 말풍선 ${toasts}개 · 쓰러짐 ${deaths}번 · 화면 오류 ${errs.length}개`);
-  fs.writeFileSync(path.join(OUT, `sim-${tag}.json`), JSON.stringify({ tag, total, sum, perDay, deaths, log, says: sim.says.map(s => ({ ...s, at: Math.round(s.at / 1000) })) }, null, 1));
+  fs.writeFileSync(path.join(OUT, `sim-${tag}.json`), JSON.stringify({ tag, total, sum, perDay, deaths, log, bans: sim.bans, says: sim.says.map(s => ({ ...s, at: Math.round(s.at / 1000) })) }, null, 1));
+  c.ok(sim.wrong.length === 0, `할 일이 남았는데 띠가 끝난 것처럼 말하지 않음 ${sim.wrong.join(' // ')}`);
   c.ok(await vis('#screen-island-end'), '섬 결과까지 감');
   c.end(errs, b);
 })();
