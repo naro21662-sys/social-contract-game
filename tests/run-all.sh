@@ -6,8 +6,8 @@ if ! curl -s -o /dev/null http://localhost:8766/; then
   SERVER=$!; sleep 1
 fi
 FAIL=0
-for t in start free law freeze sleep kill toast faint days pond react day5 day-done fixes full-run; do
-  [ "$1" = quick ] && [ "$t" = full-run ] && continue
+for t in start free law freeze sleep kill toast faint days pond react day5 day-done fixes full-run full-run-wrong; do
+  [ "$1" = quick ] && [[ "$t" = full-run* ]] && continue
   echo "── $t"; node tests/$t.js || FAIL=1
 done
 [ -n "$SERVER" ] && kill $SERVER

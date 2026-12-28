@@ -938,6 +938,7 @@
     // 마지막 카드였으면 바로 클리어를 기록한다 (동작·결과를 보는 중에 지도로 나가거나 새로고침해도 남도록)
     if (E.isIslandDone(state)) E.finishIsland(state);
     if (res.tax) { const L = natlog(); res.tax = Math.min(L.pouch, res.tax); L.pouch -= res.tax; }   // 🧺 세금: 식량 주머니에서 낸다
+    if (res.over) res.then = null;   // 여기서 실패했으면 이어지는 일(주권자가 서는 것)은 일어나지 않는다
     if (res.then) thenSet = res.then.set;
     save();
     window.Dex.updateCount(state);

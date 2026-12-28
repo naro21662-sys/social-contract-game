@@ -28,6 +28,7 @@ node tests/freeze.js           # 하나만
 | `day-done.js` | 그날 할 일(물·열매·❗)을 다 하면 곧 해가 지는지 |
 | `fixes.js` | 검사 보고서 고침: 물 마신 뒤 식량 말풍선은 "🧺 식량 주머니"로 3초 뒤에, 말풍선 중 미니맵 보임, 무기 이름 글, 자는 동안 배고픔 멈춤·버튼 숨김, 창끝이 상대 몸에서 멈춤, 무기 4가지 그림 끝에서 맞음, 굶주려 쓰러짐, 계약 전 잡초밭 (화면 `fixes-drink`·`spear`·`starve`·`weeds.png`) |
 | `full-run.js` | 카드 12장을 처음부터 끝까지 걸어 다니며 진행 (`node tests/full-run.js rrrrrrrrrrrr`처럼 고르는 쪽 지정 가능) |
+| `full-run-wrong.js` | 틀린 쪽을 많이 골라 목숨이 0이 되는 길도 "다시 하기"로 끝까지 가는지 (실패했는데 주권자가 섰다고 하지 않는지도) |
 
 ## 필요한 것
 - Playwright(브라우저 자동 조작 도구)와 Chromium. Claude Code 클라우드 환경에는 이미 깔려 있다.

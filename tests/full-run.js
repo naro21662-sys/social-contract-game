@@ -16,7 +16,9 @@ const nextPg = async p => {
   // 대화창은 자동으로 닫는다 (사람이 X 누르는 것 대신)
   await p.addInitScript(() => setInterval(() => { const s = document.getElementById('say'); if (s && !s.classList.contains('hidden') && !s.classList.contains('toast')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true })); }, 1200));
   await startHobbes(p);
-  const t0 = Date.now(); let done = 0, last = '', topRight = 0;
+  // H2=h2-betray 또는 h2-share: 2번째 카드 왼쪽의 결과(확률)를 정해 놓는다
+  if (process.env.H2) await p.evaluate(a => { const l = CARDS.hobbes.cards[1].left; l.outcomes = l.outcomes.filter(o => o.act === a).map(o => Object.assign(o, { chance: 1 })); }, process.env.H2);
+  const t0 = Date.now(); let done = 0, last = '', topRight = 0, retries = 0, badThen = false;
   for (let i = 0; i < 12; i++) {
     const id = 'h' + (i + 1);
     await p.waitForSelector('#dpad:not(.hidden), #card .choices:not(.hidden)'); await p.waitForTimeout(400);
@@ -50,13 +52,20 @@ const nextPg = async p => {
     await toEnd(p); await p.waitForTimeout(300);
     last = await p.textContent('#btn-next'); done = i + 1;
     console.log('  ', id, '완료');
+    if (last.includes('실패')) {   // 목숨이 0: 실패 창에서 '이 장면부터 다시 하기'를 눌러 같은 카드를 다시 한다 (학생처럼)
+      if (/그 뒤/.test(await p.textContent('#card-speaker'))) badThen = true;
+      await nextPg(p); await p.waitForSelector('#screen-over:not(.hidden)', { timeout: 10000 });
+      if (++retries > 4) break;
+      console.log('  ', id, '목숨이 0 → 다시 하기'); await p.waitForTimeout(500); await p.click('#btn-retry'); await p.waitForTimeout(1500); i--; continue;
+    }
     await nextPg(p);
     if (!last.includes('닫기')) break;
   }
   await p.waitForTimeout(500); await shot(p, 'full-end');
   console.log('  걸린 시간(초):', Math.round((Date.now() - t0) / 1000));
-  c.ok(topRight > 0 && topRight < done, `선택지 순서가 섞임 (사상가다운 선택이 위에 ${topRight}번, 아래에 ${done - topRight}번)`);
+  c.ok(topRight > 0 && topRight < done + retries, `선택지 순서가 섞임 (사상가다운 선택이 위에 ${topRight}번, 아래에 ${done + retries - topRight}번)`);
   c.ok(done === 12, `카드 ${done}/12장 진행`);
   c.ok(/결과/.test(last), '마지막에 "섬 결과 보기"가 나옴');
+  if (process.env.WRONG) c.ok(retries > 0 && !badThen, `목숨이 0이 되어도 다시 하기로 끝까지 감 (${retries}번), 실패했는데 주권자가 섰다고 하지 않음`);
   c.end(errs, b);
 })();
