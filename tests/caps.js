@@ -2,7 +2,7 @@
 // 시험에서만 채집 한도를 2로 낮춰 금방 한도에 닿게 한다 (게임 파일은 그대로)
 const { open, sayText, checker, URL } = require('./lib');
 const path = require('path');
-const LOW = () => { FIGHT.hobbes.gather.max = 2; FIGHT.hobbes.wary.first = 999; FIGHT.hobbes.brawl.first = 999; FIGHT.hobbes.home.first = 999; };
+const LOW = () => { FIGHT.hobbes.gather.max = 2; FIGHT.hobbes.mission.dusk = 0; /* 할 일을 마쳐도 곧바로 밤이 되지 않게 (시험 도중 밤이 되면 결과가 흔들림) */ FIGHT.hobbes.wary.first = 999; FIGHT.hobbes.brawl.first = 999; FIGHT.hobbes.home.first = 999; };
 (async () => {
   const { b, p, errs } = await open(); const c = checker('사냥·채집 한도 하루마다');
   const close = async () => { for (let i = 0; i < 4; i++) { if (!(await sayText(p))) return; await p.waitForTimeout(550); await p.keyboard.press('x'); await p.waitForTimeout(250); } };
@@ -27,7 +27,9 @@ const LOW = () => { FIGHT.hobbes.gather.max = 2; FIGHT.hobbes.wary.first = 999; 
       await p.evaluate(s => RPG.warp(...s), s0); await p.waitForTimeout(250);
       if (!/열매/.test(await p.textContent('#act-label'))) continue;
       await p.keyboard.press('x'); await p.waitForTimeout(1000);
-      const s = await sayText(p); await close(); return s;
+      // 다른 알림(소문·배고픔)이 끼어들 수 있으므로 열매 이야기가 나올 때까지 잠깐 기다린다
+      let s = ''; for (let i = 0; i < 12 && !/열매/.test(s); i++) { s = await sayText(p); if (!/열매/.test(s)) await p.waitForTimeout(200); }
+      await close(); return s;
     }
     return '(딸 덤불 없음)';
   };
