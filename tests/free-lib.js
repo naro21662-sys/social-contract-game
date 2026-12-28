@@ -3,7 +3,7 @@
 const jump = async (p, index, day, flags = [], pouch = 0) => {
   await p.evaluate(([index, day, flags, pouch]) => {
     const s = JSON.parse(localStorage.getItem(Storage.KEY));
-    Object.assign(s, { index, flags, gauge: 40, over: false, overBy: null });
+    Object.assign(s, { index, flags, gauge: 40, over: false, overBy: null, snap: null, morn: null });
     s.natlog = { pouch, mission: { day, got: {}, done: false, cleared: 0 } };
     window.onbeforeunload = null; localStorage.setItem(Storage.KEY, JSON.stringify(s));
   }, [index, day, flags, pouch]);

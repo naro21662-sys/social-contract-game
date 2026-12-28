@@ -261,7 +261,8 @@
 
   // ---------- 카드 ----------
   function enterCards() {
-    if (state.index === 0) { state.natlog = null; stampQ = []; }
+    if (state.index === 0) { state.natlog = null; stampQ = []; E.saveMorning(state); }
+    else if (missionData() && (!state.morn || ((state.morn.natlog || {}).mission || { day: 1 }).day !== natlog().mission.day)) E.saveMorning(state);   // 예전 저장에는 아침 기록이 없거나 날짜가 다르다
     $('island-name').textContent = E.island(state).name;
     $('gauge-help').classList.add('hidden');
     window.Dex.updateCount(state);
@@ -609,7 +610,7 @@
     if (sfx !== null) window.Sound.play(r.hearts < 0 ? 'hurt' : e.kind === 'guarded' || e.kind === 'locked' ? 'free' : sfx || (r.hearts > 0 ? 'heal' : e.kind === 'repel' || e.kind === 'homeRepel' ? 'good' : 'same'));
     // 💀 목숨 ♥이 0이 되면 그 자리에서 쓰러진다 (굶주림·목마름·반격·습격·도둑 모두). 무엇 때문인지 말풍선은 남겨 둔 채로
     if (data.stake && state.gauge >= 100 && !state.over) {
-      state.over = true; state.overBy = 'gauge'; save();
+      state.over = true; state.overBy = 'map'; save();   // 지도에서 쓰러짐: 다시 하기는 오늘 아침부터
       showGameOver();
     }
     return { ok, d: -r.hearts * 10 };
@@ -707,6 +708,7 @@
     natlog().caps = null;   // 🍖 사냥·채집 한도를 다시 채운다 (하루마다)
     // 연못을 차지할 사람이 없어 연못 사건이 안 생겼으면 그 줄은 해낸 것으로
     if (missionToday().some(t => t.kind === 'claim') && !window.RPG.claimOn()) m.got.claim = 1;
+    E.saveMorning(state);
     save(); renderGauge();
     if (window.RPG.waiting()) renderCard(true);   // 오늘 만날 ❗ 인물이 생겼는지 다시 본다
   }
@@ -1145,9 +1147,11 @@
     const byOrder = state.overBy === 'order' && data.stake2;
     $('over-title').textContent = byOrder ? data.stake2.overTitle : data.stake ? (data.stake.overTitle || `${data.stake.name}(♥)을 모두 잃었어요`) : `${data.gauge.name} 게이지가 100이 되었어요`;
     $('over-text').innerHTML = `<span class="speaker"><img class="face" alt="" src="${window.RPG.faceURL(data.thinker)}">${data.emoji} ${data.thinker}</span>${byOrder ? data.stake2.gameOver : data.gameOver}`;
-    $('btn-retry').classList.toggle('hidden', !state.snap);
+    const from = E.retryFrom(state);
+    $('btn-retry').classList.toggle('hidden', !from);
+    $('btn-retry').textContent = from === 'day' ? '오늘 아침부터 다시 하기' : '이 장면부터 다시 하기';
     setTimeout(() => window.Sound.play('over'), 120);
-    $('retry-hint').textContent = state.snap && data.stake ? '이 장면부터 다시 하면 부족한 칸을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
+    $('retry-hint').textContent = from && data.stake ? '다시 하면 부족한 목숨을 3칸까지 채워 줘요. 원전 카드는 그대로 남아요.' : '지금까지 얻은 원전 카드는 그대로 남아요.';
     $('screen-over').classList.toggle('as-pop', pop);
     if (pop) { $('screen-over').classList.remove('hidden'); $('btn-retry').focus(); }
     else show('screen-over');

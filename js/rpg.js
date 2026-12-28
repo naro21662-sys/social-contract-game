@@ -1134,12 +1134,20 @@ window.RPG = (function () {
     v.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
     v.side = dx > 0 ? 'right' : 'left';
     v.walk = false; v.to = null;
-    if (d > 5) { v.fight = null; v.scare = now + 1500; return; }
+    if (d > (v.claim ? 11 : 5)) { v.fight = null;   // 연못을 막는 사람은 건너편까지 쫓아온다
+      v.scare = now + 1500; return; }
     if (f.phase === 'warn') { if (now - f.t > 700) { f.phase = 'come'; f.t = now; } return; }   // 먼저 덤비기 전에 멈칫 (!)
     if (f.phase === 'come') {
       if (d > 1.05) {
         const s = PACE.hurry * dt, nx = v.x + dx / d * s, ny = v.y + dy / d * s; v.spd = PACE.hurry;
-        if (!blocked(Math.round(nx), Math.round(ny), v)) { v.x = nx; v.y = ny; v.walk = true; }
+        // 주민은 물·나무를 피해 길을 찾아온다 (0.5초마다 다시 찾음). 곧장 가다 연못가에 걸려 못 오던 문제
+        if (!v.kind && d > 1.6 && now - (f.pathT || 0) > 500) { f.path = findPath(...tileOf(me.x, me.y), [Math.round(v.x), Math.round(v.y)]); f.pathT = now; }
+        if (!v.kind && d > 1.6 && f.path && f.path.length) {
+          const gx = f.path[0][0] / T - v.x, gy = f.path[0][1] / T - v.y, gd = Math.hypot(gx, gy);
+          if (gd <= s) { v.x += gx; v.y += gy; f.path.shift(); } else { v.x += gx / gd * s; v.y += gy / gd * s; v.dir = Math.abs(gx) >= Math.abs(gy) ? (gx > 0 ? 'right' : 'left') : (gy > 0 ? 'down' : 'up'); }
+          v.walk = true;
+        }
+        else if (!blocked(Math.round(nx), Math.round(ny), v)) { v.x = nx; v.y = ny; v.walk = true; }
         else if (!blocked(Math.round(nx), Math.round(v.y), v)) { v.x = nx; v.walk = true; }
         else if (!blocked(Math.round(v.x), Math.round(ny), v)) { v.y = ny; v.walk = true; }
       } else { f.phase = 'raise'; f.t = now; }
@@ -1731,10 +1739,7 @@ window.RPG = (function () {
     fx.claim = { v, post: spots[0], day: n };
     if (!v.home) v.home = { at: v.at, roam: v.roam };   // 새로 고침해 이어 하면 아직 없다 (계약 때 돌아갈 자리를 몰라 화면이 멈추던 문제)
     v.claim = true; v.at = spots[0]; v.roam = 0;
-    // 내 눈에 안 보이면 벌써 연못에 가 있다 (내가 먼저 도착해 아무도 없던 문제). 보이는 곳이면 걸어서 간다
-    const near = (x, y) => Math.abs(x - me.x / T) < CW / T / 2 + 2 && Math.abs(y - me.y / T) < VH / T / 2 + 2;
-    const path = near(v.x, v.y) || near(...spots[0]) ? findPath(spots[0][0], spots[0][1], [Math.round(v.x), Math.round(v.y)]).map(([px, py]) => [px / T, py / T]) : [];
-    if (path.length) v.goPath = path; else { v.goPath = null; [v.x, v.y] = spots[0]; }
+    v.goPath = null; [v.x, v.y] = spots[0];   // 아침에는 벌써 연못에 서 있다 (걸어오는 동안 연못이 비거나 그냥 마실 수 있던 문제)
   }
   function endClaim(say) {
     const c = fx.claim;
@@ -1745,12 +1750,12 @@ window.RPG = (function () {
     fx.claim = null;
     if (say && onSay && claimData()[say]) onSay(say === 'won' ? '나' : talkOf(v).name, claimData()[say]);
   }
-  const claimAwake = () => fx.claim && !dayPhase().night && !fx.claim.v.goPath;
+  const claimAwake = () => fx.claim && !dayPhase().night;
   // 차지한 사람이 깨어 있으면 덤빈다 (물을 마시려 할 때, 너무 가까이 갈 때)
   function claimCharge() {
     const c = fx.claim, v = c.v, now = performance.now();
     if (v.fight || now < fx.claimCool) return;
-    fx.claimCool = now + 9000;
+    fx.claimCool = now + 9000; v.goPath = null;
     if (v.hp === undefined) v.hp = folkSpec(v).hp || 1;
     v.fight = { phase: 'warn', t: now, guard: 0, first: true };
     if (onSay) onSay(talkOf(v).name, claimData().line);
@@ -1759,7 +1764,10 @@ window.RPG = (function () {
     if (!claimAwake() || lawful()) return false;
     const v = fx.claim.v;
     if (Math.hypot(v.x - me.x / T, v.y - me.y / T) > 8) return false;
+    const now = performance.now(), before = v.fight;
     claimCharge();
+    // 이미 덤비는 중이거나 방금 소리쳤으면: 왜 못 마시는지 짧게 알려 준다 (눌러도 아무 반응이 없던 문제)
+    if ((before || !v.fight) && now > (fx.glareT || 0)) { fx.glareT = now + 2500; if (onSay && claimData().glare) onSay('나', claimData().glare, true); }
     return true;
   }
   function tickClaim() {

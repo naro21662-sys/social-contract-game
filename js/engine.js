@@ -5,7 +5,7 @@ window.Engine = {
 
   newState() {
     return {
-      islandId: null, index: 0, gauge: 0, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null,
+      islandId: null, index: 0, gauge: 0, flags: [], choices: [], quotes: [], cleared: {}, over: false, overBy: null, snap: null, morn: null,
       quiz: { draft: null, result: null },   // 종합 퀴즈 (풀던 중인 답, 채점 결과)
       essays: ['', ''],                      // 성찰 서술형
       submitted: false                       // 구글 폼 제출 여부
@@ -38,7 +38,15 @@ window.Engine = {
     state.over = false;
     state.overBy = null;
     state.snap = null;
+    state.morn = null;
   },
+
+  // 🌅 그날 아침 상태를 기억해 둔다: 카드가 아니라 지도에서(싸움·굶주림) 쓰러지면 여기로 되돌린다
+  saveMorning(state) {
+    state.morn = JSON.parse(JSON.stringify({ index: state.index, gauge: state.gauge, flags: state.flags, choices: state.choices, natlog: state.natlog || null }));
+  },
+  // 쓰러졌을 때 되돌아갈 곳: 'day' 오늘 아침 / 'card' 실패한 카드 직전 / null 없음
+  retryFrom(state) { return state.overBy === 'map' && state.morn ? 'day' : state.snap ? 'card' : null; },
 
   currentCard(state) {
     return this.island(state).cards[state.index] || null;
@@ -111,8 +119,9 @@ window.Engine = {
 
   // 실패한 카드 직전으로 되돌린다 (원전 카드는 그대로)
   retryCard(state) {
-    if (!state.snap) return this.startIsland(state, state.islandId);
-    Object.assign(state, state.snap);
+    const from = this.retryFrom(state);
+    if (!from) return this.startIsland(state, state.islandId);
+    Object.assign(state, JSON.parse(JSON.stringify(from === 'day' ? state.morn : state.snap)));
     state.snap = null;
     // 다시 해도 또 실패만 하지 않게, 하트를 최소 3칸까지 채워 준다 (하트 1칸 = 게이지 10)
     state.gauge = Math.min(state.gauge, 70);
