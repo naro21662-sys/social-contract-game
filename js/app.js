@@ -354,7 +354,7 @@
     updateScene(gated ? null : card, !keep && (state.index === 0 || forceInstant)); forceInstant = false;
     if (rpg) {
       if (MS) window.RPG.setDay(natlog().mission.day);   // 다시 들어왔을 때 시계를 미션 날짜에 맞춘다
-      if (gated) { window.RPG.wait(); showSeek(null); return; }
+      if (gated) { window.RPG.wait(); showSeek(null); repelOnly(); return; }
       // RPG 지도: 먼저 ❗ 표시가 뜬 사람을 찾아가고, 도착하면 대화가 시작된다
       window.RPG.explore(card.id, () => { if (token === pickToken) showDialog(card); });
       showSeek(card);
@@ -631,11 +631,20 @@
       }, 2400);
     }
     save(); renderGauge(); seekText();
+    repelOnly();
     // 생존 할 일을 막 다 했으면: 기다리던 ❗ 인물이 나타난다
     if (GATE.includes(task.kind) && !survivalLeft().length && window.RPG.waiting()) setTimeout(() => { if (window.RPG.waiting()) renderCard(true); }, 2600);
   }
   // 시험용 (브라우저 콘솔·tests/): 오늘 생존 할 일을 모두 해낸 것으로
   window.AppDebug = { finishSurvival() { survivalLeft().forEach(t => { for (let i = (natlog().mission.got[taskKey(t)] || 0); i < (t.n || 1); i++) missionStep(taskKey(t)); }); }, survivalLeft: () => survivalLeft().map(t => t.kind), caps: () => Object.assign({}, caps()), step: k => missionStep(k) };
+  // 🛡️ 그날 ❗ 인물을 다 만났는데 남은 할 일이 '쫓아내기'뿐이면, 곧(5~8초) 오두막 도둑이 온다 (빈 시간을 기다리지 않게. 밤 습격자를 쫓아내도 셈)
+  function repelOnly() {
+    if (!missionData() || lawfulNow()) return;
+    const m = natlog().mission;
+    if (m.done) return;
+    const left = missionToday().filter(t => !taskDone(t, m.got));
+    if (left.length && left.every(t => t.kind === 'repel')) window.RPG.hurryHome(5 + Math.random() * 3);
+  }
   function missionNewDay(n) {
     const M = missionData();
     if (!M) return;

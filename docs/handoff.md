@@ -97,6 +97,7 @@
 - 사냥·채집 한도는 하루 단위(`app.js` `caps()` → `natlog().caps = { day, hunts, gathers }`, 새 날에 다시 채움). 시험용 `AppDebug.caps()`.
 - 먹을 것 줄이기 `scarce()`(`rpg.js`): 며칠째에 따라 `ripe`(덤불 마름·재생 배수), `animals()`(숨는 짐승), 낚시 빈손을 정한다. 마른 덤불 그림도 같은 함수(`withered`).
 - 목숨을 노리는 습격자: `tickRaid`의 `fx.raider.deadly`·`hp`, 맞으면 `repel`에서 체력이 줄고 0이면 무덤 + `onFight({kind:'killRaider'})`. 10칸 넘게 달아나면 `deadly.back`초 뒤 다시 온다.
+- 그날 남은 할 일이 '쫓아내기'뿐이면 `repelOnly()`(`app.js`, missionStep·renderCard 끝)가 `RPG.hurryHome(5~8초)`로 도둑을 앞당긴다.
 - 오두막 도둑 `tickHome`: 나와 1.6칸 안에서 마주치면 `raise`(0.65초, 먼저 베면 쫓아냄) → `stab`(`homeClash`) → 달아남.
 - 다친 주민: `v.hp < 최대`이면 체력 칸·핏자국·핏방울(`fx.blood`)·절뚝임(0.55배). 죽인 사람은 `fx.graves`에 몸 그림(`look`)을 같이 넣어 4초 쓰러져 있다가 무덤.
 - 창 찌르기는 `drawAttack`에서 앞 상대까지(`stabStop`) 잘라 그린다. 시험용 `RPG.debug().stab`.

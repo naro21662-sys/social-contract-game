@@ -3029,6 +3029,8 @@ window.RPG = (function () {
       return true;
     },
     // 시험용: 지금 무기로 dir 쪽 맞는 거리(점) [그림에 맞춘 거리, data 의 reach]
+    // 곧 오두막 도둑이 오게 한다 (sec 초 안에). 그날 남은 할 일이 '쫓아내기'뿐일 때 앱이 부른다 (선생님: "곧 도둑이 오게"). 아침 평화·사건 쉼(calm)은 tickHome 이 그대로 지킨다
+    hurryHome(sec) { if (lawful() || fx.homeThief || !homeData()) return; const t = performance.now() + sec * 1000; if (!fx.homeAt || fx.homeAt > t) fx.homeAt = t; },
     // 시험용: sec 초 동안 주민이 제자리에 선다 (싸움·밀려남은 그대로)
     debugStill(sec) { fx.stillUntil = performance.now() + sec * 1000; },
     debugReach(dir) { return [hitReach(dir || me.dir), weaponReach()[0] * T]; },

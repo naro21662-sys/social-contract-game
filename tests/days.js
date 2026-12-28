@@ -79,8 +79,21 @@ const { open, startHobbes, shot, checker } = require('./lib');
   if (await p.isVisible('#btn-intro')) { await p.click('#btn-intro'); await p.waitForTimeout(800); }
   const cap1 = await p.evaluate(() => AppDebug.caps());
   c.ok(cap1.day === 3 && cap1.gathers === cap0.gathers, `새로 고침해도 그날 채집 횟수는 그대로 (${cap1.gathers}번)`);
+  // 🛡️ 3일째: ❗ 인물(이웃·언덕 무리)을 다 만나고 '쫓아내기'만 남으면 곧(5~8초) 오두막 도둑이 온다 (선생님: "곧 도둑이 오게")
+  const thiefSoon = async () => { const t0 = Date.now(); for (let i = 0; i < 60; i++) { const d = await p.evaluate(() => RPG.debug()); if (d.home) return (Date.now() - t0) / 1000; await p.waitForTimeout(250); } return null; };
+  await p.evaluate(() => { const H = FIGHT.hobbes; H.home.first = 999; H.home.every = [999, 999]; H.calm = 0.01; H.day.morningCalm = 0.01; });
+  await p.evaluate(() => { AppDebug.step('meet:h2'); AppDebug.step('meet:h3'); });
+  const s3 = await thiefSoon();
+  c.ok(s3 !== null && s3 < 10 && /쫓아내기/.test(await ms()), `3일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s3 && s3.toFixed(1)}초)`);
+  for (let i = 0; i < 160 && (await p.evaluate(() => RPG.debug())).home; i++) await p.waitForTimeout(250);   // 그 도둑이 다 지나갈 때까지
   await p.evaluate(() => RPG.nextDay()); await p.waitForTimeout(5000);
   const cap2 = await p.evaluate(() => AppDebug.caps());
   c.ok(cap2.day === 4 && cap2.gathers === 0 && cap2.hunts === 0, '다음 날 아침에는 사냥·채집 한도가 다시 채워짐');
+  // 🛡️ 4일째: 먹을 것을 모으고 ❗ 내 밭(h4)을 보고 나면 '쫓아내기'만 남는다 → 곧 도둑
+  await p.evaluate(() => AppDebug.finishSurvival()); await p.waitForTimeout(3000);
+  c.ok(!(await p.evaluate(() => RPG.debug())).home, '4일째: 할 일이 남아 있는 동안은 도둑을 앞당기지 않음');
+  await p.evaluate(() => AppDebug.step('meet:h4'));
+  const s4 = await thiefSoon();
+  c.ok(s4 !== null && s4 < 10, `4일째: 쫓아내기만 남으면 곧 도둑이 옴 (${s4 && s4.toFixed(1)}초)`);
   c.end(errs, b);
 })();
