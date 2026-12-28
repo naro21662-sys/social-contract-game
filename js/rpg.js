@@ -2998,7 +2998,7 @@ window.RPG = (function () {
     onClaim(fn) { onClaim = fn; },
     claimOn() { return !!fx.claim; },
     // 낮이 sec 초보다 많이 남았으면 sec 초만 남긴다 (그날 할 일을 다 했을 때: 곧 노을 → 밤)
-    toDusk(sec) { const D = dayData(), ph = dayPhase(); if (D && !ph.night && ph.left > sec) fx.clock += ph.left - sec; },
+    toDusk(sec) { const D = dayData(), ph = dayPhase(); if (D && !ph.night && ph.left > sec) { fx.clock += ph.left - sec; fx.calmUntil = Math.max(fx.calmUntil || 0, performance.now() + sec * 1000); } },   // 그동안 새 싸움이 끼어들지 않는다
     // 시험용: 다음 날 아침으로 (멈춤도 건너뜀)
     nextDay() { const D = dayData(); if (D) fx.clock = dayPhase().n * (D.day + D.night) + 1; },
     // 시험용: 시계를 앞으로 돌림 (초)

@@ -668,11 +668,13 @@
       const day = m.day, learn = missionDay(day).learn, r = !lawfulNow() ? E.adjust(state, M.reward) : { hearts: 0 };
       if (learn) m.learned[day] = 1;
       setTimeout(() => {
-        if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''} ${M.doneTip}`, null, true);
-        if (learn) queueSay(M.learnHead, learn, E.island(state).thinker);
         window.Sound.play('heal'); renderGauge();
-        // 🌇 할 일을 다 했으면 곧 해가 진다 (남은 낮을 빈손으로 기다리지 않게)
-        if (M.dusk) window.RPG.toDusk(M.dusk);
+        // 🌇 할 일을 다 했으면 곧 해가 진다. 차례: 💭 오늘을 돌아보며(누르기) → 닫으면 성공 알림과 함께 해가 기울기 시작 → 밤
+        const after = () => {
+          if (M.dusk) window.RPG.toDusk(M.dusk);
+          if (!lawfulNow() || r.hearts > 0) queueSay('📋 미션 성공', `${M.done}${r.hearts > 0 ? ` (${E.island(state).stake.name} ♥ ${fmtHearts(r.hearts)} 얻었어요)` : ''}`, null, true);
+        };
+        if (learn) queueSay(M.learnHead, learn, E.island(state).thinker, false, after); else after();
       }, 2400);
     }
     save(); renderGauge(); seekText();
@@ -743,7 +745,7 @@
   window.RPG.onClock(ev => {
     const F = state && window.FIGHT && window.FIGHT[state.islandId], D = F && F.day;
     if (!D) return;
-    if (ev.kind === 'dusk') { if (!ev.lawful) queueSay('나', D.dusk, null, true); return; }   // 해 질 녘 알림은 toast
+    if (ev.kind === 'dusk') { if (!ev.lawful && !natlog().mission.done) queueSay('나', D.dusk, null, true); return; }   // 해 질 녘 알림은 toast. 할 일을 다 한 날은 곧 밤이라 띄우지 않는다 (자는 법은 위쪽 띠에 나온다)
     if (ev.kind === 'hold') { const MS = missionData(); if (MS) queueSay('나', MS.hold, null, true); return; }
     if (ev.kind === 'night') natlog().night += ev.lawful ? 0 : 1;
     if (ev.kind === 'dawn') missionNewDay(ev.n);
@@ -763,17 +765,18 @@
   let sayAt = 0;
   function hideSay() {
     clearTimeout(sayTimer); $('say').classList.add('hidden'); $('say').parentElement.classList.remove('saying'); window.RPG.freeze(false);
-    if (sayQ.length) setTimeout(() => { if (!sayOpen() && sayQ.length && window.RPG.exploring()) showSay(...sayQ.shift()); }, 250);
+    if (sayQ.length) setTimeout(() => { if (!sayOpen() && sayQ.length && window.RPG.exploring()) queueSay(...sayQ.shift()); }, 250);
+    const f = sayThen; sayThen = null; if (f) f();
   }
   // 차례로 보여 줄 대화창 (앞의 것이 떠 있으면 닫힌 뒤에)
   const sayQ = [];
   // toast: 저절로 닫히는 말풍선. 대화창이 떠 있으면 줄을 서고, 앞의 toast 가 보이는 동안 새 말풍선은 그것이 끝난 뒤에 (서로 덮어쓰지 않게)
-  let toastUntil = 0;
-  function queueSay(name, text, face, toast) {
-    if (sayOpen() || !window.RPG.exploring()) { sayQ.push([name, text, face, toast]); return; }
+  let toastUntil = 0, sayThen = null;   // sayThen: 누르는 대화창이 닫힌 뒤 할 일
+  function queueSay(name, text, face, toast, then) {
+    if (sayOpen() || !window.RPG.exploring()) { sayQ.push([name, text, face, toast, then]); return; }
     const wait = toastUntil - performance.now();
-    if (wait > 0 && !$('say').classList.contains('hidden')) { setTimeout(() => queueSay(name, text, face, toast), wait + 150); return; }
-    showSay(name, text, face, toast);
+    if (wait > 0 && !$('say').classList.contains('hidden')) { setTimeout(() => queueSay(name, text, face, toast, then), wait + 150); return; }
+    showSay(name, text, face, toast, then);
   }
   // sayOpen: 누르기를 기다리는 대화창이 떠 있는지 (⚔️ 싸움 알림 말풍선 toast 는 세상을 멈추지 않고 저절로 사라지므로 빼고)
   const sayOpen = () => !$('say').classList.contains('hidden') && !$('say').classList.contains('toast');
@@ -786,8 +789,9 @@
   }, true);
   window.RPG.onSay((name, text, toast) => showSay(name, text, null, toast));
   // toast: 내가 무기를 휘둘러 생긴 일(빼앗기·반격·사냥 등)은 누를 필요 없는 말풍선으로. 세상을 멈추지 않고, 글 길이에 맞춰 몇 초 뒤 저절로 사라진다
-  function showSay(name, text, face, toast) {
+  function showSay(name, text, face, toast, then) {
     if (toast && sayOpen()) return;   // 누르기를 기다리는 대화창이 떠 있으면 그것을 덮지 않는다
+    if (then) sayThen = then;
     $('say').classList.toggle('toast', !!toast);
     $('say').innerHTML = `<img class="say-face" alt=""><b></b><span></span>`;
     $('say').querySelector('img').src = window.RPG.faceURL(face || name);

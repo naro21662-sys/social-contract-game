@@ -122,9 +122,18 @@ const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.leng
     for (let i = 0; i < 40 && !th; i++) { await wait(p, 250); const d = await D(p); if (d.home === 'come') th = d; }
     for (let k = 0; k < 3 && await sayText(p) && !(await p.evaluate(() => document.getElementById('say').classList.contains('toast'))); k++) await closeSay(p);
     th = await D(p);
-    await p.evaluate(([x, y]) => RPG.warp(x + 1.1, y, 'left'), [th.hx, th.hy]); await wait(p, 120);
-    const ph = (await D(p)).home;
-    if (strike) { await p.keyboard.press('x'); await wait(p, 600); }
+    // 도둑이 멈춰 무기를 치켜드는 0.65초 안에 베어야 하므로, 컴퓨터가 바빠도 늦지 않게 화면 안에서 바로 누른다
+    const ph = await p.evaluate(([x, y, strike]) => new Promise(res => {
+      RPG.warp(x + 1.1, y, 'left');
+      const t0 = performance.now(), iv = setInterval(() => {
+        const h = RPG.debug().home;
+        if (h !== 'raise' && performance.now() - t0 < 3000) return;
+        clearInterval(iv);
+        if (strike) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true }));
+        res(h);
+      }, 16);
+    }), [th.hx, th.hy, strike]);
+    if (strike) await wait(p, 600);
     else await wait(p, 1500);
     let said = '';
     for (let i = 0; i < 10 && !said; i++) { said = await sayText(p); if (!said) await wait(p, 200); }

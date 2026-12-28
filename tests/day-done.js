@@ -27,12 +27,22 @@ const { open, startHobbes, checker } = require('./lib');
   await p.mouse.click(box.x + ((2.9) * 16 - D.camX) / D.CW * box.width, box.y + ((4.8) * 16 - D.camY) / 172 * box.height);
   await p.waitForSelector('#card .choices:not(.hidden)', { timeout: 15000 }); await p.waitForTimeout(1200); await p.click('#card .choices [data-side="right"]');
   await p.waitForSelector('#btn-next:not(.hidden)'); while (!(await p.isHidden('#btn-next'))) { await p.click('#btn-next'); await p.waitForTimeout(250); }
-  await p.waitForTimeout(6000);
-  t = await p.evaluate(() => document.getElementById('gauge-mission').textContent + ' ' + document.getElementById('seek').textContent)   /* 오늘 할 일은 화면 위 '지금 할 일' 띠(#seek)에 */;
+  // 차례: 💭 오늘을 돌아보며(누르기) → 닫으면 남은 낮 5초 + 성공 알림 → 밤 (알림이 밤과 겹치지 않게)
+  const log = await p.evaluate(() => new Promise(res => {
+    const t0 = performance.now(), L = [];
+    const iv = setInterval(() => {
+      const s = document.getElementById('say'), d = RPG.debug().day;
+      L.push({ t: (performance.now() - t0) / 1000, say: s.classList.contains('hidden') ? '' : s.textContent, left: d.left, night: d.night });
+      if (d.night || performance.now() - t0 > 30000) { clearInterval(iv); res(L); }
+    }, 100);
+  }));
+  const learn = log.filter(x => /오늘을 돌아보며/.test(x.say)), done = log.filter(x => /미션 성공/.test(x.say)), end = log[log.length - 1];
+  t = await p.evaluate(() => document.getElementById('seek').textContent);
   c.ok(/🎉/.test(t), '1일째 미션 성공 🎉');
-  const left1 = await p.evaluate(() => RPG.debug().day.left);
-  c.ok(left1 <= 13, `남은 낮이 ${left0.toFixed(0)}초 → ${left1.toFixed(0)}초로 줄어듦`);
-  await p.waitForTimeout(20000);
-  c.ok(await p.evaluate(() => RPG.debug().day.night), '20초 안에 밤이 됨');
+  c.ok(learn.length && learn.every(x => !x.night && x.left > 6), '오늘을 돌아보며는 해가 기울기 전에 읽음');
+  c.ok(done.length && done[0].t > learn[learn.length - 1].t && done.every(x => !x.night), '성공 알림은 그 뒤에, 밤이 되기 전에 끝남');
+  const wait = end.t - learn[learn.length - 1].t;
+  c.ok(end.night && wait < 7.5, `남은 낮 ${left0.toFixed(0)}초를 기다리지 않고 ${wait.toFixed(1)}초 뒤 밤`);
+  c.ok(!log.some(x => /해가 지고 있어요/.test(x.say)), '밤과 겹치는 해 질 녘 알림은 뜨지 않음');
   c.end(errs, b);
 })();
